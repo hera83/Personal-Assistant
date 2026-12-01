@@ -1212,7 +1212,7 @@ button.segment-seek { padding: 0; border: 0; background: none; color: var(--prim
 .calendar-more { display: inline-flex; align-items: center; min-height: 24px; font-size: .75rem; padding: 0 .2rem; }
 .agenda-day { padding-top: var(--space-3); }
 .agenda-heading { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 1rem; text-transform: none; }
-.agenda-heading a { color: var(--text); }
+.agenda-heading a { display: inline-flex; align-items: center; min-height: 24px; color: var(--text); }
 .agenda-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .agenda-item { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
 .agenda-item:last-child { border-bottom: 0; }
