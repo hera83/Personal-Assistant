@@ -16,13 +16,13 @@ Typen findes ud fra filerne (`SherpaAsrFiles`), og int8-filerne foretrækkes.
 | `ctc` | `model` og `tokens.txt` | `sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05` |
 
 ## Hvilken model? (spiket, `spikes/asr/RAPPORT.md`)
-Målt på en svag laptop (2 kerner) med danske klip: 40 FLEURS-klip og Helles 10 sætninger. Gemma (`gemma4:e4b-it-qat` på en GPU-server) er referencen: 19,9 % og 10,9 % fejl. Tiderne er for en ytring på ca. 5 s og er 1,4-2,4 gange for høje, fordi andet kørte samtidig. En server med flere kerner er hurtigere.
+Målt på en svag laptop (2 kerner) med danske klip: 40 FLEURS-klip og Helles 10 sætninger. Gemma (`gemma4:e4b-it-qat` på en GPU-server) er referencen: 19,9 % og 10,9 % fejl. Tiderne er fra spiket for en ytring på ca. 5 s og er 1,4-2,4 gange for høje, fordi andet kørte samtidig. Step 29 målte på en rolig laptop med 4 tråde og korte spørgsmål (2-5 s): Parakeet 0,5-0,9 s og turbo 4,1-5,3 s. En server med flere kerner er hurtigere.
 
 | Model (`asr-models`) | Fejl FLEURS / Helle | Tid pr. ytring på laptoppen | Download / RAM | Bruges til |
 |---|---|---|---|---|
-| `sherpa-onnx-whisper-large-v3` | 14,3 % / 9,4 % (bedre end Gemma) | 25-50 s | 1,1 GB / 2,2-4,6 GB | **Transskription** (møder), hvor ingen venter på svaret |
-| `sherpa-onnx-whisper-turbo` | 24,0 % / 10,2 % | 10-16 s | 0,6 GB / 1,4-2,3 GB | **Tale ind** på en server med mange kerner |
-| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` | 28,5 % / 16,4 % | 1-3 s | 0,5 GB / 0,8-1,3 GB | **Tale ind** på en svag processor (opfinder ingen tekst, men kan ikke låses til dansk) |
+| `sherpa-onnx-whisper-large-v3` | 14,3 % / 9,4 % (bedre end Gemma) | 15-50 s | 1,1 GB / 2,2-4,6 GB | **Transskription** (møder), hvor ingen venter på svaret |
+| `sherpa-onnx-whisper-turbo` | 24,0 % / 10,2 % | 4-16 s | 0,6 GB / 1,4-2,3 GB | **Tale ind** på en server med mange kerner (en samtale er ca. 6 s på laptoppen, step 29) |
+| `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` | 28,5 % / 16,4 % | 0,5-3 s | 0,5 GB / 0,8-1,3 GB | **Tale ind** på en svag processor (en samtale er ca. 2 s, step 29. Opfinder ingen tekst, men kan ikke låses til dansk) |
 | `sherpa-onnx-whisper-medium` | 22,5 % / 14,1 % | 13-22 s | 1,9 GB / 1,3-3,1 GB | Aldrig: langsommere end turbo uden at være bedre |
 | `sherpa-onnx-whisper-small` | 36,3 % / 28,9 % | 7-9 s | 0,6 GB / 0,6-1,3 GB | Aldrig: for dårlig |
 | Omnilingual 300M, Qwen3-ASR | 39 % og 64 % | 4-6 s | – | Aldrig: Qwen3 skriver svensk til dansk (sproget kan ikke låses i sherpa-onnx 1.13.8) |

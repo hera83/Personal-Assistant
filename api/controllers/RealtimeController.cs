@@ -48,6 +48,9 @@ public partial class RealtimeController(
     /// <summary>Så længe venter en ny ytring på, at det svar, den afbrød, er gemt, så beskederne kommer i den rigtige rækkefølge.</summary>
     private static readonly TimeSpan PreviousAnswerWait = TimeSpan.FromSeconds(10);
 
+    /// <summary>Så længe venter voice_status på, at systembeskeden er sendt til serveren (step 29). Er serveren langsommere, sendes status alligevel.</summary>
+    private static readonly TimeSpan VoicePrimeWait = TimeSpan.FromSeconds(20);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [HttpGet]
@@ -546,11 +549,28 @@ public partial class RealtimeController(
             await using var scope = scopeFactory.CreateAsyncScope();
             var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
             var result = await conversationManager.WarmUpVoiceAsync(connectionToken);
-            await channel.SendJsonAsync(result.ToVoiceStatusMessageDto(isAdmin), connectionToken);
-            if (result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped)
+
+            // voice_status siger, at klienten kan begynde at tale. Det må den først, når systembeskeden er sendt til serveren: en ytring, der
+            // kommer under opvarmningen af prompten, venter ellers på den (målt i step 29: første lyd efter 13,5 s mod 1,5 s). Er serveren
+            // langsom, sendes status alligevel efter VoicePrimeWait, og opvarmningen kører videre.
+            var prime = result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped
+                ? conversationManager.PrimeAsync(userId, spoken: true, cancellationToken: connectionToken)
+                : Task.CompletedTask;
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(connectionToken))
             {
-                await conversationManager.PrimeAsync(userId, spoken: true, cancellationToken: connectionToken);
+                wait.CancelAfter(VoicePrimeWait);
+                try
+                {
+                    await prime.WaitAsync(wait.Token);
+                }
+                catch (OperationCanceledException) when (!connectionToken.IsCancellationRequested)
+                {
+                    // For langsom: status sendes, og opvarmningen kører videre.
+                }
             }
+
+            await channel.SendJsonAsync(result.ToVoiceStatusMessageDto(isAdmin), connectionToken);
+            await prime;
         }
         catch (OperationCanceledException) when (connectionToken.IsCancellationRequested)
         {
