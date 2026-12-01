@@ -136,7 +136,7 @@ public partial class ConversationManager
                 }
             }
 
-            return Truncate(result, state.Settings.MaxResultChars);
+            return ToolResultText.ForModel(result, state.Settings.MaxResultChars);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -53,10 +53,30 @@ public partial class ConversationManager
         var definitions = ToolDefinitions(run.Available);
         var messages = run.Messages;
 
+        var contextLength = ContextLength(run.Adapter, run.Selection);
+        var warnedAboutContext = false;
+
         // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har.
         for (var round = 0; round <= settings.MaxCallsPerAnswer; round++)
         {
             var offerTools = definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
+
+            // En server som Ollama beskærer en prompt, der er større end kontekstvinduet, uden at sige det. Modellen mister så værktøjerne, svarene
+            // eller spørgsmålet og kalder det samme værktøj igen og igen (livetesten: 43 værktøjer er ca. 8.800 tokens og gik i ring med 8.192).
+            if (!warnedAboutContext && contextLength is > 0)
+            {
+                var estimate = PromptSize.EstimateTokens(messages, offerTools ? definitions : []);
+                if (estimate > contextLength * PromptSize.MaxShareOfContext)
+                {
+                    warnedAboutContext = true;
+                    logger.LogWarning(
+                        "The prompt is about {EstimatedTokens} tokens ({Tools} tools), which is more than {Percent}% of the context window of {ContextLength} tokens. " +
+                        "If it is larger than the window, the model server cuts the prompt without saying so, and the model loses tools, answers or the question. " +
+                        "Raise the context window of the role Chat under Model roles, or turn off functions",
+                        estimate, offerTools ? definitions.Count : 0, (int)(PromptSize.MaxShareOfContext * 100), contextLength);
+                }
+            }
+
             var request = new AiChatRequestDto
             {
                 Model = run.Selection.ModelName,

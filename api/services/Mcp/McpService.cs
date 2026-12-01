@@ -36,6 +36,9 @@ public class McpService(IHttpClientFactory httpClientFactory, ILoggerFactory log
         CancellationToken cancellationToken = default) =>
         RunAsync(connection, async (client, token) =>
         {
+            // SDK'et sender kun Mcp-Param-*-headerne, som nyere servere kan kræve, for værktøjer, det kender i sessionen. Uden listen skriver det
+            // en advarsel i loggen ved hvert kald, og en server, der kræver headerne, afviser kaldet.
+            await client.ListToolsAsync(cancellationToken: token);
             var result = await client.CallToolAsync(toolName, arguments, cancellationToken: token);
             return new CallToolResponseDto { IsError = result.IsError == true, Text = ToText(result) };
         }, cancellationToken);
