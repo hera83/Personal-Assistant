@@ -1,0 +1,71 @@
+@model web.ViewModels.McpServers.ToolsMcpServersViewModel
+@{
+    ViewData["Title"] = Model.Name;
+}
+<partial name="_SettingsTabs" model='"McpServers"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>MCP-servere</a>
+<partial name="_McpServerHeader" model='(Model.Id, Model.Name, Model.Status, "Tools")' />
+<partial name="_McpServerTabs" model='new web.ViewModels.McpServers.McpServerTabsViewModel { ServerId = Model.Id, Active = "Tools" }' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<section class="card">
+    <h2>Værktøjer</h2>
+    <p class="muted small">Aktivér de værktøjer, assistenten må bruge. Værktøjer, der ændrer noget, skal godkendes af brugeren som standard. Markér et værktøj som <strong>Kun læsning</strong>, hvis det kun læser, så brugerne kan tillade det automatisk. Beskrivelserne kommer fra serveren. Ændrer serveren et aktiveret værktøj, slås det fra, til du aktiverer det igen.</p>
+    @if (Model.Tools.Count == 0)
+    {
+        <div class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>
+            <p>Der er ingen værktøjer endnu. Klik på <strong>Test forbindelse</strong> for at hente serverens værktøjer.</p>
+        </div>
+    }
+    else
+    {
+        <form asp-action="Tools" asp-route-id="@Model.Id" method="post" class="form">
+            <div asp-validation-summary="ModelOnly"></div>
+            <div class="function-list">
+                @for (var i = 0; i < Model.Tools.Count; i++)
+                {
+                    var tool = Model.Tools[i];
+                    <div class="function-item" data-mcp-tool="@tool.Name">
+                        <input type="hidden" asp-for="Tools[i].Id" />
+                        <div class="function-text">
+                            <h3>@tool.DisplayName</h3>
+                            @if (tool.DisplayName != tool.Name)
+                            {
+                                <p class="muted small"><code>@tool.Name</code></p>
+                            }
+                            <p class="muted small mcp-description">@tool.Description</p>
+                            @if (tool.ParametersText is not null)
+                            {
+                                <p class="muted small">Argumenter: @tool.ParametersText</p>
+                            }
+                            <div class="chips">
+                                @if (!tool.IsAvailable)
+                                {
+                                    <span class="chip badge-danger">Findes ikke længere på serveren</span>
+                                }
+                                @if (tool.ChangedByServer)
+                                {
+                                    <span class="chip badge-warning">Ændret af serveren. Læs beskrivelsen, og aktivér igen</span>
+                                }
+                                @if (tool.ReadOnlyHint)
+                                {
+                                    <span class="chip">Serveren siger: kun læsning</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="function-controls">
+                            <label class="check"><input asp-for="Tools[i].IsEnabled" /> @Html.DisplayNameFor(m => m.Tools[i].IsEnabled)</label>
+                            <label class="check"><input asp-for="Tools[i].IsReadOnly" /> @Html.DisplayNameFor(m => m.Tools[i].IsReadOnly)</label>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="actions actions-end">
+                <button type="submit" class="btn btn-primary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Gem
+                </button>
+            </div>
+        </form>
+    }
+</section>

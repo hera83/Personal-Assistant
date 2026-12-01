@@ -1,0 +1,20 @@
+{
+  "measurement": "wakeword",
+  "startedUtc": "2026-11-25T08:38:34.7318687Z",
+  "psBefore": [],
+  "summary": {
+    "stt": "gemma4:e4b-it-qat|chat",
+    "called": 7,
+    "foundStrict": 6,
+    "foundRateStrict": 0.857,
+    "foundRateLoose": 0.857,
+    "otherSpeechMinutes": 12.1,
+    "falseActivationsStrict": 0,
+    "falseActivationsLoose": 0,
+    "falsePer30MinStrict": 0,
+    "falsePer30MinLoose": 0
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:40:29.2978004Z",
+  "rows": 82
+}

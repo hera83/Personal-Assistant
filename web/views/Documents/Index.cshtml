@@ -1,0 +1,120 @@
+@model web.ViewModels.Documents.IndexDocumentsViewModel
+@{
+    ViewData["Title"] = Model.FolderName;
+}
+<partial name="_Header" model='"Folders"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<div class="documents-layout">
+    <aside class="card doc-tree" aria-label="Mapper">
+        <partial name="_Tree" model="Model.Tree" />
+    </aside>
+
+    <section class="doc-main">
+        <partial name="_Breadcrumbs" model="Model.Breadcrumbs" />
+        <div class="doc-toolbar">
+            <a class="btn btn-primary" asp-action="New" asp-route-id="@Model.FolderId">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-plus"></use></svg>Ny fil
+            </a>
+            <form asp-action="Upload" asp-route-id="@Model.FolderId" method="post" enctype="multipart/form-data" class="doc-upload">
+                <label class="btn btn-secondary" for="doc-upload-file">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#upload"></use></svg>Upload fil
+                </label>
+                <input id="doc-upload-file" name="file" type="file" class="sr-only" accept="@Model.Accept" required data-auto-submit />
+                <button type="submit" class="btn btn-secondary" data-nojs>Upload</button>
+            </form>
+            <form asp-action="CreateFolder" asp-route-id="@Model.FolderId" method="post" class="doc-new-folder">
+                <label for="doc-folder-name" class="sr-only">Navn på ny mappe</label>
+                <input id="doc-folder-name" name="name" class="input" placeholder="Ny mappe" maxlength="200" required />
+                <button type="submit" class="btn btn-secondary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-plus"></use></svg>Opret mappe
+                </button>
+            </form>
+            @if (!Model.IsRoot)
+            {
+                <div class="doc-folder-actions">
+                    <a class="btn btn-ghost" asp-action="Move" asp-route-id="@Model.FolderId" asp-route-kind="folder">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-input"></use></svg>Omdøb eller flyt
+                    </a>
+                    <form asp-action="DeleteFolder" asp-route-id="@Model.FolderId" method="post" class="inline-form">
+                        <input type="hidden" name="parentId" value="@Model.ParentId" />
+                        <button type="submit" class="btn btn-ghost">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet mappe
+                        </button>
+                    </form>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            @if (Model.Folders.Count == 0 && Model.Files.Count == 0)
+            {
+                <p class="empty">Mappen er tom. Opret en fil eller en mappe, eller upload en fil (Markdown, tekst, CSV, PDF eller Word på højst 25 MB).</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table doc-table">
+                        <thead>
+                            <tr>
+                                <th class="col-name">Navn</th>
+                                <th>Størrelse</th>
+                                <th>Ændret</th>
+                                <th>Kilde</th>
+                                <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var folder in Model.Folders)
+                            {
+                                <tr>
+                                    <td class="col-name">
+                                        <a class="doc-name" asp-action="Index" asp-route-id="@folder.Id">
+                                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder"></use></svg>@folder.Name
+                                        </a>
+                                        <span class="doc-row-meta muted small">@folder.UpdatedText</span>
+                                    </td>
+                                    <td class="muted">–</td>
+                                    <td class="muted nowrap">@folder.UpdatedText</td>
+                                    <td class="muted">–</td>
+                                    <td></td>
+                                </tr>
+                            }
+                            @foreach (var file in Model.Files)
+                            {
+                                <tr>
+                                    <td class="col-name">
+                                        <a class="doc-name" asp-action="File" asp-route-id="@file.Id">
+                                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@file.Icon"></use></svg>@file.Name
+                                        </a>
+                                        <span class="doc-row-meta muted small">@file.SizeText · @file.UpdatedText</span>
+                                    </td>
+                                    <td class="muted nowrap">@file.SizeText</td>
+                                    <td class="muted nowrap">@file.UpdatedText</td>
+                                    <td class="muted">@file.SourceText</td>
+                                    <td>
+                                        <div class="actions actions-end-inline">
+                                            <a class="btn btn-ghost btn-s" asp-action="Download" asp-route-id="@file.Id" aria-label="Hent @file.Name">
+                                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>
+                                            </a>
+                                            <form asp-action="DeleteFile" asp-route-id="@file.Id" method="post" class="inline-form">
+                                                <input type="hidden" name="folderId" value="@Model.FolderId" />
+                                                <button type="submit" class="btn btn-ghost btn-s" aria-label="Læg @file.Name i papirkurven">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

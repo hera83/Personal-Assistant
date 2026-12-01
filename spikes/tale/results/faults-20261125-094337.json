@@ -1,0 +1,15 @@
+{
+  "measurement": "faults",
+  "startedUtc": "2026-11-25T08:43:37.5324572Z",
+  "psBefore": [
+    {
+      "name": "lfm3-omni:2b",
+      "sizeGb": 2.6,
+      "vramGb": 2.6,
+      "ctx": 32768
+    }
+  ],
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:45:59.0892151Z",
+  "rows": 6
+}

@@ -1,0 +1,35 @@
+@model web.ViewModels.Users.EditUsersViewModel
+@{
+    ViewData["Title"] = "Rediger bruger";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Brugernavn: <strong>@Model.UserName</strong></p>
+    </div>
+</div>
+<section class="card card-narrow">
+    <form asp-action="Edit" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+        <input asp-for="UserName" type="hidden" />
+
+        <div class="field">
+            <label asp-for="DisplayName"></label>
+            <input asp-for="DisplayName" autocomplete="off" />
+            <span asp-validation-for="DisplayName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Email"></label>
+            <input asp-for="Email" type="email" autocomplete="off" />
+            <span class="field-hint">Bruges kun til Glemt adgangskode? på login-siden og som svar-adresse, når brugeren deler noget.</span>
+            <span asp-validation-for="Email"></span>
+        </div>
+        <label class="check"><input asp-for="IsAdmin" /> @Html.DisplayNameFor(m => m.IsAdmin)</label>
+        <label class="check"><input asp-for="IsActive" /> @Html.DisplayNameFor(m => m.IsActive)</label>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Gem</button>
+            <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,53 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Møder: projektets møder, Nyt møde i projektet og Knyt et møde. *@
+<section class="card" aria-labelledby="meetings-title">
+    <div class="card-header">
+        <h2 id="meetings-title">Møder i projektet</h2>
+        <a class="btn btn-primary btn-s" asp-controller="Meetings" asp-action="New" asp-route-projectId="@Model.Id">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Nyt møde
+        </a>
+    </div>
+    @if (Model.Meetings.Count == 0)
+    {
+        <p class="muted">Ingen møder endnu. Opret et møde i projektet, eller knyt et møde til det nedenfor.</p>
+    }
+    else
+    {
+        <ul class="meeting-list project-meetings">
+            @foreach (var item in Model.Meetings)
+            {
+                <li>
+                    <a class="meeting-link" asp-controller="Meetings" asp-action="@(item.IsStopped ? "Details" : "Live")" asp-route-id="@item.Id">
+                        <span class="meeting-row-title">@item.Title</span>
+                        <span class="badge meeting-status" data-status="@item.StatusKind">@item.StatusLabel</span>
+                        @if (item.ReportLabel is not null)
+                        {
+                            <span class="badge meeting-report @item.ReportClass">@item.ReportLabel</span>
+                        }
+                        <span class="meeting-meta">@item.MetaText</span>
+                    </a>
+                    <form asp-action="UnlinkMeeting" asp-route-id="@Model.Id" asp-route-meetingId="@item.Id" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-ghost btn-icon" aria-label="Fjern mødet @item.Title fra projektet" title="Fjern fra projektet"
+                                data-confirm="Fjern mødet fra projektet? Det findes stadig under Møder.">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>
+                        </button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.LinkMeeting.Options.Count > 0)
+    {
+        <form asp-action="LinkMeeting" asp-route-id="@Model.Id" method="post" class="form project-link-form">
+            <div class="field">
+                <label asp-for="LinkMeeting.MeetingId"></label>
+                <select asp-for="LinkMeeting.MeetingId" asp-items="Model.LinkMeeting.Options">
+                    <option value="">Vælg et møde …</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Knyt til projektet
+            </button>
+        </form>
+    }
+</section>

@@ -1,0 +1,122 @@
+@model web.ViewModels.Memory.IndexMemoryViewModel
+@{
+    ViewData["Title"] = "Hukommelse";
+    var category = Model.Chips.FirstOrDefault(x => x.Active)?.Slug;
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Her kan du se, rette og slette det, assistenten husker om dig, personer, projekter og præferencer.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj hukommelse
+    </a>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+@if (!Model.LearningAndMemory)
+{
+    <div class="alert alert-warning" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span><strong>Læring og hukommelse</strong> er slået fra under <a asp-controller="Settings" asp-action="Privacy">Indstillinger → Privatliv og data</a>. Assistenten bruger ikke hukommelsen og husker ikke noget nyt, før du slår det til igen.</span>
+    </div>
+}
+@if (Model.Suggestions.Count > 0)
+{
+    <section class="card memory-suggestions">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#lightbulb"></use></svg>
+            <div>
+                <h2>Forslag (@Model.Suggestions.Count)</h2>
+                <p class="muted small">Assistenten har fundet det her i dine samtaler og møder. Det bruges først, når du godkender det.</p>
+            </div>
+        </div>
+        <ul class="memory-list">
+            @foreach (var item in Model.Suggestions)
+            {
+                <li class="memory-row">
+                    <svg class="icon memory-icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@item.Icon"></use></svg>
+                    <div class="memory-text">
+                        <span>@item.Text</span>
+                        <span class="memory-meta">@item.CategoryLabel · <partial name="_Source" model="item" /> · @item.UpdatedText</span>
+                    </div>
+                    <div class="actions actions-end-inline">
+                        <form asp-action="Approve" asp-route-id="@item.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-primary btn-s">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Godkend
+                            </button>
+                        </form>
+                        <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@item.Id">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+                        </a>
+                        <form asp-action="Reject" asp-route-id="@item.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-s">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>Afvis
+                            </button>
+                        </form>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+}
+<section class="card">
+    <nav class="filter-chips" aria-label="Kategorier">
+        @foreach (var chip in Model.Chips)
+        {
+            <a class="filter-chip @(chip.Active ? "active" : null)" asp-action="Index" asp-route-kategori="@chip.Slug" aria-current="@(chip.Active ? "page" : null)">@chip.Label (@chip.Count)</a>
+        }
+    </nav>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#brain"></use></svg><br />
+            @(Model.ApprovedCount == 0
+                ? "Assistenten husker intet om dig endnu. Sig fx »Husk, at jeg foretrækker korte svar« i en samtale, eller klik på Tilføj hukommelse."
+                : "Intet i denne kategori.")
+        </p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table memory-table">
+                <thead>
+                    <tr>
+                        <th>Hukommelse</th>
+                        <th class="col-updated">Opdateret</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="memory-cell">
+                                    <svg class="icon memory-icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@item.Icon"></use></svg>
+                                    <div class="memory-text">
+                                        <span>@item.Text</span>
+                                        <span class="memory-meta">@item.CategoryLabel · <partial name="_Source" model="item" /></span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="col-updated muted nowrap">@item.UpdatedText</td>
+                            <td class="col-actions">
+                                <div class="icon-actions">
+                                    <a class="btn btn-ghost btn-icon" asp-action="Edit" asp-route-id="@item.Id" aria-label="Ret: @item.Text" title="Ret">
+                                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                                    </a>
+                                    <form asp-action="Delete" asp-route-id="@item.Id" asp-route-kategori="@category" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet: @item.Text" title="Slet"
+                                                data-confirm="Assistenten glemmer det her. Fortsæt?">
+                                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

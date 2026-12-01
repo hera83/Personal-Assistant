@@ -1,0 +1,52 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Samtaler: projektets samtaler, Ny samtale i projektet og Knyt en samtale. *@
+<section class="card" aria-labelledby="conversations-title">
+    <div class="card-header">
+        <h2 id="conversations-title">Samtaler i projektet</h2>
+        <a class="btn btn-primary btn-s" asp-controller="Assistant" asp-action="Index" asp-route-projectId="@Model.Id">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-square-plus"></use></svg>Ny samtale
+        </a>
+    </div>
+    @if (Model.Conversations.Count == 0)
+    {
+        <p class="muted">Ingen samtaler endnu. Start en ny samtale i projektet, eller knyt en samtale til det nedenfor.</p>
+    }
+    else
+    {
+        <ul class="conversation-list">
+            @foreach (var item in Model.Conversations)
+            {
+                <li class="conversation-item">
+                    <a class="conversation-link" asp-controller="Assistant" asp-action="Index" asp-route-id="@item.Id">
+                        <span class="conversation-title">@item.Title</span>
+                        @if (item.Summary is not null)
+                        {
+                            <span class="conversation-text">@item.Summary</span>
+                        }
+                        <span class="conversation-meta">@item.MetaText</span>
+                    </a>
+                    <form asp-action="UnlinkConversation" asp-route-id="@Model.Id" asp-route-conversationId="@item.Id" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-ghost btn-icon" aria-label="Fjern samtalen @item.Title fra projektet" title="Fjern fra projektet"
+                                data-confirm="Fjern samtalen fra projektet? Den findes stadig under Samtaler.">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>
+                        </button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.LinkConversation.Options.Count > 0)
+    {
+        <form asp-action="LinkConversation" asp-route-id="@Model.Id" method="post" class="form project-link-form">
+            <div class="field">
+                <label asp-for="LinkConversation.ConversationId"></label>
+                <select asp-for="LinkConversation.ConversationId" asp-items="Model.LinkConversation.Options">
+                    <option value="">Vælg en samtale …</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Knyt til projektet
+            </button>
+        </form>
+    }
+</section>

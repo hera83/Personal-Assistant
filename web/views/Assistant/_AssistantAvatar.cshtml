@@ -1,0 +1,12 @@
+@model string
+@* Assistentens billede ved et svar, eller standardikonet. js/appearance.js opdaterer det, når billedet ændres (data-assistant-avatar). *@
+<span class="msg-avatar" aria-hidden="true" data-assistant-avatar>
+    @if (string.IsNullOrEmpty(Model))
+    {
+        <svg class="icon icon-s"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+    }
+    else
+    {
+        <img src="@Model" alt="" />
+    }
+</span>

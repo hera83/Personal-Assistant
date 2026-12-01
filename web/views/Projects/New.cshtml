@@ -1,0 +1,42 @@
+@model web.ViewModels.Projects.NewProjectsViewModel
+@{
+    ViewData["Title"] = "Nyt projekt";
+}
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Projekter</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Projektet får en mappe under <strong>Dokumenter</strong>, og samtaler og møder kan knyttes til det.</p>
+    </div>
+</div>
+<form asp-action="New" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" class="input" autocomplete="off" placeholder="Fx Kundeportal" aria-describedby="name-hint" />
+        <span class="field-hint" id="name-hint">Projektets mappe under <strong>Dokumenter</strong> får samme navn: Projekter/navnet.</span>
+        <span asp-validation-for="Name"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Description"></label>
+        <textarea asp-for="Description" class="input" rows="3" maxlength="2000" placeholder="Hvad projektet går ud på. Assistenten får beskrivelsen med i projektets samtaler."></textarea>
+        <span asp-validation-for="Description"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Status"></label>
+        <select asp-for="Status" asp-items="Model.StatusOptions"></select>
+        <span asp-validation-for="Status"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Tags"></label>
+        <input asp-for="Tags" class="input" autocomplete="off" placeholder="Fx PWA, AI, POC" aria-describedby="tags-hint" />
+        <span class="field-hint" id="tags-hint">Adskil med komma. Højst 10 tags på højst 30 tegn.</span>
+        <span asp-validation-for="Tags"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Opret projekt
+        </button>
+        <a class="btn btn-ghost" asp-action="Index">Annuller</a>
+    </div>
+</form>

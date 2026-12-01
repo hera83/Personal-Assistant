@@ -1,0 +1,24 @@
+@model (Guid Id, string Name, web.ViewModels.McpServers.McpServerStatusViewModel Status, string ReturnTo)
+<div class="server-header">
+    <div>
+        <h2>@Model.Name</h2>
+        <div class="server-meta">
+            <span>MCP-server</span>
+            <span class="badge @Model.Status.BadgeClass" title="@Model.Status.Message">@Model.Status.Label</span>
+            @if (Model.Status.Version is not null)
+            {
+                <span>Version @Model.Status.Version</span>
+            }
+            @if (Model.Status.CheckedText is not null)
+            {
+                <span>Tjekket @Model.Status.CheckedText</span>
+            }
+        </div>
+    </div>
+    <form asp-action="Test" asp-route-id="@Model.Id" method="post" class="inline-form">
+        <input type="hidden" name="returnTo" value="@Model.ReturnTo" />
+        <button type="submit" class="btn btn-secondary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+        </button>
+    </form>
+</div>

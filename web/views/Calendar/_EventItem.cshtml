@@ -1,0 +1,34 @@
+@model web.ViewModels.Calendar.CalendarEventItemViewModel
+@* En aftale i Dag og Dagsorden: tid, titel, sted og handlingerne Ret og Start møde. *@
+<li class="agenda-item" data-all-day="@(Model.IsAllDay ? "true" : "false")">
+    <span class="agenda-time">@Model.TimeText</span>
+    <span class="agenda-text">
+        <a class="agenda-title" asp-action="Edit" asp-route-id="@Model.EventId" asp-route-dato="@web.ViewModels.Calendar.CalendarViewModelMapper.Text(Model.Date)" asp-route-visning="@ViewData["Visning"]">@Model.Title</a>
+        <span class="agenda-meta muted small">
+            @if (Model.Location is not null)
+            {
+                <span><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#map-pin"></use></svg>@Model.Location</span>
+            }
+            @if (Model.RecurrenceText is not null)
+            {
+                <span><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#repeat"></use></svg>@Model.RecurrenceText</span>
+            }
+            @if (Model.HasReminder)
+            {
+                <span><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Påmindelse</span>
+            }
+            @if (Model.FromAssistant)
+            {
+                <span>Fra assistenten</span>
+            }
+        </span>
+    </span>
+    <span class="agenda-actions">
+        <a class="btn btn-ghost btn-s" asp-controller="Meetings" asp-action="New" asp-route-title="@Model.Title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Start møde
+        </a>
+        <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@Model.EventId" asp-route-dato="@web.ViewModels.Calendar.CalendarViewModelMapper.Text(Model.Date)" asp-route-visning="@ViewData["Visning"]" aria-label="Ret @Model.Title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+        </a>
+    </span>
+</li>

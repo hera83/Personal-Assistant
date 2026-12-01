@@ -1,0 +1,122 @@
+@model web.ViewModels.AiServers.CreateAiServersViewModel
+@{
+    ViewData["Title"] = "Tilføj AI-server";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>AI-servere</a>
+
+<section class="card card-narrow">
+    <h2>@ViewData["Title"]</h2>
+    <p class="muted">Skriv serverens adresse, og klik <strong>Find automatisk</strong>. Så finder appen selv servertypen. Til oplæsning uden en server vælger du servertypen <strong>Indbygget tale (Piper)</strong>, som ingen adresse har.</p>
+    <form asp-action="Create" method="post" class="form" data-server-form data-addressless-types="@Model.AddresslessTypes">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div class="field" data-address-field>
+            <label asp-for="BaseUrl"></label>
+            <div class="input-row">
+                <input asp-for="BaseUrl" placeholder="http://server:11434" autocomplete="off" inputmode="url" />
+                <button type="submit" name="Command" value="detect" class="btn btn-secondary" formnovalidate>
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>Find automatisk
+                </button>
+            </div>
+            <span asp-validation-for="BaseUrl"></span>
+        </div>
+
+        <div class="field" data-address-field>
+            <label asp-for="ApiKey"></label>
+            <input asp-for="ApiKey" autocomplete="off" />
+            <span class="field-hint">Kun hvis serveren kræver en nøgle. Den gemmes krypteret og vises aldrig igen.</span>
+            @if (Model.ApiKeyMustBeRetyped)
+            {
+                <span class="field-hint field-hint-warning">Skriv API-nøglen igen, før du gemmer. Den sendes ikke tilbage til browseren.</span>
+            }
+            <span asp-validation-for="ApiKey"></span>
+        </div>
+
+        @if (Model.Detected)
+        {
+            @if (Model.Suggestions.Count == 0)
+            {
+                <div class="alert alert-warning" role="status">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+                    <span>Ingen kendt servertype svarede på adressen. Tjek adressen og evt. API-nøglen, eller vælg servertypen selv.</span>
+                </div>
+            }
+            else
+            {
+                <div class="suggestions" role="group" aria-label="Fundne servertyper">
+                    <p class="small muted">Fundet på adressen. Den første er valgt, men du kan vælge en anden:</p>
+                    @for (var i = 0; i < Model.Suggestions.Count; i++)
+                    {
+                        var suggestion = Model.Suggestions[i];
+                        var chosen = suggestion.ServerType == Model.ServerType && suggestion.BaseUrl == Model.BaseUrl;
+                        <div class="suggestion @(chosen ? "chosen" : null)">
+                            <input asp-for="Suggestions[i].ServerType" type="hidden" />
+                            <input asp-for="Suggestions[i].DisplayName" type="hidden" />
+                            <input asp-for="Suggestions[i].BaseUrl" type="hidden" />
+                            <input asp-for="Suggestions[i].Version" type="hidden" />
+                            <input asp-for="Suggestions[i].ModelCount" type="hidden" />
+                            <div class="suggestion-text">
+                                <strong>@suggestion.DisplayName</strong>
+                                @if (suggestion.Version is not null)
+                                {
+                                    <span class="muted"> version @suggestion.Version</span>
+                                }
+                                @if (suggestion.ModelCount is not null)
+                                {
+                                    <span class="muted"> · @suggestion.ModelCount modeller</span>
+                                }
+                                <div class="small muted">@suggestion.BaseUrl</div>
+                            </div>
+                            @if (chosen)
+                            {
+                                <span class="badge badge-primary"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Valgt</span>
+                            }
+                            else
+                            {
+                                <button type="submit" name="Command" value="use:@i" class="btn btn-ghost btn-s" formnovalidate>Vælg</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+
+        <div class="field">
+            <label asp-for="ServerType"></label>
+            <select asp-for="ServerType" asp-items="Model.ServerTypes">
+                <option value="">Vælg servertype</option>
+            </select>
+            <span class="field-hint">Vælg serverens egen type, så dens muligheder kommer med. <strong>Find automatisk</strong> foreslår typen. Brug OpenAI-kompatibel til servere uden egen type, fx Jan. Adressen skal så slutte med /v1. De andre typer gemmes med serverens adresse uden /v1. <strong>Indbygget tale (Piper)</strong> kører i appen og har ingen adresse.</span>
+            <span asp-validation-for="ServerType"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Name"></label>
+            <input asp-for="Name" autocomplete="off" />
+            <span asp-validation-for="Name"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="RequestTimeoutSeconds"></label>
+            <input asp-for="RequestTimeoutSeconds" type="number" min="5" max="3600" />
+            <span class="field-hint">Hvor længe appen venter på et svar. Store modeller kan være længe om at starte.</span>
+            <span asp-validation-for="RequestTimeoutSeconds"></span>
+        </div>
+
+        <label class="check"><input asp-for="IsActive" /> @Html.DisplayNameFor(m => m.IsActive)</label>
+        <div>
+            <label class="check"><input asp-for="AllowModelManagement" /> @Html.DisplayNameFor(m => m.AllowModelManagement)</label>
+            <span class="field-hint">Lader appen hente, opdatere og slette modeller på serveren. Slået fra som standard.</span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Gem</button>
+            <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/ai-server-form.js" asp-append-version="true"></script>
+}

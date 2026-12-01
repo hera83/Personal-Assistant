@@ -1,0 +1,37 @@
+@model web.ViewModels.Meetings.EditMeetingsViewModel
+@{
+    ViewData["Title"] = "Ret møde";
+}
+<a class="back-link" asp-action="Details" asp-route-id="@Model.Id"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Mødet</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Titlen, deltagerne og projektet. Mappen under <strong>Dokumenter</strong> beholder sit navn.</p>
+    </div>
+</div>
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Title"></label>
+        <input asp-for="Title" class="input" autocomplete="off" />
+        <span asp-validation-for="Title"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Participants"></label>
+        <textarea asp-for="Participants" class="input meeting-participants" rows="5" spellcheck="false" aria-describedby="participants-hint"></textarea>
+        <span class="field-hint" id="participants-hint">Én pr. linje som »Navn« eller »Navn &lt;e-mail&gt;«.</span>
+        <span asp-validation-for="Participants"></span>
+    </div>
+    <div class="field">
+        <label asp-for="ProjectId"></label>
+        <select asp-for="ProjectId" asp-items="Model.ProjectOptions" aria-describedby="project-hint"></select>
+        <span class="field-hint" id="project-hint">Mødet, referatet og opgaverne vises også på projektets side.</span>
+        <span asp-validation-for="ProjectId"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.Id">Annuller</a>
+    </div>
+</form>

@@ -1,0 +1,86 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Opgaver: projektets egne opgaver og opgaverne fra projektets møder, åbne først med den nærmeste frist øverst. *@
+<section class="card" aria-labelledby="tasks-title">
+    <div class="card-header">
+        <div>
+            <h2 id="tasks-title">Opgaver</h2>
+            <p class="muted small">Projektets egne opgaver og opgaverne fra referaterne af projektets møder.</p>
+        </div>
+    </div>
+    <form asp-action="AddTask" asp-route-id="@Model.Id" method="post" class="form project-task-form">
+        <div class="field field-wide">
+            <label asp-for="NewTask.Title"></label>
+            <input asp-for="NewTask.Title" class="input" autocomplete="off" maxlength="1000" placeholder="Fx Send tilbud til kunden" />
+        </div>
+        <div class="field">
+            <label asp-for="NewTask.Assignee"></label>
+            <input asp-for="NewTask.Assignee" class="input" autocomplete="off" maxlength="200" />
+        </div>
+        <div class="field">
+            <label asp-for="NewTask.DueDate"></label>
+            <input asp-for="NewTask.DueDate" class="input" type="date" />
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj opgave
+            </button>
+        </div>
+    </form>
+    @if (Model.Tasks.Count == 0)
+    {
+        <p class="muted">Ingen opgaver endnu.</p>
+    }
+    else
+    {
+        <ul class="report-tasks project-tasks">
+            @foreach (var task in Model.Tasks)
+            {
+                <li class="report-task" data-done="@(task.IsDone ? "true" : "false")">
+                    <form asp-action="SetTaskDone" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" method="post" class="inline-form">
+                        <input type="hidden" name="done" value="@(task.IsDone ? "false" : "true")" />
+                        <button type="submit" class="task-check" aria-pressed="@(task.IsDone ? "true" : "false")" aria-label="@(task.IsDone ? "Markér som ikke udført" : "Markér som udført"): @task.Title">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@(task.IsDone ? "square-check" : "square")"></use></svg>
+                        </button>
+                    </form>
+                    <span class="report-text">@task.Title</span>
+                    <span class="report-meta">
+                        @if (task.Assignee is not null)
+                        {
+                            <span class="task-assignee"><span class="initials" aria-hidden="true">@task.Initials</span>@task.Assignee</span>
+                        }
+                        @if (task.DueText is not null)
+                        {
+                            <span class="task-due"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg>@task.DueText</span>
+                        }
+                        @if (task.DueKind == "overdue")
+                        {
+                            <span class="badge badge-danger">Overskredet</span>
+                        }
+                        else if (task.DueKind == "today")
+                        {
+                            <span class="badge badge-warning">I dag</span>
+                        }
+                        @if (task.Suggested)
+                        {
+                            <span class="badge badge-info">Foreslået</span>
+                        }
+                        @if (task.MeetingId is not null)
+                        {
+                            <a asp-controller="Meetings" asp-action="Details" asp-route-id="@task.MeetingId" asp-fragment="opgaver">Fra mødet @task.MeetingTitle</a>
+                        }
+                    </span>
+                    <span class="report-task-actions">
+                        <a class="btn btn-ghost btn-icon" asp-action="EditTask" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" aria-label="Ret opgaven: @task.Title">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                        <form asp-action="DeleteTask" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet opgaven: @task.Title" data-confirm="Slet opgaven?">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</section>

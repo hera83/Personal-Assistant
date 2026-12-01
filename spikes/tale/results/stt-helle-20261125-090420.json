@@ -1,0 +1,40 @@
+{
+  "measurement": "stt-helle",
+  "startedUtc": "2026-11-25T08:04:20.9683682Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:e4b-it-qat|chat": {
+      "coldLoadS": 32.55,
+      "coldWallS": 33.98,
+      "wer": 0.109,
+      "medianLatencyS": 0.71,
+      "p90LatencyS": 0.85,
+      "meanRtf": 0.132,
+      "failed": 0,
+      "clips": 10
+    },
+    "gemma4:12b-it-qat|chat": {
+      "coldLoadS": 44.44,
+      "coldWallS": 46.36,
+      "wer": 2.391,
+      "medianLatencyS": 2.04,
+      "p90LatencyS": 2.88,
+      "meanRtf": 0.469,
+      "failed": 0,
+      "clips": 10
+    },
+    "lfm3-omni:2b|transcriptions": {
+      "coldLoadS": 0,
+      "coldWallS": 15.36,
+      "wer": 0.148,
+      "medianLatencyS": 0.34,
+      "p90LatencyS": 0.44,
+      "meanRtf": 0.066,
+      "failed": 0,
+      "clips": 10
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:06:36.2103918Z",
+  "rows": 30
+}

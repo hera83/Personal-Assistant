@@ -1,0 +1,20 @@
+@model string
+@* Øverst på alle sider under Dokumenter: titlen, søgefeltet og Papirkurv. Modellen er den aktive side (Folders, Search eller Trash). *@
+<div class="page-header">
+    <div>
+        <h1>Dokumenter</h1>
+        <p>Dit personlige arkiv. Assistenten bruger filerne, når du spørger om noget, de handler om.</p>
+    </div>
+    <div class="doc-header-actions">
+        <form asp-controller="Documents" asp-action="Search" method="get" class="doc-search" role="search">
+            <label for="doc-search-q" class="sr-only">Søg i dokumenterne</label>
+            <input id="doc-search-q" name="q" type="search" class="input" placeholder="Søg i dokumenterne" value="@Context.Request.Query["q"]" />
+            <button type="submit" class="btn btn-secondary btn-icon" aria-label="Søg">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+            </button>
+        </form>
+        <a class="btn @(Model == "Trash" ? "btn-primary" : "btn-secondary")" asp-controller="Documents" asp-action="Trash">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Papirkurv
+        </a>
+    </div>
+</div>

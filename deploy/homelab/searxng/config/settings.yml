@@ -1,0 +1,24 @@
+# SearXNG til Personlig assistent. Standardindstillingerne bruges, og kun det her ændres (se README.md).
+# Nøglen (server.secret_key) kommer fra SEARXNG_SECRET i .env og må ikke stå her.
+use_default_settings: true
+
+general:
+  instance_name: "Personlig assistent"
+
+server:
+  # Instansen er kun til appen og jer selv på LAN'et. Limiteren ville afvise appens søgninger (429) og kræver Valkey.
+  limiter: false
+  image_proxy: false
+
+search:
+  # json skal med, ellers svarer SearXNG 403 på appens søgninger.
+  formats:
+    - html
+    - json
+  # 0 = fra, 1 = moderat, 2 = streng. Appen sender sit eget valg fra Indstillinger → Websøgning med hver søgning.
+  safe_search: 1
+  default_lang: "da"
+  autocomplete: ""
+
+ui:
+  default_locale: "da"

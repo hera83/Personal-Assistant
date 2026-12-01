@@ -1,0 +1,160 @@
+@model web.ViewModels.Overview.IndexOverviewViewModel
+@{
+    ViewData["Title"] = "Overblik";
+}
+<div class="page-header">
+    <div>
+        <h1>Overblik</h1>
+        <p>Dine åbne opgaver, aktive projekter og de nyeste møder og samtaler.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-controller="Projects" asp-action="New">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Nyt projekt
+        </a>
+        <a class="btn btn-primary" asp-controller="Assistant" asp-action="Index">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-circle"></use></svg>Til assistenten
+        </a>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<div class="overview-grid">
+    <section class="card" aria-labelledby="overview-tasks-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#square-check"></use></svg>
+            <div>
+                <h2 id="overview-tasks-title">Åbne opgaver</h2>
+                <p class="muted small">Med den nærmeste frist først.</p>
+            </div>
+        </div>
+        @if (Model.Tasks.Count == 0)
+        {
+            <p class="muted">Ingen åbne opgaver.</p>
+        }
+        else
+        {
+            <ul class="report-tasks">
+                @foreach (var task in Model.Tasks)
+                {
+                    <li class="report-task" data-done="false">
+                        <form asp-action="SetTaskDone" asp-route-taskId="@task.Id" method="post" class="inline-form">
+                            <button type="submit" class="task-check" aria-pressed="false" aria-label="Markér som udført: @task.Title">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#square"></use></svg>
+                            </button>
+                        </form>
+                        <span class="report-text">@task.Title</span>
+                        <span class="report-meta">
+                            @if (task.Assignee is not null)
+                            {
+                                <span class="task-assignee"><span class="initials" aria-hidden="true">@task.Initials</span>@task.Assignee</span>
+                            }
+                            @if (task.DueText is not null)
+                            {
+                                <span class="task-due"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg>@task.DueText</span>
+                            }
+                            @if (task.DueKind == "overdue")
+                            {
+                                <span class="badge badge-danger">Overskredet</span>
+                            }
+                            else if (task.DueKind == "today")
+                            {
+                                <span class="badge badge-warning">I dag</span>
+                            }
+                            @if (task.ProjectId is not null)
+                            {
+                                <a asp-controller="Projects" asp-action="Details" asp-route-id="@task.ProjectId" asp-route-fane="@web.ViewModels.Projects.ProjectsViewModelMapper.TasksTab">@task.ProjectName</a>
+                            }
+                            else if (task.MeetingId is not null)
+                            {
+                                <a asp-controller="Meetings" asp-action="Details" asp-route-id="@task.MeetingId" asp-fragment="opgaver">@task.MeetingTitle</a>
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="card" aria-labelledby="overview-projects-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>
+            <div>
+                <h2 id="overview-projects-title">Aktive projekter</h2>
+            </div>
+        </div>
+        @if (Model.Projects.Count == 0)
+        {
+            <p class="muted">Ingen aktive projekter. <a asp-controller="Projects" asp-action="New">Opret et projekt</a>.</p>
+        }
+        else
+        {
+            <ul class="overview-list">
+                @foreach (var project in Model.Projects)
+                {
+                    <li>
+                        <a class="overview-link" asp-controller="Projects" asp-action="Details" asp-route-id="@project.Id">
+                            <span class="overview-title">@project.Name</span>
+                            <span class="project-meta">@project.CountsText</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        <a class="overview-more" asp-controller="Projects" asp-action="Index">Alle projekter</a>
+    </section>
+
+    <section class="card" aria-labelledby="overview-meetings-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg>
+            <div>
+                <h2 id="overview-meetings-title">Seneste møder</h2>
+            </div>
+        </div>
+        @if (Model.Meetings.Count == 0)
+        {
+            <p class="muted">Ingen møder endnu.</p>
+        }
+        else
+        {
+            <ul class="overview-list">
+                @foreach (var meeting in Model.Meetings)
+                {
+                    <li>
+                        <a class="overview-link" asp-controller="Meetings" asp-action="@(meeting.IsStopped ? "Details" : "Live")" asp-route-id="@meeting.Id">
+                            <span class="overview-title">@meeting.Title <span class="badge meeting-status" data-status="@meeting.StatusKind">@meeting.StatusLabel</span></span>
+                            <span class="project-meta">@meeting.MetaText</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        <a class="overview-more" asp-controller="Meetings" asp-action="Index">Alle møder</a>
+    </section>
+
+    <section class="card" aria-labelledby="overview-conversations-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#messages-square"></use></svg>
+            <div>
+                <h2 id="overview-conversations-title">Seneste samtaler</h2>
+            </div>
+        </div>
+        @if (Model.Conversations.Count == 0)
+        {
+            <p class="muted">Ingen gemte samtaler endnu.</p>
+        }
+        else
+        {
+            <ul class="overview-list">
+                @foreach (var conversation in Model.Conversations)
+                {
+                    <li>
+                        <a class="overview-link" asp-controller="Assistant" asp-action="Index" asp-route-id="@conversation.Id">
+                            <span class="overview-title">@conversation.Title</span>
+                            <span class="project-meta">@conversation.MetaText</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        <a class="overview-more" asp-controller="Conversations" asp-action="Index">Alle samtaler</a>
+    </section>
+</div>

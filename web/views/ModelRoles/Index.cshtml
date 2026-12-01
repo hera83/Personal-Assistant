@@ -1,0 +1,283 @@
+@model web.ViewModels.ModelRoles.IndexModelRolesViewModel
+@{
+    ViewData["Title"] = "Modelroller";
+    var testRoles = System.Text.Json.JsonSerializer.Serialize(Model.Roles
+        .Where(x => x.AiServerModelId is not null && !x.Errors.Any())
+        .Select(x => new { role = x.Role, name = x.DisplayName }));
+}
+<partial name="_SettingsTabs" model='"ModelRoles"' />
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+}
+
+@if (!Model.HasModels)
+{
+    <section class="card">
+        <div class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>
+            <p>Der er ingen aktiverede modeller endnu. Aktivér de modeller, assistenten må bruge, under <a asp-controller="AiServers" asp-action="Index">AI-servere</a>.</p>
+        </div>
+    </section>
+}
+else
+{
+    <form asp-action="Index" method="post" class="form roles-form">
+        <p class="muted">Vælg, hvilken model assistenten bruger til hver opgave. Kontekstvinduet er, hvor meget modellen kan læse på én gang. Det koster VRAM, og alle rollernes modeller skal kunne ligge i VRAM samtidig.</p>
+        @for (var i = 0; i < Model.Roles.Count; i++)
+        {
+            var role = Model.Roles[i];
+            <section class="card role-card" id="role-@role.Role">
+                <div class="role-head">
+                    <div>
+                        <h2>@role.DisplayName</h2>
+                        <p class="muted small">@role.Description</p>
+                    </div>
+                    <span class="badge @role.BadgeClass">@role.StatusLabel</span>
+                </div>
+                <input asp-for="Roles[i].Role" type="hidden" />
+                <div class="role-fields">
+                    <div class="field">
+                        <label asp-for="Roles[i].AiServerModelId"></label>
+                        <select asp-for="Roles[i].AiServerModelId" asp-items="role.ModelOptions"></select>
+                    </div>
+                    @if (role.UsesContextWindow)
+                    {
+                        <div class="field">
+                            <label asp-for="Roles[i].ContextLength"></label>
+                            <input asp-for="Roles[i].ContextLength" type="number" min="512" list="context-sizes" placeholder="8192" />
+                            @if (role.FixedContext)
+                            {
+                                <span class="field-hint">Serveren bestemmer selv kontekstvinduet. Skriv det, serveren er startet med.</span>
+                            }
+                            else if (role.MaxContextLength is > 0)
+                            {
+                                <span class="field-hint">Højst @role.MaxContextLength.Value.ToString("N0") tokens med de andre roller@(role.ModelMaxContextLength is { } max ? $" (modellen kan {max:N0})" : string.Empty).</span>
+                            }
+                            else if (role.ModelMaxContextLength is { } modelMax)
+                            {
+                                <span class="field-hint">Modellen kan højst @modelMax.ToString("N0") tokens.</span>
+                            }
+                            <span asp-validation-for="Roles[i].ContextLength"></span>
+                        </div>
+                    }
+                    <div class="field">
+                        <label asp-for="Roles[i].KeepAlive"></label>
+                        <select asp-for="Roles[i].KeepAlive" asp-items="role.KeepAliveOptions"></select>
+                    </div>
+                </div>
+                @if (role.ServerName is not null)
+                {
+                    <p class="small muted">Server: @role.ServerName</p>
+                }
+                @if (role.Role == "Embeddings" && Model.EmbeddingStatus is { } embeddings)
+                {
+                    @* Søgeindekset med embeddings (step 25): hvor langt baggrundsjobbet er nået med rollens model. *@
+                    <p class="small @(embeddings.Complete ? "muted" : "text-warning")" data-embedding-status>@embeddings.Text</p>
+                    @if (embeddings.Detail is { Length: > 0 })
+                    {
+                        <p class="small muted">@embeddings.Detail</p>
+                    }
+                }
+                @foreach (var error in role.Errors)
+                {
+                    <p class="text-danger small"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg> @error</p>
+                }
+                @foreach (var warning in role.Warnings)
+                {
+                    <p class="text-warning small">@warning</p>
+                }
+            </section>
+        }
+        <datalist id="context-sizes">
+            <option value="2048"></option>
+            <option value="4096"></option>
+            <option value="8192"></option>
+            <option value="16384"></option>
+            <option value="32768"></option>
+            <option value="65536"></option>
+            <option value="131072"></option>
+        </datalist>
+        <div class="actions actions-sticky">
+            <button type="submit" class="btn btn-primary">Gem roller</button>
+            <span class="small muted">Hold indlæst bestemmer, hvor længe modellen bliver i VRAM efter brug. Tale-rollerne bør holdes indlæst.</span>
+        </div>
+    </form>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>Test modeller</h2>
+                <p class="muted small">Sender et kort kald til hver rolle og måler svartid, tokens pr. sekund og VRAM. Målingen bruges i budgettet herunder. Modellerne indlæses på serverne, så det kan tage et minut pr. model.</p>
+            </div>
+            @if (Model.AnyRoleAssigned)
+            {
+                <form asp-action="Test" method="post" data-test-form data-roles="@testRoles">
+                    <button type="submit" class="btn btn-secondary">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test modeller
+                    </button>
+                </form>
+            }
+        </div>
+        <p class="small muted" data-test-status role="status" aria-live="polite"></p>
+        <div class="table-wrap" data-test-table hidden="@(Model.TestResults.Count == 0)">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Rolle</th>
+                        <th>Model</th>
+                        <th>Resultat</th>
+                        <th>Svartid</th>
+                        <th>Indlæsning</th>
+                        <th>Tokens/s</th>
+                        <th>Kontekst</th>
+                        <th>VRAM</th>
+                    </tr>
+                </thead>
+                <tbody data-test-results>
+                    @foreach (var result in Model.TestResults)
+                    {
+                        <tr>
+                            <td>@result.DisplayName</td>
+                            <td>@result.ModelName</td>
+                            <td>
+                                @if (result.Ok)
+                                {
+                                    <span class="badge badge-success">OK</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-danger">Fejl</span>
+                                    <div class="text-danger small">@result.Error</div>
+                                }
+                                @if (result.ToolsText is not null)
+                                {
+                                    <div class="small @(result.ToolsOk == true ? "muted" : "text-warning")">@result.ToolsText</div>
+                                }
+                                @if (result.TranscriptText is not null)
+                                {
+                                    <div class="small muted">@result.TranscriptText</div>
+                                }
+                            </td>
+                            <td class="nowrap">@result.SecondsText</td>
+                            <td class="nowrap">@(result.LoadText ?? "–")</td>
+                            <td>@(result.TokensPerSecondText ?? "–")</td>
+                            <td>@(result.ContextText ?? "–")</td>
+                            <td>
+                                @(result.VramText ?? "–")
+                                @if (result.FullyInVram == false)
+                                {
+                                    <div class="text-warning small">En del ligger i RAM og er langsommere.</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @foreach (var budget in Model.Budgets)
+    {
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>VRAM på @budget.ServerName</h2>
+                    <p class="muted small">@(budget.HasGpuProfile ? budget.GpuSummary : "Ingen GPU'er skrevet ind")</p>
+                </div>
+                @if (budget.HasGpuProfile)
+                {
+                    @if (budget.Fits)
+                    {
+                        <span class="badge badge-success">Passer</span>
+                    }
+                    else if (budget.SwapRequired)
+                    {
+                        <span class="badge badge-warning">Skifter modeller</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-danger">Passer ikke</span>
+                    }
+                }
+            </div>
+            @if (!budget.HasGpuProfile)
+            {
+                <p>Skriv serverens grafikkort ind under <a asp-controller="AiServers" asp-action="Gpu" asp-route-id="@budget.ServerId">GPU</a> for at beregne VRAM og kontekstvinduer.</p>
+            }
+            else
+            {
+                <svg class="vram-bar" viewBox="0 0 1000 24" preserveAspectRatio="none" role="img" aria-label="VRAM: @budget.Summary">
+                    @foreach (var segment in budget.Segments)
+                    {
+                        <rect x="@segment.X" y="0" width="@segment.Width" height="24" class="@segment.CssClass"><title>@segment.Title</title></rect>
+                    }
+                </svg>
+                <p class="small vram-legend">
+                    <span><span class="legend legend-base"></span>Modeller</span>
+                    <span><span class="legend legend-kv"></span>KV-cache</span>
+                    <span><span class="legend legend-free"></span>@budget.FreeText</span>
+                    <span><span class="legend legend-margin"></span>@budget.MarginText</span>
+                    @if (budget.ReservedText is not null)
+                    {
+                        <span><span class="legend legend-reserved"></span>@budget.ReservedText</span>
+                    }
+                </p>
+                <p class="small"><strong>@budget.Summary</strong>@(budget.Incomplete ? " (mindst én model kan ikke beregnes)" : string.Empty)</p>
+                @if (budget.SwapRequired)
+                {
+                    <p class="small text-warning">Tale ind kan ikke ligge i VRAM sammen med de andre roller. Serveren skifter modellerne ud, når der skiftes mellem tale og svar, og hvert skift kan tage op til et minut.</p>
+                }
+            }
+            @if (budget.Models.Count > 0)
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Model</th>
+                                <th>Roller</th>
+                                <th>Kontekst</th>
+                                <th>VRAM</th>
+                                <th>Kilde</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in budget.Models)
+                            {
+                                <tr>
+                                    <td><strong>@item.ModelName</strong></td>
+                                    <td>@item.RolesText</td>
+                                    <td class="nowrap">@item.ContextText</td>
+                                    <td>
+                                        <span class="nowrap">@item.TotalText</span>
+                                        @if (item.PartsText is not null)
+                                        {
+                                            <div class="muted small">@item.PartsText</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @item.SourceBadgeClass">@item.SourceLabel</span>
+                                        @if (item.ComparisonText is not null)
+                                        {
+                                            <div class="muted small">@item.ComparisonText</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+}
+
+@section Scripts {
+    <script type="module" src="~/js/model-roles.js" asp-append-version="true"></script>
+}

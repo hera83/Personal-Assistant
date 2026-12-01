@@ -1,0 +1,100 @@
+@model web.ViewModels.Mail.IndexMailViewModel
+@{
+    ViewData["Title"] = "Mail";
+}
+<div class="page-header">
+    <div>
+        <h1>Mail</h1>
+        <p>@(Model.HasMailbox ? $"Assistentens postkasse {Model.Address}. Nye mails hentes af sig selv, og assistenten handler aldrig på en mail, før du beder om det." : "Mails i assistentens postkasse.")</p>
+    </div>
+    @if (Model.HasMailbox)
+    {
+        <form asp-action="Index" method="get" class="doc-search" role="search">
+            <label for="mail-search" class="sr-only">Søg i mails</label>
+            <input id="mail-search" name="q" type="search" class="input" placeholder="Søg i emne, afsender og tekst" value="@Model.Query" maxlength="200" />
+            <button type="submit" class="btn btn-secondary btn-icon" aria-label="Søg">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+            </button>
+        </form>
+    }
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+@if (!Model.HasMailbox)
+{
+    <section class="card card-narrow">
+        <h2>Du har ingen postkasse</h2>
+        <p class="muted">Kun ejeren af assistentens postkasse kan se mails her og bede assistenten læse og sende mails.</p>
+        @if (Model.IsAdmin)
+        {
+            <p><a class="btn btn-primary" asp-controller="Mailbox" asp-action="Index"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#inbox"></use></svg>Sæt postkassen op</a></p>
+        }
+        else
+        {
+            <p class="muted">Bed en administrator om at sætte postkassen op under Indstillinger → Postkasse med dig som ejer.</p>
+        }
+    </section>
+}
+else
+{
+    @if (Model.StatusError is not null)
+    {
+        <div class="alert alert-danger" role="status">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <span>Postkassen kunne ikke hentes: @Model.StatusError</span>
+        </div>
+    }
+    <section class="card" aria-labelledby="mail-title">
+        <div class="card-title card-title-row">
+            <div>
+                <h2 id="mail-title">@(Model.Query is null ? (Model.UnreadCount == 1 ? "1 ulæst" : $"{Model.UnreadCount} ulæste") : $"Søgning: {Model.Query}")</h2>
+                @if (Model.LastSyncedText is not null)
+                {
+                    <p class="muted small">Hentet @Model.LastSyncedText</p>
+                }
+            </div>
+            @if (Model.Query is not null)
+            {
+                <a class="btn btn-ghost btn-s" asp-action="Index">Vis alle</a>
+            }
+        </div>
+        @if (Model.Items.Count == 0)
+        {
+            <p class="muted">@(Model.Query is null ? "Ingen mails endnu. Nye mails kommer her, når de er hentet." : "Ingen mails passer til søgningen.")</p>
+        }
+        <ul class="mail-list">
+            @foreach (var item in Model.Items)
+            {
+                <li class="mail-item" data-read="@(item.IsRead ? "true" : "false")">
+                    <form asp-action="Open" asp-route-id="@item.Id" method="post" class="mail-form">
+                        <button type="submit" class="mail-link">
+                            <span class="notification-icon"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mail"></use></svg></span>
+                            <span class="mail-text">
+                                <span class="mail-top"><span class="mail-from">@item.From</span><span class="muted small">@item.TimeText</span></span>
+                                <span class="mail-subject">@item.Subject@if (item.AttachmentCount > 0) {<svg class="icon icon-s" aria-label="Har vedhæftninger"><use href="/lib/lucide/icons.svg#paperclip"></use></svg>}</span>
+                                <span class="muted small mail-snippet">@item.Snippet</span>
+                            </span>
+                            @if (!item.IsRead)
+                            {
+                                <span class="badge badge-primary">Ulæst</span>
+                            }
+                        </button>
+                    </form>
+                </li>
+            }
+        </ul>
+        @if (Model.Page > 1 || Model.HasNext)
+        {
+            <nav class="pager" aria-label="Sider">
+                @if (Model.Page > 1)
+                {
+                    <a class="btn btn-ghost btn-s" asp-action="Index" asp-route-side="@(Model.Page - 1)">Nyere</a>
+                }
+                @if (Model.HasNext)
+                {
+                    <a class="btn btn-ghost btn-s" asp-action="Index" asp-route-side="@(Model.Page + 1)">Ældre</a>
+                }
+            </nav>
+        }
+    </section>
+}

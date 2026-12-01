@@ -1,0 +1,25 @@
+{
+  "measurement": "tools",
+  "startedUtc": "2026-11-25T08:16:52.2978732Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:12b-it-qat": {
+      "rightTool": "14/14",
+      "rightToolAndAnswer": "14/14",
+      "medianFirstCallS": 1.33
+    },
+    "qwen3.5:9b": {
+      "rightTool": "4/14",
+      "rightToolAndAnswer": "4/14",
+      "medianFirstCallS": 0.91
+    },
+    "qwen2.5:14b-instruct": {
+      "rightTool": "14/14",
+      "rightToolAndAnswer": "14/14",
+      "medianFirstCallS": 3.39
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:21:57.1566736Z",
+  "rows": 42
+}

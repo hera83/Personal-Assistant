@@ -1,0 +1,17 @@
+{
+  "measurement": "tts-ollama",
+  "startedUtc": "2026-11-25T08:07:12.5709399Z",
+  "psBefore": [],
+  "summary": {
+    "engine": "ollama",
+    "roundtripStt": "gemma4:e4b-it-qat|chat",
+    "roundtripWer": null,
+    "medianSynthS": 0,
+    "maxSynthS": 0,
+    "meanRtf": null,
+    "failed": 1
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:07:28.8815252Z",
+  "rows": 1
+}

@@ -1,0 +1,23 @@
+@model web.ViewModels.Assistant.ToolActivityViewModel
+@* Et værktøjskald i et svar. js/assistant.js bygger de nye kald med samme opbygning. *@
+<details class="tool-call @(Model.Ok ? "tool-ok" : "tool-failed")" data-call-id="@Model.CallId">
+    <summary>
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>
+        <span class="tool-call-name">Brugte: @Model.DisplayName</span>
+        <span class="tool-call-status">@Model.StatusText</span>
+    </summary>
+    <div class="tool-call-body">
+        <div class="tool-call-label">Input</div>
+        <pre>@Model.ArgumentsText</pre>
+        @if (Model.ResultText is not null)
+        {
+            <div class="tool-call-label">Resultat</div>
+            <pre>@Model.ResultText</pre>
+        }
+        @if (Model.Error is not null)
+        {
+            <div class="tool-call-label">Fejl</div>
+            <p class="tool-call-error">@Model.Error</p>
+        }
+    </div>
+</details>

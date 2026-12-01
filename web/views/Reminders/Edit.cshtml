@@ -1,0 +1,19 @@
+@model web.ViewModels.Reminders.EditRemindersViewModel
+@{
+    ViewData["Title"] = "Ret påmindelse";
+}
+<div class="page-header">
+    <div>
+        <h1>Ret påmindelse</h1>
+        <p>Påmindelsen bliver aktiv igen, og en gentagelse regnes fra det nye tidspunkt.</p>
+    </div>
+</div>
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="card form form-card">
+    <partial name="_Form" model="Model" />
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+    </div>
+</form>

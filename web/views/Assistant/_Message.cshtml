@@ -1,0 +1,83 @@
+@model web.ViewModels.Assistant.AssistantMessageViewModel
+@* Én besked i samtalen. js/assistant.js bygger de nye beskeder med samme opbygning: værktøjskaldene først, så svaret. *@
+<article class="msg @(Model.IsUser ? "msg-user" : "msg-assistant") @(Model.Failed ? "msg-failed" : null)" data-message-id="@Model.Id">
+    @if (Model.IsUser)
+    {
+        <span class="msg-avatar" aria-hidden="true"><svg class="icon icon-s"><use href="/lib/lucide/icons.svg#user"></use></svg></span>
+    }
+    else
+    {
+        <partial name="_AssistantAvatar" model="Model.AvatarUrl" />
+    }
+    <div class="msg-body">
+        @if (Model.IsUser)
+        {
+            <div class="msg-bubble msg-text">@Model.Content</div>
+            @if (Model.Attachments.Count > 0)
+            {
+                <ul class="msg-attachments">
+                    @foreach (var attachment in Model.Attachments)
+                    {
+                        <li>
+                            <a class="chip chip-file" asp-controller="Documents" asp-action="File" asp-route-id="@attachment.FileId" title="@attachment.Path">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#paperclip"></use></svg>@attachment.Name
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+        else
+        {
+            <div class="msg-bubble">
+                @if (Model.ToolCalls.Count > 0)
+                {
+                    <div class="tool-activity" data-tool-activity>
+                        @foreach (var call in Model.ToolCalls)
+                        {
+                            <partial name="_ToolCall" model="call" />
+                        }
+                    </div>
+                }
+                @if (string.IsNullOrEmpty(Model.Content))
+                {
+                    <div class="msg-note">Intet svar.</div>
+                }
+                else
+                {
+                    @* Markdown fra sprogmodellen. Den står her som tekst og vises renset af js/markdown.js. *@
+                    <div class="markdown" data-markdown>@Model.Content</div>
+                }
+                @if (Model.Sources.Count > 0)
+                {
+                    <div class="msg-sources">
+                        <span class="msg-sources-title">Kilder</span>
+                        <ol>
+                            @foreach (var source in Model.Sources)
+                            {
+                                <li>
+                                    <a asp-controller="Documents" asp-action="File" asp-route-id="@source.FileId" asp-route-afsnit="@source.Ordinal" title="@source.Excerpt"><span class="source-number">[@source.Number]</span> @source.Path</a>
+                                    @if (source.Heading is not null)
+                                    {
+                                        <span class="muted"> · @source.Heading</span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                }
+            </div>
+        }
+        <div class="msg-meta">
+            <time datetime="@Model.TimeUtc">@Model.Time</time>
+            @if (Model.Spoken)
+            {
+                <span class="msg-source"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Sagt</span>
+            }
+            @if (Model.StatusText is not null)
+            {
+                <span class="msg-status">@Model.StatusText</span>
+            }
+        </div>
+    </div>
+</article>

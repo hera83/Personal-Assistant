@@ -1,0 +1,46 @@
+@model web.ViewModels.MeetingReports.EditTaskMeetingReportsViewModel
+@{
+    ViewData["Title"] = "Ret opgave";
+}
+<a class="back-link" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId" asp-fragment="opgaver"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.MeetingTitle</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>En opgave fra <strong>@Model.MeetingTitle</strong> med ansvarlig og frist.</p>
+    </div>
+</div>
+<form asp-action="EditTask" asp-route-id="@Model.MeetingId" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="TaskId" />
+    <div class="field">
+        <label asp-for="Title"></label>
+        <textarea asp-for="Title" class="input" rows="2"></textarea>
+        <span asp-validation-for="Title"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Assignee"></label>
+        <input asp-for="Assignee" class="input" list="task-participants" autocomplete="off" />
+        <datalist id="task-participants">
+            @foreach (var name in Model.Participants)
+            {
+                <option value="@name"></option>
+            }
+        </datalist>
+        <span asp-validation-for="Assignee"></span>
+    </div>
+    <div class="field">
+        <label asp-for="DueDate"></label>
+        <input asp-for="DueDate" class="input" type="date" />
+        <span asp-validation-for="DueDate"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Origin"></label>
+        <select asp-for="Origin" asp-items="Model.OriginOptions"></select>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId" asp-fragment="opgaver">Annuller</a>
+    </div>
+</form>

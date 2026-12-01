@@ -1,0 +1,22 @@
+@model web.ViewModels.Deliverables.CreateDeliverablesViewModel
+@* Lav leverance fra mødets side (step 16). *@
+<form asp-controller="Deliverables" asp-action="Create" method="post" class="form deliverable-form">
+    <input type="hidden" asp-for="MeetingId" />
+    <div class="field">
+        <label asp-for="Kind"></label>
+        <select asp-for="Kind" asp-items="Model.KindOptions"></select>
+    </div>
+    <div class="field">
+        <label asp-for="FolderId"></label>
+        <select asp-for="FolderId" asp-items="Model.FolderOptions"></select>
+    </div>
+    <div class="field field-wide">
+        <label asp-for="Instructions"></label>
+        <textarea asp-for="Instructions" rows="2" maxlength="2000" placeholder="Fx: Fokus på sikkerhed og drift."></textarea>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#sparkles"></use></svg>Lav leverance
+        </button>
+    </div>
+</form>

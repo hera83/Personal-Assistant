@@ -1,0 +1,9 @@
+@model (string? Message, string? Error)
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+}

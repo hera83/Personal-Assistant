@@ -1,0 +1,31 @@
+{
+  "measurement": "chat",
+  "startedUtc": "2026-11-25T08:34:03.5111303Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:e4b-it-qat": {
+      "medianFirstTokenS": 0.21,
+      "p90FirstTokenS": 0.32,
+      "medianFirstSentenceS": 0.44,
+      "p90FirstSentenceS": 0.82,
+      "medianTokensPerS": 60.8
+    }
+  },
+  "answers": {
+    "gemma4:e4b-it-qat": {
+      "opsummering": "Kommunen bygger en ny, CO2-venlig skole i den nordlige bydel, som forventes færdig i 2028 og har plads til 600 elever. Nogle naboer udtrykker bekymring over den fremtidige trafikbelastning ved skolen.",
+      "mail": "Hej Peter,\n\nJeg skriver for at foreslå, at vi flytter vores møde fra torsdag til fredag klokken 10. Passer det for dig?\n\nBedste hilsner,\n[Dit Navn]",
+      "forklaring": "I en andelsbolig ejer du en andel i foreningen, ikke selve boligen. I en ejerbolig ejer du hele boligen.",
+      "indkoeb": "Frikadeller: 8 stk.\nKartofler: 1 kg\nLøg: 2 stk.\nSmør/olie: Til stegning\nBrun sovs: 1 liter",
+      "fakta": "Hovedstaden i Norge er Oslo, og den har omkring 700.000 indbyggere.",
+      "regning": "Mødet slutter klokken 15.35.",
+      "omskrivning": "Ansøgningen skal være modtaget senest ved månedens udgang.",
+      "opgaver": "Her er opgaverne:\n\n* Anna: Sender budgettet til ledelsen inden fredag.\n* Bo: Booker lokale til workshoppen i næste uge.\n* Alle: Ventetid på beslutning om nyt CRM-system til januar.",
+      "stemme": "Pak let tøj, solcreme, en hat og badetøj. Husk også en god rejseadapter og eventuel medicin.",
+      "instruks": "Ja."
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:34:43.7551841Z",
+  "rows": 10
+}

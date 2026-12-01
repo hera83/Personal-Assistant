@@ -1,0 +1,17 @@
+@* Fælles <head>-indhold for _Layout og _AuthLayout: PWA, ikoner, css og scripts (ingen inline-scripts, se CSP). *@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>@ViewData["Title"] – Personlig assistent</title>
+<meta name="description" content="Din personlige AI-assistent til samtale, møder, dokumenter og hukommelse." />
+@* Anti-forgery-tokenet til fetch-POST'er fra JavaScript (headeren RequestVerificationToken, se js/api.js). *@
+<meta name="request-verification-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f6fb" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e131d" />
+<link rel="manifest" href="~/manifest.webmanifest" />
+<link rel="icon" href="~/icons/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="~/icons/apple-touch-icon.png" />
+<link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+@* Temaet fra Indstillinger skal sættes, før <body> tegnes, derfor et almindeligt script uden defer. *@
+<script src="~/js/theme.js" asp-append-version="true"></script>
+<script type="module" src="~/js/site.js" asp-append-version="true"></script>

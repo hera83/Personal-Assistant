@@ -1,0 +1,65 @@
+@model web.ViewModels.Account.LoginAccountViewModel
+@{
+    ViewData["Title"] = "Log ind";
+    Layout = "_AuthLayout";
+}
+<div class="auth-panel">
+    <section class="auth-hero" aria-label="Personlig assistent">
+        <div class="brand">
+            <svg class="brand-mark" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+            <span>
+                <span class="brand-name">Personlig assistent</span>
+                <span class="brand-tagline">Din personlige AI-assistent</span>
+            </span>
+        </div>
+        <ul class="auth-features">
+            <li><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Samtale og sparring</li>
+            <li><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Møder og referater</li>
+            <li><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Hukommelse og viden</li>
+            <li><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Dine dokumenter</li>
+        </ul>
+    </section>
+    <section class="auth-form">
+        <h1>Log ind</h1>
+        <p class="lead">Velkommen tilbage</p>
+        @if (Model.Message is not null)
+        {
+            <div class="alert alert-success" role="status">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
+                <span>@Model.Message</span>
+            </div>
+        }
+        <form asp-action="Login" method="post" class="form">
+            <div asp-validation-summary="ModelOnly"></div>
+            <input asp-for="ReturnUrl" type="hidden" />
+
+            <div class="field">
+                <label asp-for="UserName"></label>
+                <div class="input-icon">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#user"></use></svg>
+                    <input asp-for="UserName" autocomplete="username" autofocus />
+                </div>
+                <span asp-validation-for="UserName"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Password"></label>
+                <div class="input-icon">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#lock"></use></svg>
+                    <input asp-for="Password" autocomplete="current-password" />
+                </div>
+                <span asp-validation-for="Password"></span>
+            </div>
+
+            <div class="auth-row">
+                <label class="check"><input asp-for="RememberMe" /> @Html.DisplayNameFor(m => m.RememberMe)</label>
+                @if (Model.ForgotPasswordAvailable)
+                {
+                    <a asp-action="ForgotPassword">Glemt adgangskode?</a>
+                }
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Log ind</button>
+        </form>
+    </section>
+</div>

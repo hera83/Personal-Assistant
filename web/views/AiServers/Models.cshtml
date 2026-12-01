@@ -1,0 +1,316 @@
+@model web.ViewModels.AiServers.ModelsAiServersViewModel
+@{
+    ViewData["Title"] = $"{Model.ServerName}: modeller";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>AI-servere</a>
+
+<div class="server-header">
+    <div>
+        <h2>@Model.ServerName</h2>
+        <div class="server-meta">
+            <span>@Model.TypeDisplayName</span>
+            <span class="badge @Model.Status.BadgeClass" title="@Model.Status.Message">@Model.Status.Label</span>
+            @if (Model.Status.Version is not null)
+            {
+                <span>Version @Model.Status.Version</span>
+            }
+            @if (string.IsNullOrEmpty(Model.BaseUrl))
+            {
+                <span>Indbygget i appen</span>
+            }
+            else
+            {
+                <span><code>@Model.BaseUrl</code></span>
+            }
+        </div>
+    </div>
+    <form asp-action="Test" asp-route-id="@Model.ServerId" method="post" class="inline-form">
+        <input type="hidden" name="returnTo" value="Models" />
+        <button type="submit" class="btn btn-secondary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+        </button>
+    </form>
+</div>
+<partial name="_ServerTabs" model='new web.ViewModels.AiServers.ServerTabsViewModel { ServerId = Model.ServerId, Active = "Models" }' />
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+}
+@if (Model.Unavailable is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span>Serveren svarer ikke, så modellerne på den kan ikke vises: @Model.Unavailable</span>
+    </div>
+}
+
+@if (Model.CanPull && Model.Unavailable is null)
+{
+    <section class="card">
+        <h2>Hent model</h2>
+        @if (Model.AllowModelManagement)
+        {
+            <form asp-action="DownloadModel" asp-route-id="@Model.ServerId" method="post" class="inline-fields">
+                <div class="field">
+                    <label for="download-model-name">Model og tag</label>
+                    <input id="download-model-name" name="modelName" class="input" placeholder="@Model.DownloadPlaceholder" autocomplete="off" required />
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>Download
+                </button>
+            </form>
+            <p class="field-hint">@Model.DownloadHint</p>
+        }
+        else
+        {
+            <p class="muted">Modeladministration er slået fra. Slå <strong>Tillad modeladministration</strong> til under <a asp-action="Edit" asp-route-id="@Model.ServerId">Server</a> for at hente, opdatere og slette modeller.</p>
+        }
+    </section>
+}
+
+@if (Model.Operations.Count > 0)
+{
+    <section class="card" data-operations data-url="@Url.Action("Operations", new { id = Model.ServerId })" data-active="@(Model.AnyActiveOperation ? "true" : "false")">
+        <h2>Operationer</h2>
+        @foreach (var operation in Model.Operations)
+        {
+            <div class="operation" data-operation-id="@operation.Id" data-active="@(operation.IsActive ? "true" : "false")">
+                <div class="operation-head">
+                    <div>@operation.KindLabel af <strong>@operation.ModelName</strong> <span class="muted small">@operation.TimeText</span></div>
+                    <div class="actions">
+                        <span class="badge @operation.BadgeClass" data-status-label>@operation.StatusLabel</span>
+                        @if (operation.CanCancel)
+                        {
+                            <form asp-action="CancelOperation" asp-route-id="@operation.Id" method="post" class="inline-form">
+                                <input type="hidden" name="serverId" value="@Model.ServerId" />
+                                <button type="submit" class="btn btn-ghost btn-s">
+                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>Annullér
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+                @if (operation.IsActive)
+                {
+                    @if (operation.Percent is not null)
+                    {
+                        <progress class="progress" max="100" value="@operation.Percent" aria-label="Fremdrift for @operation.ModelName"></progress>
+                    }
+                    else
+                    {
+                        <progress class="progress" max="100" aria-label="Fremdrift for @operation.ModelName"></progress>
+                    }
+                    <div class="muted small" data-progress-text>@string.Join(" · ", new[] { operation.StatusText, operation.ProgressText }.Where(x => x is not null))</div>
+                }
+                @if (operation.Error is not null)
+                {
+                    <div class="text-danger small">@operation.Error</div>
+                }
+            </div>
+        }
+    </section>
+}
+
+@if (Model.Unavailable is null)
+{
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>Modeller på serveren</h2>
+                <p class="muted small">Aktivér de modeller, assistenten må bruge. Evnerne bestemmer, hvad modellen bruges til.</p>
+            </div>
+        </div>
+        @if (Model.Models.Count == 0)
+        {
+            <div class="empty">
+                <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>
+                <p>Serveren har ingen modeller.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>Evner</th>
+                            <th title="Kontekstvinduet i tokens">Kontekst</th>
+                            <th>@(Model.LoadedModelsKnown ? "Størrelse og VRAM" : "Størrelse")</th>
+                            <th>I appen</th>
+                            <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Models)
+                        {
+                            <tr>
+                                <td class="col-model">
+                                    <strong>@item.Name</strong>
+                                    @if (!string.IsNullOrEmpty(item.Details))
+                                    {
+                                        <div class="muted small">@item.Details</div>
+                                    }
+                                </td>
+                                <td class="col-capabilities">
+                                    @if (item.CapabilitiesUnknown)
+                                    {
+                                        <span class="muted small">Ukendte</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="chips">
+                                            @foreach (var capability in item.Capabilities)
+                                            {
+                                                <span class="chip">@capability.Label</span>
+                                            }
+                                        </div>
+                                    }
+                                    @if (item.CapabilitiesSetManually)
+                                    {
+                                        <div class="muted small">Sat i hånden</div>
+                                    }
+                                </td>
+                                <td class="muted nowrap">@(item.ContextText ?? "–")</td>
+                                <td class="nowrap">
+                                    <span class="muted">@item.SizeText</span>
+                                    @if (item.IsLoaded)
+                                    {
+                                        <div><span class="badge badge-success"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#memory-stick"></use></svg>@item.VramText</span></div>
+                                    }
+                                </td>
+                                <td class="nowrap">
+                                    @if (item.EnabledModelId is not null)
+                                    {
+                                        <span class="badge badge-primary"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Aktiveret</span>
+                                    }
+                                    else
+                                    {
+                                        <form asp-action="EnableModel" asp-route-id="@Model.ServerId" method="post" class="inline-form">
+                                            <input type="hidden" name="modelName" value="@item.Name" />
+                                            <button type="submit" class="btn btn-secondary btn-s">
+                                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Aktivér
+                                            </button>
+                                        </form>
+                                    }
+                                </td>
+                                <td class="col-actions">
+                                    <div class="icon-actions">
+                                        @if (item.EnabledModelId is not null)
+                                        {
+                                            <a class="btn btn-ghost btn-icon" asp-action="EditModel" asp-route-id="@item.EnabledModelId" title="Evner og VRAM" aria-label="Evner og VRAM for @item.Name">
+                                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                                            </a>
+                                            <form asp-action="DisableModel" asp-route-id="@item.EnabledModelId" method="post" class="inline-form">
+                                                <input type="hidden" name="serverId" value="@Model.ServerId" />
+                                                <button type="submit" class="btn btn-ghost btn-icon" title="Deaktivér i appen" aria-label="Deaktivér @item.Name i appen">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#ban"></use></svg>
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (Model.AllowModelManagement && Model.CanUnload && item.IsLoaded)
+                                        {
+                                            <form asp-action="UnloadModel" asp-route-id="@Model.ServerId" method="post" class="inline-form">
+                                                <input type="hidden" name="modelName" value="@item.Name" />
+                                                <button type="submit" class="btn btn-ghost btn-icon" title="Fjern fra VRAM" aria-label="Fjern @item.Name fra VRAM">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#memory-stick"></use></svg>
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (Model.AllowModelManagement && Model.CanUpdate)
+                                        {
+                                            <form asp-action="UpdateModel" asp-route-id="@Model.ServerId" method="post" class="inline-form">
+                                                <input type="hidden" name="modelName" value="@item.Name" />
+                                                <button type="submit" class="btn btn-ghost btn-icon" title="Opdatér" aria-label="Opdatér @item.Name" disabled="@item.Busy">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#refresh-cw"></use></svg>
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (Model.AllowModelManagement && Model.CanDelete)
+                                        {
+                                            @if (item.EnabledModelId is null && !item.Busy)
+                                            {
+                                                <a class="btn btn-ghost btn-icon btn-icon-danger" asp-action="DeleteModel" asp-route-id="@Model.ServerId" asp-route-model="@item.Name" title="Slet fra serveren" aria-label="Slet @item.Name fra serveren">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="btn btn-ghost btn-icon" disabled title="Deaktivér modellen, før den slettes" aria-label="Slet @item.Name fra serveren (deaktivér den først)">
+                                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                                                </button>
+                                            }
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@if (Model.OtherEnabledModels.Count > 0)
+{
+    <section class="card">
+        <h2>@(Model.Unavailable is null ? "Aktiverede modeller, som serveren ikke har" : "Aktiverede modeller")</h2>
+        @if (Model.Unavailable is null)
+        {
+            <p class="muted small">Modellerne er slettet eller omdøbt på serveren. Deaktivér dem, eller hent dem igen.</p>
+        }
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Model</th>
+                        <th>Evner</th>
+                        <th title="Kontekstvinduet i tokens">Kontekst</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var enabled in Model.OtherEnabledModels)
+                    {
+                        <tr>
+                            <td><strong>@enabled.Name</strong></td>
+                            <td>
+                                <div class="chips">
+                                    @foreach (var capability in enabled.Capabilities)
+                                    {
+                                        <span class="chip">@capability.Label</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="muted nowrap">@(enabled.ContextText ?? "–")</td>
+                            <td class="col-actions">
+                                <div class="actions actions-end-inline">
+                                    <a class="btn btn-ghost btn-s" asp-action="EditModel" asp-route-id="@enabled.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Evner
+                                    </a>
+                                    <form asp-action="DisableModel" asp-route-id="@enabled.Id" method="post" class="inline-form">
+                                        <input type="hidden" name="serverId" value="@Model.ServerId" />
+                                        <button type="submit" class="btn btn-ghost btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#ban"></use></svg>Deaktivér
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@section Scripts {
+    <script type="module" src="~/js/model-operations.js" asp-append-version="true"></script>
+}

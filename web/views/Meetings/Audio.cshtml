@@ -1,0 +1,60 @@
+@model web.ViewModels.Meetings.AudioMeetingsViewModel
+@{
+    ViewData["Title"] = "Mødelyd";
+}
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Møder</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Lyden fra møderne gemmes, indtil du sletter den. Her kan du se, hvor meget den fylder, og rydde op. Mødet og transskriptionen bliver, når lyden slettes.</p>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<section class="card">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+        <div>
+            <h2>@Model.Items.Count @(Model.Items.Count == 1 ? "møde" : "møder") med lyd · @Model.TotalText i alt</h2>
+            <p class="muted small">Slettet lyd ligger i papirkurven under <a asp-controller="Documents" asp-action="Trash">Dokumenter</a>, til den tømmes.</p>
+        </div>
+    </div>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">Ingen møder har lyd.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th>Møde</th>
+                        <th class="col-updated">Længde</th>
+                        <th class="col-updated">Størrelse</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td class="col-name">
+                                <a asp-action="Details" asp-route-id="@item.Id">@item.Title</a>
+                                <span class="doc-row-meta">@item.WhenText · @item.DurationText · @item.AudioSizeText</span>
+                            </td>
+                            <td class="col-updated nowrap">@item.DurationText</td>
+                            <td class="col-updated nowrap">@item.AudioSizeText</td>
+                            <td class="col-actions">
+                                <form asp-action="DeleteAudio" asp-route-id="@item.Id" asp-route-returnTo="audio" method="post" class="inline-form">
+                                    <button type="submit" class="btn btn-ghost btn-s" data-confirm="Slet lyden fra »@item.Title«? Den lægges i papirkurven under Dokumenter. Mødet og transskriptionen bliver.">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet lyd
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

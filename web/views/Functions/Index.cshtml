@@ -1,0 +1,70 @@
+@model web.ViewModels.Functions.IndexFunctionsViewModel
+@{
+    ViewData["Title"] = "Funktioner";
+}
+<partial name="_SettingsTabs" model='"Functions"' />
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+
+<form asp-action="Index" method="post" class="form">
+    <div asp-validation-summary="ModelOnly"></div>
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>Hvad assistenten må</h2>
+                <p class="muted small">Assistenten kan bruge funktioner, når du beder om det. Vælg for hver funktion, om den må køre af sig selv, eller om assistenten skal spørge dig først. Funktioner, der ændrer, sletter eller sender noget, spørger altid, når samtalen har fået indhold udefra, fx en mail eller en webside.</p>
+            </div>
+        </div>
+        <div class="function-list">
+            @for (var i = 0; i < Model.Tools.Count; i++)
+            {
+                var tool = Model.Tools[i];
+                var locked = tool.DisabledForAll && !Model.IsAdmin;
+                <div class="function-item" data-function="@tool.Name">
+                    <input type="hidden" asp-for="Tools[i].Name" />
+                    <div class="function-text">
+                        <h3>@tool.DisplayName</h3>
+                        <p class="muted small">@tool.Description</p>
+                        <div class="chips">
+                            @if (tool.SourceText is not null)
+                            {
+                                <span class="chip badge-info">@tool.SourceText</span>
+                            }
+                            <span class="chip @(tool.Changes ? "badge-warning" : null)">@tool.EffectText</span>
+                            <span class="chip">@tool.DefaultText</span>
+                            @if (tool.DisabledForAll)
+                            {
+                                <span class="chip badge-danger">Slået fra for alle af en administrator</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="function-controls">
+                        <label class="sr-only" asp-for="Tools[i].Mode">Tilladelse til @tool.DisplayName</label>
+                        @if (locked)
+                        {
+                            <input type="hidden" asp-for="Tools[i].Mode" />
+                            <select class="input" disabled asp-items="tool.ModeOptions" aria-label="Tilladelse til @tool.DisplayName"></select>
+                        }
+                        else
+                        {
+                            <select class="input" asp-for="Tools[i].Mode" asp-items="tool.ModeOptions"></select>
+                        }
+                        <span asp-validation-for="Tools[i].Mode" class="field-validation-error"></span>
+                        @if (Model.IsAdmin)
+                        {
+                            <label class="check small"><input asp-for="Tools[i].DisabledForAll" /> Slå fra for alle</label>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+    <div class="actions actions-end">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Gem
+        </button>
+    </div>
+</form>

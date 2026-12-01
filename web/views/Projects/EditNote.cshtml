@@ -1,0 +1,26 @@
+@model web.ViewModels.Projects.EditNoteProjectsViewModel
+@{
+    ViewData["Title"] = "Ret note";
+}
+<a class="back-link" asp-action="Details" asp-route-id="@Model.Id" asp-route-fane="@web.ViewModels.Projects.ProjectsViewModelMapper.NotesTab"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.ProjectName</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>En note i projektet <strong>@Model.ProjectName</strong>.</p>
+    </div>
+</div>
+<form asp-action="EditNote" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="NoteId" />
+    <div class="field">
+        <label asp-for="Text"></label>
+        <textarea asp-for="Text" class="input" rows="6" maxlength="4000"></textarea>
+        <span asp-validation-for="Text"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.Id" asp-route-fane="@web.ViewModels.Projects.ProjectsViewModelMapper.NotesTab">Annuller</a>
+    </div>
+</form>

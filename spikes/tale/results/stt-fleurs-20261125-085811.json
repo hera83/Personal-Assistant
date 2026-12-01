@@ -1,0 +1,40 @@
+{
+  "measurement": "stt-fleurs",
+  "startedUtc": "2026-11-25T07:58:11.7189826Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:e4b-it-qat|chat": {
+      "coldLoadS": 30.82,
+      "coldWallS": 32.12,
+      "wer": 0.199,
+      "medianLatencyS": 1.02,
+      "p90LatencyS": 1.44,
+      "meanRtf": 0.103,
+      "failed": 0,
+      "clips": 40
+    },
+    "gemma4:12b-it-qat|chat": {
+      "coldLoadS": 44.01,
+      "coldWallS": 46.08,
+      "wer": 1.117,
+      "medianLatencyS": 3.55,
+      "p90LatencyS": 10.42,
+      "meanRtf": 0.5,
+      "failed": 3,
+      "clips": 40
+    },
+    "lfm3-omni:2b|transcriptions": {
+      "coldLoadS": 0,
+      "coldWallS": 16.05,
+      "wer": 0.277,
+      "medianLatencyS": 0.51,
+      "p90LatencyS": 0.75,
+      "meanRtf": 0.052,
+      "failed": 0,
+      "clips": 40
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:04:20.842273Z",
+  "rows": 120
+}

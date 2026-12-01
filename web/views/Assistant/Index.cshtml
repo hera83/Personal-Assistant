@@ -1,0 +1,171 @@
+@model web.ViewModels.Assistant.IndexAssistantViewModel
+@{
+    ViewData["Title"] = "Assistent";
+    var hasMessages = Model.Messages.Count > 0;
+}
+@* Samtalen kører i js/assistant.js på realtidskanalen. Siden viser samtalen fra cookien og velkomsten, når samtalen er ny. *@
+<div class="assistant" data-assistant data-state="@Model.State" data-conversation-id="@Model.ConversationId"
+     data-conversation-cookie="@Model.ConversationCookie" data-assistant-name="@Model.AssistantName"
+     data-document-url="@Url.Action("File", "Documents")" data-project-id="@(Model.StartsInProject ? Model.ProjectId : null)">
+    <div class="page-header assistant-header">
+        <div class="assistant-title">
+            <span class="assistant-mark" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#message-circle"></use></svg></span>
+            <div>
+                <h1>Assistent</h1>
+                <p>Få sparring, idéer og hjælp til dine opgaver.</p>
+                @if (Model.ProjectName is not null)
+                {
+                    <a class="project-link" data-project asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>Projekt: @Model.ProjectName
+                    </a>
+                }
+            </div>
+        </div>
+        <div class="actions">
+            <span class="chat-state" data-chat-state data-state="@Model.State" role="status" aria-live="polite">
+                <span class="status-dot" aria-hidden="true"></span><span data-chat-state-text>@Model.StateText</span>
+            </span>
+            @if (Model.State != "no_model")
+            {
+                <button type="button" class="btn btn-secondary" data-new-conversation hidden="@(!hasMessages)">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-square-plus"></use></svg>Ny samtale
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (Model.State == "no_model")
+    {
+        <section class="card empty" data-no-model>
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <h2>Assistenten har ingen sprogmodel endnu</h2>
+            @if (Model.IsAdmin)
+            {
+                <p>Tilmeld en AI-server under <strong>Indstillinger</strong> → <strong>AI-servere</strong>, aktivér en sprogmodel, og vælg den til rollen <strong>Samtale</strong> under <strong>Modelroller</strong>.</p>
+                <div class="actions actions-center">
+                    <a class="btn btn-primary" asp-controller="AiServers" asp-action="Index">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#server"></use></svg>AI-servere
+                    </a>
+                    <a class="btn btn-secondary" asp-controller="ModelRoles" asp-action="Index">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>Modelroller
+                    </a>
+                </div>
+            }
+            else
+            {
+                <p>En administrator skal vælge en sprogmodel til assistenten. Kontakt din administrator.</p>
+            }
+        </section>
+    }
+    else
+    {
+        @if (Model.State == "server_inactive")
+        {
+            <div class="alert alert-warning assistant-alert" role="alert">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+                <span>
+                    Serveren bag sprogmodellen er slået fra.
+                    @if (Model.IsAdmin)
+                    {
+                        <a asp-controller="AiServers" asp-action="Index">Slå den til under AI-servere.</a>
+                    }
+                    else
+                    {
+                        <text>Kontakt din administrator.</text>
+                    }
+                </span>
+            </div>
+        }
+
+        <div class="chat-log" data-chat-log aria-label="Samtalen">
+            @foreach (var message in Model.Messages)
+            {
+                <partial name="_Message" model="message" />
+            }
+        </div>
+
+        <section class="chat-welcome" data-welcome hidden="@hasMessages" aria-label="Velkommen">
+            <article class="msg msg-assistant">
+                <partial name="_AssistantAvatar" model="Model.AvatarUrl" />
+                <div class="msg-body">
+                    <div class="msg-bubble">
+                        <p class="welcome-title">Hej! Jeg er @Model.AssistantName 👋</p>
+                        <p>Hvad har du brug for hjælp til i dag? Skriv en besked, eller vælg et af forslagene.</p>
+                        @if (Model.StartsInProject)
+                        {
+                            <p data-project>Samtalen hører til projektet <strong>@Model.ProjectName</strong>. Jeg bruger projektets filer og noter først.</p>
+                        }
+                    </div>
+                </div>
+            </article>
+            <div class="prompt-cards">
+                <button type="button" class="prompt-card" data-prompt="Jeg vil gerne have sparring på en idé: ">
+                    <span class="prompt-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#lightbulb"></use></svg></span>
+                    <strong>Få sparring</strong>
+                    <span>Drøft en idé eller udfordring</span>
+                </button>
+                <button type="button" class="prompt-card" data-prompt="Hjælp mig med at lave en projektplan. Målet er: ">
+                    <span class="prompt-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#list"></use></svg></span>
+                    <strong>Lav en projektplan</strong>
+                    <span>Ud fra dine mål og inputs</span>
+                </button>
+                <button type="button" class="prompt-card" data-prompt="Skitser et POC med teknisk oplæg og næste skridt for: ">
+                    <span class="prompt-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#code-xml"></use></svg></span>
+                    <strong>Skitser et POC</strong>
+                    <span>Få et teknisk oplæg og næste skridt</span>
+                </button>
+                <button type="button" class="prompt-card" data-prompt="Opsummer mødet med beslutninger og opgaver. Mine noter:&#10;&#10;">
+                    <span class="prompt-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#file-text"></use></svg></span>
+                    <strong>Opsummer et møde</strong>
+                    <span>Lav referat, beslutninger og opgaver</span>
+                </button>
+            </div>
+        </section>
+
+        <form class="composer" data-composer data-attach-url="@Url.Action("Attach", "Documents")">
+            @* Den håndfri tilstand (js/assistant.js og js/voice.js): vises, mens mikrofonen er åben. *@
+            <section class="voice-panel" data-voice-panel data-phase="listening" hidden aria-label="Tale med @Model.AssistantName">
+                <span class="voice-orb" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg></span>
+                <div class="voice-status" role="status" aria-live="polite">
+                    <strong data-voice-text>Lytter …</strong>
+                    <span data-voice-hint>Tal frit, jeg kan afbrydes.</span>
+                </div>
+                <div class="voice-actions">
+                    <button type="button" class="btn btn-secondary btn-round" data-speaker aria-pressed="true" aria-label="Læs ikke svarene op" title="Læs ikke svarene op">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-round" data-keyboard aria-label="Skriv i stedet" title="Skriv i stedet">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#keyboard"></use></svg>
+                    </button>
+                </div>
+            </section>
+            <label class="sr-only" for="chat-input">Besked til @Model.AssistantName</label>
+            <ul class="composer-attachments" data-attachments hidden aria-label="Vedhæftede filer" aria-live="polite"></ul>
+            <div class="composer-box">
+                <button type="button" class="btn btn-ghost btn-round" data-attach disabled aria-label="Vedhæft fil" title="Vedhæft fil">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>
+                </button>
+                <input type="file" class="sr-only" data-attach-input accept="@Model.AttachAccept" multiple tabindex="-1" aria-hidden="true" />
+                <textarea id="chat-input" class="composer-input" rows="1" maxlength="@Model.MaxMessageLength"
+                          placeholder="Skriv en besked til @Model.AssistantName …" data-chat-input disabled></textarea>
+                <button type="button" class="btn btn-secondary btn-round" data-voice hidden disabled aria-pressed="false"
+                        aria-label="Tal med @Model.AssistantName" title="Tal med @Model.AssistantName">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>
+                </button>
+                <button type="submit" class="btn btn-primary btn-round" data-send disabled aria-label="Send" title="Send">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-up"></use></svg>
+                </button>
+                <button type="button" class="btn btn-danger btn-round" data-stop hidden aria-label="Stop svaret" title="Stop svaret">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#square"></use></svg>
+                </button>
+            </div>
+            <p class="alert alert-warning voice-error" data-voice-error hidden role="alert"></p>
+            <p class="composer-hint">Enter sender beskeden. Shift+Enter giver en ny linje. Med + kan du vedhæfte en fil, som gemmes i Dokumenthotel/Vedhæftninger. Med mikrofonen taler du med @Model.AssistantName.</p>
+            <noscript><p class="composer-hint">Assistenten kræver JavaScript.</p></noscript>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/assistant.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,28 @@
+@model string
+@* Fanerne på siden Notifikationer (step 19). Modellen er den aktive fane: Notifications eller Reminders. *@
+@{
+    string? Active(string tab) => Model == tab ? "active" : null;
+    string? Current(string tab) => Model == tab ? "page" : null;
+}
+<div class="page-header">
+    <div>
+        <h1>Notifikationer</h1>
+        <p>Påmindelser, referater, der er klar, frister og forslag til hukommelsen.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-controller="Notifications" asp-action="Settings">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#settings"></use></svg>Indstillinger
+        </a>
+        <a class="btn btn-primary" asp-controller="Reminders" asp-action="New">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Ny påmindelse
+        </a>
+    </div>
+</div>
+<nav class="tabs" aria-label="Notifikationer">
+    <a class="tab @Active("Notifications")" asp-controller="Notifications" asp-action="Index" aria-current="@Current("Notifications")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Notifikationer
+    </a>
+    <a class="tab @Active("Reminders")" asp-controller="Reminders" asp-action="Index" aria-current="@Current("Reminders")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar-days"></use></svg>Påmindelser
+    </a>
+</nav>

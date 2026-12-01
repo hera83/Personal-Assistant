@@ -1,0 +1,57 @@
+@model web.ViewModels.Calendar.EditCalendarViewModel
+@using web.ViewModels.Calendar
+@{
+    ViewData["Title"] = "Ret aftale";
+    var backDay = Model.OccurrenceDate ?? Model.StartDate;
+    var backDate = backDay is null ? null : CalendarViewModelMapper.Text(backDay.Value);
+    var occurrenceDate = Model.OccurrenceDate is null ? null : CalendarViewModelMapper.Text(Model.OccurrenceDate.Value);
+}
+<a class="back-link" asp-action="Index" asp-route-visning="@Model.Visning" asp-route-dato="@backDate"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Kalender</a>
+<div class="page-header">
+    <div>
+        <h1>Ret aftale</h1>
+        <p>@(Model.IsRecurring ? "Rettelsen gælder alle gange." : "Ret tid, sted eller beskrivelse, eller flyt aftalen til en anden dag.")@(Model.FromAssistant ? " Oprettet af assistenten." : string.Empty)</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-controller="Meetings" asp-action="New" asp-route-title="@Model.SavedTitle">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Start møde
+        </a>
+    </div>
+</div>
+<div class="calendar-edit">
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="card form form-card" data-calendar-form>
+        <input type="hidden" name="OccurrenceDate" value="@occurrenceDate" />
+        <partial name="_Form" model="Model" />
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Gem
+            </button>
+            <a class="btn btn-ghost" asp-action="Index" asp-route-visning="@Model.Visning" asp-route-dato="@backDate">Annullér</a>
+        </div>
+    </form>
+    <section class="card" aria-labelledby="calendar-delete-title">
+        <h2 id="calendar-delete-title">Aflys eller slet</h2>
+        @if (Model.CancelledText is not null)
+        {
+            <p class="muted small">@Model.CancelledText.</p>
+        }
+        <div class="calendar-delete-actions">
+            @if (Model.IsRecurring && occurrenceDate is not null)
+            {
+                <form asp-action="CancelOccurrence" asp-route-id="@Model.Id" asp-route-dato="@occurrenceDate" asp-route-visning="@Model.Visning" method="post" class="inline-form">
+                    <button type="submit" class="btn btn-secondary" data-confirm="Aflys »@Model.SavedTitle« @Model.OccurrenceText? De andre gange bliver.">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar-days"></use></svg>Aflys kun @Model.OccurrenceText
+                    </button>
+                </form>
+            }
+            <form asp-action="Delete" asp-route-id="@Model.Id" asp-route-dato="@backDate" asp-route-visning="@Model.Visning" method="post" class="inline-form">
+                <button type="submit" class="btn btn-danger" data-confirm="Slet »@Model.SavedTitle«@(Model.IsRecurring ? " med alle gange" : string.Empty)?">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>@(Model.IsRecurring ? "Slet alle gange" : "Slet aftalen")
+                </button>
+            </form>
+        </div>
+    </section>
+</div>
+@section Scripts {
+    <script type="module" src="~/js/calendar-form.js" asp-append-version="true"></script>
+}

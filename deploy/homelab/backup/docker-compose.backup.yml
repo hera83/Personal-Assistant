@@ -1,0 +1,34 @@
+# Backup og gendannelse af Personlig assistent (README.md i denne mappe). Bruges sammen med docker-compose.yml i roden og køres fra samme mappe:
+#   docker compose -f docker-compose.yml -f deploy/homelab/backup/docker-compose.backup.yml run --rm backup
+#   docker compose -f docker-compose.yml -f deploy/homelab/backup/docker-compose.backup.yml run --rm restore /backups/<mappe> --yes
+# Backupperne gemmes i BACKUP_DIR (standard ./backups ved siden af docker-compose.yml), og BACKUP_KEEP bestemmer, hvor mange der beholdes.
+# Ingen secrets her: de står i .env, som skal gemmes for sig. Tjenesterne har en profil, så de aldrig starter med "docker compose up".
+services:
+  backup:
+    image: python:3.13-slim
+    profiles: ["backup"]
+    environment:
+      - TZ=Europe/Copenhagen
+    volumes:
+      - api_app_dbs:/data/api/app_dbs
+      - api_app_files:/data/api/app_files
+      - web_app_dbs:/data/web/app_dbs
+      - web_app_files:/data/web/app_files
+      - ./deploy/homelab/backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["python", "/scripts/backup.py", "--data", "/data", "--backups", "/backups"]
+    command: ["--keep", "${BACKUP_KEEP:-14}"]
+
+  restore:
+    image: python:3.13-slim
+    profiles: ["restore"]
+    environment:
+      - TZ=Europe/Copenhagen
+    volumes:
+      - api_app_dbs:/data/api/app_dbs
+      - api_app_files:/data/api/app_files
+      - web_app_dbs:/data/web/app_dbs
+      - web_app_files:/data/web/app_files
+      - ./deploy/homelab/backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["python", "/scripts/restore.py", "--data", "/data"]

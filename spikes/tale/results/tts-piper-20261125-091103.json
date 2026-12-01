@@ -1,0 +1,17 @@
+{
+  "measurement": "tts-piper",
+  "startedUtc": "2026-11-25T08:11:03.575388Z",
+  "psBefore": [],
+  "summary": {
+    "engine": "piper",
+    "roundtripStt": "gemma4:e4b-it-qat|chat",
+    "roundtripWer": 0.227,
+    "medianSynthS": 0.412,
+    "maxSynthS": 3.516,
+    "meanRtf": 0.224,
+    "failed": 0
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:11:56.6482681Z",
+  "rows": 10
+}

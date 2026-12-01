@@ -1,0 +1,89 @@
+@model web.ViewModels.AiServers.GpuAiServersViewModel
+@{
+    ViewData["Title"] = $"{Model.ServerName}: GPU";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>AI-servere</a>
+
+<div class="server-header">
+    <div>
+        <h2>@Model.ServerName</h2>
+        <div class="server-meta">
+            <span>@Model.TypeDisplayName</span>
+            <span class="badge @Model.Status.BadgeClass" title="@Model.Status.Message">@Model.Status.Label</span>
+        </div>
+    </div>
+</div>
+<partial name="_ServerTabs" model='new web.ViewModels.AiServers.ServerTabsViewModel { ServerId = Model.Id, Active = "Gpu" }' />
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+
+<section class="card card-narrow">
+    <h2>GPU-profil</h2>
+    <p class="muted">Skriv serverens grafikkort ind, så appen kan beregne, hvor stort et kontekstvindue modellerne kan få, når de skal ligge i VRAM samtidig. Appen læser ikke selv GPU'erne.</p>
+    <form asp-action="Gpu" asp-route-id="@Model.Id" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <fieldset>
+            <legend>Grafikkort</legend>
+            <datalist id="gpu-presets">
+                @foreach (var preset in Model.Presets)
+                {
+                    <option value="@preset.Name" data-vram="@preset.VramGb">@preset.VramGb GB</option>
+                }
+            </datalist>
+            @for (var i = 0; i < Model.Gpus.Count; i++)
+            {
+                <div class="gpu-row" data-gpu-row>
+                    <div class="field">
+                        <label asp-for="Gpus[i].Name"></label>
+                        <input asp-for="Gpus[i].Name" list="gpu-presets" autocomplete="off" placeholder="fx NVIDIA V100" data-gpu-name />
+                        <span asp-validation-for="Gpus[i].Name"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Gpus[i].VramGb"></label>
+                        <input asp-for="Gpus[i].VramGb" type="number" step="0.5" min="0" data-gpu-vram />
+                        <span asp-validation-for="Gpus[i].VramGb"></span>
+                    </div>
+                </div>
+            }
+            <span class="field-hint">Skriv VRAM, som kortet sælges med (fx 16 for en V100 16 GB). Tomme rækker gemmes ikke. Gem for at få en ny tom række.</span>
+        </fieldset>
+
+        <div class="field">
+            <label asp-for="ReservedVramGb"></label>
+            <input asp-for="ReservedVramGb" type="number" step="0.5" min="0" />
+            <span class="field-hint">VRAM, som andre opgaver bruger på GPU'erne, fx på en delt GPU. Det trækkes fra, før modellerne regnes med.</span>
+            <span asp-validation-for="ReservedVramGb"></span>
+        </div>
+        <div class="field">
+            <label asp-for="KvCacheType"></label>
+            <select asp-for="KvCacheType" asp-items="Model.KvCacheTypes"></select>
+            <span class="field-hint">Det, serveren er sat op med. Ollama: OLLAMA_KV_CACHE_TYPE (standard f16). llama.cpp: --cache-type-k og --cache-type-v. q8_0 og q4_0 kræver flash attention. vLLM, SGLang og TGI reserverer selv VRAM ved opstart, så beregningen er kun vejledende for dem.</span>
+        </div>
+        <div class="field">
+            <label asp-for="ParallelRequests"></label>
+            <input asp-for="ParallelRequests" type="number" min="1" max="16" />
+            <span class="field-hint">Ollama: OLLAMA_NUM_PARALLEL (standard 1). llama.cpp: --parallel. KV-cachen ganges med tallet.</span>
+            <span asp-validation-for="ParallelRequests"></span>
+        </div>
+        <div class="field">
+            <label asp-for="SafetyMarginPercent"></label>
+            <input asp-for="SafetyMarginPercent" type="number" min="0" max="50" />
+            <span class="field-hint">Beregningen er et estimat. Margenen holdes fri til serverens eget overhead. Sænk den, når modellerne er målt med Test modeller.</span>
+            <span asp-validation-for="SafetyMarginPercent"></span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Gem</button>
+            <a class="btn btn-ghost" asp-controller="ModelRoles" asp-action="Index">Se modelroller og VRAM</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/gpu-profile.js" asp-append-version="true"></script>
+}

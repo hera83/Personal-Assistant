@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Tale-spike (step 02). Ligger uden for PersonalAssistant.slnx og bruges kun til målinger.
+    Windows-TFM, fordi testklippene laves med Windows' danske stemme (Windows.Media.SpeechSynthesis).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>tale</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Piper-stemmer (VITS) på CPU til måling af dansk tale ud uden en server.
+         1.x, fordi 2.x har fjernet den indbyggede espeak-ng, som Piper-stemmer skal bruge til fonemisering. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <!-- Opus i Ogg til måling af lydformatet til mødeoptagelser -->
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
+    <!-- bzip2 til at pakke Piper-stemmen ud -->
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove=".data/**" />
+    <None Remove=".data/**" />
+  </ItemGroup>
+
+</Project>

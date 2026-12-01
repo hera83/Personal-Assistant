@@ -1,0 +1,31 @@
+@model web.ViewModels.AiServers.DeleteModelAiServersViewModel
+@{
+    ViewData["Title"] = "Slet model";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Models" asp-route-id="@Model.ServerId"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.ServerName</a>
+
+<section class="card card-narrow">
+    <h2>Slet @Model.ModelName fra serveren?</h2>
+    <p>Modellen slettes fra <strong>@Model.ServerName</strong> og skal hentes igen, hvis den skal bruges. Det kan ikke fortrydes.</p>
+    <form asp-action="DeleteModel" asp-route-id="@Model.ServerId" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+        <input asp-for="ServerId" type="hidden" />
+        <input asp-for="ServerName" type="hidden" />
+        <input asp-for="ModelName" type="hidden" />
+
+        <div class="field">
+            <label asp-for="ConfirmModelName"></label>
+            <input asp-for="ConfirmModelName" autocomplete="off" spellcheck="false" />
+            <span class="field-hint">Skriv <code>@Model.ModelName</code></span>
+            <span asp-validation-for="ConfirmModelName"></span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-danger">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet model
+            </button>
+            <a class="btn btn-ghost" asp-action="Models" asp-route-id="@Model.ServerId">Annullér</a>
+        </div>
+    </form>
+</section>

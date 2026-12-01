@@ -1,0 +1,65 @@
+@model web.ViewModels.AiServers.EditModelAiServersViewModel
+@{
+    ViewData["Title"] = $"Evner for {Model.ModelName}";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Models" asp-route-id="@Model.ServerId"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.ServerName</a>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+
+<section class="card card-narrow">
+    <h2>@ViewData["Title"]</h2>
+    <p class="muted">Evnerne bestemmer, hvad assistenten bruger modellen til, fx samtale, billeder eller søgning i dokumenter.</p>
+    <form asp-action="EditModel" asp-route-id="@Model.Id" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        @if (Model.ServerProvidesCapabilities)
+        {
+            <div>
+                <label class="check"><input asp-for="UseServerCapabilities" /> @Html.DisplayNameFor(m => m.UseServerCapabilities)</label>
+                <span class="field-hint">Serveren oplyser selv modellens evner. Slå det fra for at vælge dem her.</span>
+            </div>
+        }
+
+        <fieldset>
+            <legend>Evner</legend>
+            @foreach (var option in Model.Options)
+            {
+                <label class="check check-hint">
+                    <input type="checkbox" name="SelectedCapabilities" value="@option.Value" checked="@option.Selected" />
+                    <span>@option.Label <span class="muted small">@option.Hint</span></span>
+                </label>
+            }
+        </fieldset>
+
+        <h3>VRAM</h3>
+        @if (Model.MeasuredText is not null)
+        {
+            <p class="small"><span class="badge badge-success">Målt</span> @Model.MeasuredText. Målingen bruges i VRAM-budgettet under <a asp-controller="ModelRoles" asp-action="Index">Modelroller</a>.</p>
+        }
+        @if (Model.HasKvLayout)
+        {
+            <p class="small muted">Serveren oplyser modellens lag, så KV-cachen ved et kontekstvindue beregnes automatisk. Felterne herunder er kun til modeller, serveren ikke kan beskrive.</p>
+        }
+        <div class="field">
+            <label asp-for="ManualVramGb"></label>
+            <input asp-for="ManualVramGb" type="number" step="0.01" min="0" />
+            <span class="field-hint">Modellens VRAM uden kontekst (vægte og overhead). Udfyld kun, hvis serveren ikke selv oplyser det, og modellen ikke er målt.</span>
+            <span asp-validation-for="ManualVramGb"></span>
+        </div>
+        <div class="field">
+            <label asp-for="ManualKvKbPerToken"></label>
+            <input asp-for="ManualKvKbPerToken" type="number" step="0.01" min="0" />
+            <span class="field-hint">Hvor meget KV-cachen vokser pr. token, når serveren ikke oplyser modellens lag. Fx ca. 192 KB for en model med 48 lag og 8 KV-hoveder.</span>
+            <span asp-validation-for="ManualKvKbPerToken"></span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Gem</button>
+            <a class="btn btn-ghost" asp-action="Models" asp-route-id="@Model.ServerId">Annullér</a>
+        </div>
+    </form>
+</section>

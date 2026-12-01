@@ -1,0 +1,54 @@
+@model web.ViewModels.Settings.SoulSettingsViewModel
+@{
+    ViewData["Title"] = "Soul / personlighed";
+}
+<partial name="_SettingsTabs" model='"Soul"' />
+<partial name="_Alerts" model="(Model.Message, (string?)null)" />
+
+<form asp-action="Soul" method="post" class="form" data-soul-form data-preview-url="@Url.Action("PromptPreview")">
+    <div asp-validation-summary="ModelOnly"></div>
+    <section class="card">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#book-open"></use></svg>
+            <div>
+                <h2>Soul / personlighed</h2>
+                <p class="muted small">Beskriv assistentens personlighed, rolle og adfærd. Teksten kommer i begyndelsen af hver ny samtale lige efter "Du er @Model.AssistantName, en personlig AI-assistent." Assistenten ændrer den aldrig selv, og ændringer gælder fra næste nye samtale.</p>
+            </div>
+        </div>
+        <div class="tabs tabs-sub" role="tablist" aria-label="Soul" data-soul-tabs hidden>
+            <button type="button" class="tab active" role="tab" aria-selected="true" data-soul-tab="edit">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false" data-soul-tab="preview">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#eye"></use></svg>Forhåndsvisning
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false" data-soul-tab="prompt">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#code-xml"></use></svg>Eksempel på prompt
+            </button>
+        </div>
+        <div class="field" data-soul-panel="edit">
+            <label asp-for="Soul" class="sr-only"></label>
+            <textarea asp-for="Soul" rows="16" class="soul-editor" maxlength="8000" data-soul-editor></textarea>
+            <span class="field-hint">Bruger Markdown (valgfrit), fx ## overskrifter og - punktlister. Højst 8.000 tegn.</span>
+            <span asp-validation-for="Soul"></span>
+        </div>
+        <div class="markdown soul-preview" data-soul-panel="preview" hidden></div>
+        <div data-soul-panel="prompt" hidden="@(Model.PromptPreview is null)">
+            <p class="field-hint">Sådan starter en ny samtale med Soul'en ovenfor og de funktioner, du kan bruge nu. Dato og klokkeslæt er tidspunktet nu.</p>
+            <pre class="prompt-preview" data-soul-prompt>@Model.PromptPreview</pre>
+        </div>
+        <div class="actions">
+            <button type="submit" name="Command" value="preview" class="btn btn-secondary" data-soul-nojs>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#code-xml"></use></svg>Vis eksempel på prompt
+            </button>
+            <button type="submit" name="Command" value="default" class="btn btn-ghost" formnovalidate>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#rotate-ccw"></use></svg>Gendan standard
+            </button>
+        </div>
+    </section>
+    <partial name="_SaveBar" model="Model.SavedText" />
+</form>
+
+@section Scripts {
+    <script type="module" src="~/js/settings.js" asp-append-version="true"></script>
+}

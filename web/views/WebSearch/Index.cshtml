@@ -1,0 +1,119 @@
+@model web.ViewModels.WebSearch.IndexWebSearchViewModel
+@{
+    ViewData["Title"] = "Websøgning";
+}
+<partial name="_SettingsTabs" model='"WebSearch"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<div class="server-header">
+    <div>
+        <h2>Websøgning</h2>
+        <p class="muted">Assistenten søger på nettet gennem jeres egen SearXNG, så søgningerne ikke går til én bestemt søgemaskine. Hver bruger kan slå <strong>Søg på nettet</strong> og <strong>Læs webside</strong> fra under <strong>Funktioner</strong>.</p>
+        @if (Model.HasProvider)
+        {
+            <div class="server-meta">
+                <span class="badge @Model.Status.BadgeClass" title="@Model.Status.Message">@Model.Status.Label</span>
+                @if (Model.Status.Version is not null)
+                {
+                    <span>Version @Model.Status.Version</span>
+                }
+                @if (Model.Status.CheckedText is not null)
+                {
+                    <span>Tjekket @Model.Status.CheckedText</span>
+                }
+            </div>
+        }
+    </div>
+    @if (Model.HasProvider)
+    {
+        <form asp-action="Test" method="post" class="inline-form">
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+            </button>
+        </form>
+    }
+</div>
+
+@if (Model.HasProvider && Model.Status.BadgeClass == "badge-danger" && Model.Status.Message is not null)
+{
+    <div class="alert alert-danger" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span>Seneste tjek @Model.Status.CheckedText: @Model.Status.Message</span>
+    </div>
+}
+
+<section class="card card-narrow">
+    @if (!Model.HasProvider)
+    {
+        <p class="muted">Websøgning er ikke sat op. Installér SearXNG med JSON-formatet slået til (se manualen), skriv adressen herunder, og klik på <strong>Gem</strong>.</p>
+    }
+    <form asp-action="Index" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div class="field">
+            <label asp-for="ProviderType"></label>
+            <select asp-for="ProviderType" asp-items="Model.ProviderTypes"></select>
+            <span asp-validation-for="ProviderType"></span>
+        </div>
+        <div class="field">
+            <label asp-for="BaseUrl"></label>
+            <input asp-for="BaseUrl" autocomplete="off" inputmode="url" placeholder="http://server:8888" />
+            <span class="field-hint">Adressen på SearXNG, fx http://server:8888.</span>
+            <span asp-validation-for="BaseUrl"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="NewApiKey"></label>
+            <input asp-for="NewApiKey" autocomplete="off" />
+            <span class="field-hint">
+                @(Model.HasApiKey
+                    ? "Der er gemt en nøgle. Den vises aldrig. Lad feltet stå tomt for at beholde den."
+                    : "Kun hvis en proxy foran SearXNG kræver en nøgle. Den sendes som Authorization: Bearer.")
+            </span>
+            @if (Model.ApiKeyMustBeRetyped)
+            {
+                <span class="field-hint field-hint-warning">Skriv nøglen igen, før du gemmer. Den sendes ikke tilbage til browseren.</span>
+            }
+            <span asp-validation-for="NewApiKey"></span>
+        </div>
+        @if (Model.HasApiKey)
+        {
+            <label class="check"><input asp-for="ClearApiKey" /> @Html.DisplayNameFor(m => m.ClearApiKey)</label>
+        }
+
+        <div class="field">
+            <label asp-for="Language"></label>
+            <select asp-for="Language" asp-items="Model.Languages"></select>
+            <span asp-validation-for="Language"></span>
+        </div>
+        <div class="field">
+            <label asp-for="SafeSearch"></label>
+            <select asp-for="SafeSearch" asp-items="Model.SafeSearchOptions"></select>
+            <span class="field-hint">Filtrerer voksenindhold fra søgeresultaterne.</span>
+            <span asp-validation-for="SafeSearch"></span>
+        </div>
+        <div class="field">
+            <label asp-for="RequestTimeoutSeconds"></label>
+            <input asp-for="RequestTimeoutSeconds" type="number" min="5" max="120" />
+            <span asp-validation-for="RequestTimeoutSeconds"></span>
+        </div>
+        <div>
+            <label class="check"><input asp-for="IsActive" /> @Html.DisplayNameFor(m => m.IsActive)</label>
+            <span class="field-hint">Er websøgning slået fra, kan assistenten ikke søge, men den kan stadig læse en webside, du giver den adressen på.</span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+            </button>
+        </div>
+    </form>
+    @if (Model.HasProvider)
+    {
+        <form asp-action="Delete" method="post" class="actions actions-end">
+            <button type="submit" class="btn btn-ghost">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Fjern søgetjenesten
+            </button>
+        </form>
+    }
+</section>

@@ -1,0 +1,8 @@
+﻿step;wallS;loadS;loaded;vramTotalGb;error
+"1 tale ind (kold)";32.814;31.487;"gemma4:e4b-it-qat(3,5GB)";3.546;
+"2 samtale (kold)";66.303;64.828;"gemma4:12b-it-qat(7,8GB)";7.802;
+"3 embedding (kold)";28.823;28.455;"gemma4:12b-it-qat(7,8GB) embeddinggemma-2:440m(0,5GB)";8.289;
+"4 tale ind igen";38.557;37.158;"gemma4:e4b-it-qat(3,5GB)";3.546;
+"5 samtale igen";65.065;63.476;"gemma4:12b-it-qat(7,8GB)";7.802;
+"6 tale ind igen";33.981;32.509;"gemma4:e4b-it-qat(3,5GB)";3.546;
+"7 samtale igen";65.833;63.567;"gemma4:12b-it-qat(7,8GB)";7.802;

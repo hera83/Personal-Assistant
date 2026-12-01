@@ -1,0 +1,19 @@
+@model web.ViewModels.Home.StatusHomeViewModel
+@{
+    var (title, text) = Model.StatusCode switch
+    {
+        400 => ("Ugyldig forespørgsel", "Siden kunne ikke behandle forespørgslen. Genindlæs siden, og prøv igen."),
+        403 => ("Ingen adgang", "Du har ikke adgang til siden."),
+        404 => ("Siden findes ikke", "Siden er flyttet eller findes ikke."),
+        429 => ("For mange forsøg", "Vent et minut, og prøv igen."),
+        _ => ("Fejl", "Der opstod en fejl. Prøv igen om lidt.")
+    };
+    ViewData["Title"] = title;
+}
+<div class="card empty">
+    <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+    <h1>@title</h1>
+    <p>@text</p>
+    <p class="muted small">Statuskode @Model.StatusCode.</p>
+    <a class="btn btn-secondary" asp-controller="Home" asp-action="Index">Til forsiden</a>
+</div>

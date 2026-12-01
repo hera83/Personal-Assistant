@@ -1,0 +1,24 @@
+@model web.ViewModels.Meetings.DetailsMeetingsViewModel
+@* Leverancerne fra mødet og formularen Lav leverance (step 16). *@
+<section class="card" id="leverancer" aria-labelledby="deliverables-title">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-plus"></use></svg>
+        <div>
+            <h2 id="deliverables-title">Leverancer</h2>
+            <p class="muted small">En projektplan eller en POC-specifikation ud fra mødet, gemt som Markdown i dokumenterne.</p>
+        </div>
+    </div>
+    @if (Model.Deliverables.Count > 0)
+    {
+        <ul class="deliverable-list">
+            @foreach (var item in Model.Deliverables)
+            {
+                <partial name="~/views/Deliverables/_Item.cshtml" model="item" />
+            }
+        </ul>
+    }
+    @if (Model.NewDeliverable is not null)
+    {
+        <partial name="~/views/Deliverables/_CreateForm.cshtml" model="Model.NewDeliverable" />
+    }
+</section>

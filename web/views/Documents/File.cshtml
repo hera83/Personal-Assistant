@@ -1,0 +1,103 @@
+@model web.ViewModels.Documents.FileDocumentsViewModel
+@{
+    ViewData["Title"] = Model.Name;
+}
+<partial name="_Header" model='"Folders"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<partial name="_Breadcrumbs" model="Model.Breadcrumbs" />
+
+<section class="card doc-file">
+    <div class="doc-file-head">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@Model.Icon"></use></svg>
+            <div>
+                <h2>@Model.Name</h2>
+                <p class="muted small">@Model.KindText · @Model.SizeText · ændret @Model.UpdatedText · @Model.SourceText · @Model.ContentSourceText · version @Model.Version</p>
+            </div>
+        </div>
+        <div class="actions">
+            @if (Model.IsText && !Model.TextTruncated)
+            {
+                <a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+                </a>
+            }
+            <a class="btn btn-secondary" asp-action="Download" asp-route-id="@Model.Id">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>Hent
+            </a>
+            @if (Model.IsMarkdown)
+            {
+                <a class="btn btn-secondary" asp-action="ExportDocx" asp-route-id="@Model.Id">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>Word
+                </a>
+            }
+            <a class="btn btn-secondary" asp-action="Move" asp-route-id="@Model.Id" asp-route-kind="file">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-input"></use></svg>Omdøb eller flyt
+            </a>
+            <a class="btn btn-secondary" asp-action="Versions" asp-route-id="@Model.Id">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#history"></use></svg>Versioner (@Model.VersionCount)
+            </a>
+            <form asp-action="DeleteFile" asp-route-id="@Model.Id" method="post" class="inline-form">
+                <input type="hidden" name="folderId" value="@Model.FolderId" />
+                <button type="submit" class="btn btn-ghost">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+                </button>
+            </form>
+        </div>
+    </div>
+    <p class="field-hint">@Model.IndexText</p>
+
+    @if (Model.Source is not null)
+    {
+        <aside class="source-callout" aria-label="Afsnittet fra svaret">
+            <strong>Afsnit @Model.Source.Ordinal@(Model.Source.Heading is null ? null : ": " + Model.Source.Heading)</strong>
+            <div class="markdown" data-markdown>@Model.Source.Content</div>
+        </aside>
+    }
+
+    @if (Model.Kind == "audio")
+    {
+        <p class="empty">Lyden fra et møde. Afspil den på mødets side under <a asp-controller="Meetings" asp-action="Index">Møder</a>, hvor et klik på et tidspunkt afspiller derfra, eller klik på <strong>Hent</strong>.</p>
+    }
+    else if (!Model.IsText && Model.TextExtracted && !string.IsNullOrWhiteSpace(Model.Text))
+    {
+        <p class="field-hint">Teksten er læst ud af filen uden opsætning og billeder. Klik på <strong>Hent</strong> for at se filen, som den ser ud.</p>
+        @if (Model.TextTruncated)
+        {
+            <p class="field-hint field-hint-warning">Filen er for stor til at blive vist helt her. Hent den for at se resten.</p>
+        }
+        <pre class="doc-text doc-viewer">@Model.Text</pre>
+    }
+    else if (!Model.IsText)
+    {
+        <p class="empty">Filen har ingen tekst, der kan vises, fx en scannet PDF. Klik på <strong>Hent</strong> for at åbne filen.</p>
+    }
+    else if (string.IsNullOrEmpty(Model.Text))
+    {
+        <p class="empty">Filen er tom.</p>
+    }
+    else
+    {
+        @if (Model.TextTruncated)
+        {
+            <p class="field-hint field-hint-warning">Filen er for stor til at blive vist helt her. Hent den for at se resten.</p>
+        }
+
+        @switch (Model.Kind)
+        {
+            case "markdown":
+                <div class="markdown doc-viewer" data-markdown>@Model.Text</div>
+                break;
+            case "csv":
+                <div class="doc-viewer" data-csv><pre class="doc-text">@Model.Text</pre></div>
+                break;
+            default:
+                <pre class="doc-text doc-viewer">@Model.Text</pre>
+                break;
+        }
+    }
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

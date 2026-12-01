@@ -1,0 +1,116 @@
+@model web.ViewModels.Notifications.SettingsNotificationsViewModel
+@{
+    ViewData["Title"] = "Notifikationer";
+}
+@* Indstillinger → Notifikationer (step 19). Push på denne enhed styres af js/notification-settings.js. Typerne og de stille timer gemmes i api. *@
+<partial name="_SettingsTabs" model='"Notifications"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<div class="settings-layout">
+    <form asp-action="Settings" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+        <section class="card" aria-labelledby="kinds-heading">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#list"></use></svg>
+                <div>
+                    <h2 id="kinds-heading">Hvad kommer som push?</h2>
+                    <p class="muted small">Alle notifikationer står under <strong>Notifikationer</strong>. Her vælger du, hvilke der også kommer som push.</p>
+                </div>
+            </div>
+            <div class="switch-list">
+                @for (var i = 0; i < Model.Kinds.Count; i++)
+                {
+                    <label class="switch-row">
+                        <input type="hidden" asp-for="Kinds[i].Kind" />
+                        <span class="switch-text">
+                            <strong>@Model.Kinds[i].Name</strong>
+                            <span class="field-hint">@Model.Kinds[i].Hint</span>
+                        </span>
+                        <input type="checkbox" class="switch" role="switch" asp-for="Kinds[i].Push" aria-label="Push for @Model.Kinds[i].Name" />
+                    </label>
+                }
+            </div>
+        </section>
+        <section class="card" aria-labelledby="quiet-heading">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#moon"></use></svg>
+                <div>
+                    <h2 id="quiet-heading">Stille timer</h2>
+                    <p class="muted small">I tidsrummet kommer der ingen push, undtagen påmindelser. Notifikationerne står stadig under <strong>Notifikationer</strong>.</p>
+                </div>
+            </div>
+            <div class="switch-list">
+                <label class="switch-row">
+                    <span class="switch-text"><strong>@Html.DisplayNameFor(m => m.QuietHours)</strong></span>
+                    <input type="checkbox" class="switch" role="switch" asp-for="QuietHours" />
+                </label>
+            </div>
+            <div class="field-row">
+                <div class="field">
+                    <label asp-for="QuietHoursFrom"></label>
+                    <input asp-for="QuietHoursFrom" class="input" type="time" />
+                    <span asp-validation-for="QuietHoursFrom"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="QuietHoursTo"></label>
+                    <input asp-for="QuietHoursTo" class="input" type="time" />
+                    <span asp-validation-for="QuietHoursTo"></span>
+                </div>
+            </div>
+        </section>
+        <partial name="~/views/Settings/_SaveBar.cshtml" model="Model.SavedText" />
+    </form>
+
+    <section class="card" data-push aria-labelledby="push-heading">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>
+            <div>
+                <h2 id="push-heading">Push på denne enhed</h2>
+                <p class="muted small">Notifikationerne kommer også, når appen er lukket. Valget gælder kun denne enhed og denne browser.</p>
+            </div>
+        </div>
+        <p class="alert" data-push-status role="status" aria-live="polite">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#info"></use></svg>
+            <span data-push-status-text>Tjekker push …</span>
+        </p>
+        <div class="actions">
+            <button type="button" class="btn btn-primary" data-push-enable hidden>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Slå push til
+            </button>
+            <button type="button" class="btn btn-secondary" data-push-disable hidden>Slå push fra</button>
+        </div>
+        <noscript><p class="field-hint">Push kræver JavaScript.</p></noscript>
+
+        <h3 class="subheading">Enheder med push</h3>
+        @if (Model.Devices.Count == 0)
+        {
+            <p class="muted">Ingen enheder har push slået til endnu.</p>
+        }
+        else
+        {
+            <ul class="device-list">
+                @foreach (var device in Model.Devices)
+                {
+                    <li class="device-row" data-endpoint-hash="@device.EndpointHash">
+                        <span class="device-text">
+                            <span><strong>@device.Name</strong> <span class="badge" data-this-device hidden>Denne enhed</span></span>
+                            <span class="muted small">@device.AddedText · <span class="@(device.Failing ? "text-danger" : null)">@device.StatusText</span></span>
+                        </span>
+                        <form asp-action="DeleteDevice" asp-route-id="@device.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-s" data-confirm="Fjern @device.Name? Enheden får ikke flere push, før push slås til på den igen.">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Fjern
+                            </button>
+                        </form>
+                    </li>
+                }
+            </ul>
+            <form asp-action="SendTest" method="post" class="actions">
+                <button type="submit" class="btn btn-secondary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Send test
+                </button>
+            </form>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script type="module" src="~/js/notification-settings.js" asp-append-version="true"></script>
+}

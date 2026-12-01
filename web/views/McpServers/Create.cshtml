@@ -1,0 +1,52 @@
+@model web.ViewModels.McpServers.CreateMcpServersViewModel
+@{
+    ViewData["Title"] = "Tilføj MCP-server";
+}
+<partial name="_SettingsTabs" model='"McpServers"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>MCP-servere</a>
+
+<section class="card card-narrow">
+    <h2>@ViewData["Title"]</h2>
+    <p class="muted">Appen taler med MCP-serveren over Streamable HTTP. Når serveren er gemt, henter appen dens værktøjer, og du vælger, hvilke assistenten må bruge.</p>
+    <form asp-action="Create" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div class="field">
+            <label asp-for="Name"></label>
+            <input asp-for="Name" placeholder="Home Assistant" autocomplete="off" />
+            <span class="field-hint">Navnet står ved serverens værktøjer under Funktioner.</span>
+            <span asp-validation-for="Name"></span>
+        </div>
+        <div class="field">
+            <label asp-for="BaseUrl"></label>
+            <input asp-for="BaseUrl" placeholder="http://homeassistant:8123/api/mcp" autocomplete="off" inputmode="url" />
+            <span class="field-hint">Hele adressen på MCP-endpointet. Home Assistant: http://&lt;adresse&gt;:8123/api/mcp.</span>
+            <span asp-validation-for="BaseUrl"></span>
+        </div>
+        <div class="field">
+            <label asp-for="ApiKey"></label>
+            <input asp-for="ApiKey" autocomplete="off" />
+            <span class="field-hint">Sendes som Authorization: Bearer. Home Assistant: et langtidsgyldigt token fra din profil. Det gemmes krypteret og vises aldrig igen.</span>
+            @if (Model.ApiKeyMustBeRetyped)
+            {
+                <span class="field-hint field-hint-warning">Skriv tokenet igen, før du gemmer. Det sendes ikke tilbage til browseren.</span>
+            }
+            <span asp-validation-for="ApiKey"></span>
+        </div>
+        <div class="field">
+            <label asp-for="RequestTimeoutSeconds"></label>
+            <input asp-for="RequestTimeoutSeconds" type="number" min="5" max="300" />
+            <span asp-validation-for="RequestTimeoutSeconds"></span>
+        </div>
+        <div>
+            <label class="check"><input asp-for="IsActive" /> @Html.DisplayNameFor(m => m.IsActive)</label>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem og hent værktøjer
+            </button>
+            <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+        </div>
+    </form>
+</section>

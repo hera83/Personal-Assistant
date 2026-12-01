@@ -1,0 +1,74 @@
+@model web.ViewModels.McpServers.IndexMcpServersViewModel
+@{
+    ViewData["Title"] = "MCP-servere";
+}
+<partial name="_SettingsTabs" model='"McpServers"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>MCP-servere</h2>
+            <p class="muted small">Eksterne servere med værktøjer, som assistenten kan bruge, fx Home Assistant. Du vælger selv, hvilke værktøjer der er aktiveret. Status og værktøjslisten tjekkes automatisk hvert par minutter.</p>
+        </div>
+        <a class="btn btn-primary" asp-action="Create">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj MCP-server
+        </a>
+    </div>
+    @if (Model.Servers.Count == 0)
+    {
+        <div class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#puzzle"></use></svg>
+            <p>Der er ingen MCP-servere endnu. Tilføj fx Home Assistant med adressen http://homeassistant:8123/api/mcp og et langtidsgyldigt token.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Navn</th>
+                        <th>Status</th>
+                        <th>Værktøjer</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var server in Model.Servers)
+                    {
+                        <tr>
+                            <td class="col-name">
+                                <a asp-action="Tools" asp-route-id="@server.Id"><strong>@server.Name</strong></a>
+                                <div class="muted small col-path">@server.BaseUrl</div>
+                            </td>
+                            <td>
+                                <span class="badge @server.Status.BadgeClass" title="@server.Status.Message">@server.Status.Label</span>
+                                @if (server.Status.CheckedText is not null)
+                                {
+                                    <div class="muted small">Tjekket @server.Status.CheckedText</div>
+                                }
+                            </td>
+                            <td class="muted">@server.ToolsText</td>
+                            <td class="col-actions">
+                                <div class="actions actions-end-inline">
+                                    <form asp-action="Test" asp-route-id="@server.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+                                        </button>
+                                    </form>
+                                    <a class="btn btn-ghost btn-s" asp-action="Tools" asp-route-id="@server.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>Værktøjer
+                                    </a>
+                                    <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@server.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

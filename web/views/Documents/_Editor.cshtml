@@ -1,0 +1,17 @@
+@model (string Kind, string FieldName, string Content)
+@* Editoren til en tekstfil: Rediger og Forhåndsvisning (Markdown og CSV). Uden JavaScript er der kun tekstfeltet. *@
+<div class="doc-editor" data-doc-editor data-kind="@Model.Kind">
+    @if (Model.Kind is "markdown" or "csv")
+    {
+        <div class="tabs tabs-sub" role="tablist" aria-label="Editor" data-editor-tabs hidden>
+            <button type="button" class="tab active" role="tab" aria-selected="true" data-editor-tab="edit">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false" data-editor-tab="preview">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#eye"></use></svg>Forhåndsvisning
+            </button>
+        </div>
+    }
+    <textarea id="@Model.FieldName" name="@Model.FieldName" class="doc-textarea" rows="20" maxlength="1000000" spellcheck="true" data-editor-text>@Model.Content</textarea>
+    <div class="doc-viewer @(Model.Kind == "markdown" ? "markdown" : null)" data-editor-preview hidden></div>
+</div>

@@ -1,0 +1,2 @@
+﻿engine;sentence;synthS;firstByteS;audioS;sampleRate;rtf;roundtripWer;text;heard;error
+"ollama";1;16.188;16.187;;;;;"Hej, jeg er din personlige assistent. Hvad kan jeg hjælpe dig med i dag?";;"500: {""error"":{""message"":""model runner has unexpectedly stopped, this may be due to resource limitations or an internal error, check ollama server logs for details: CUDA error: unspecified launch failure\nCUDA error"",""type"":""api_error"",""param"":null,""code"":null}}"

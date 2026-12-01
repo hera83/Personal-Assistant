@@ -1,0 +1,42 @@
+{
+  "measurement": "audioformat",
+  "startedUtc": "2026-11-25T08:41:21.6770434Z",
+  "psBefore": [],
+  "summary": {
+    "wavMbPerHour": 115.2,
+    "wav": {
+      "mbPerHour": 115.2,
+      "wer": 0.221
+    },
+    "opus12k": {
+      "mbPerHour": 5,
+      "wer": 0.272
+    },
+    "opus16k": {
+      "mbPerHour": 6.7,
+      "wer": 0.252
+    },
+    "opus24k": {
+      "mbPerHour": 9.8,
+      "wer": 0.262
+    },
+    "opus32k": {
+      "mbPerHour": 12.8,
+      "wer": 0.255
+    },
+    "direct": {
+      "ogg-chat-gemma4:e4b-it-qat": "{\"error\":\"Failed to load image or audio file\"}",
+      "ogg-transcriptions-lfm3-omni": "400: {\"error\":{\"message\":\"Failed to load image or audio file\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}}"
+    }
+  },
+  "psAfter": [
+    {
+      "name": "lfm3-omni:2b",
+      "sizeGb": 2.6,
+      "vramGb": 2.6,
+      "ctx": 32768
+    }
+  ],
+  "finishedUtc": "2026-11-25T08:43:37.4325852Z",
+  "rows": 5
+}

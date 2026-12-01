@@ -1,0 +1,9 @@
+@model web.ViewModels.McpServers.McpServerTabsViewModel
+<nav class="tabs tabs-sub" aria-label="MCP-serveren">
+    <a class="tab @(Model.Active == "Tools" ? "active" : null)" asp-action="Tools" asp-route-id="@Model.ServerId" aria-current="@(Model.Active == "Tools" ? "page" : null)">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>Værktøjer
+    </a>
+    <a class="tab @(Model.Active == "Edit" ? "active" : null)" asp-action="Edit" asp-route-id="@Model.ServerId" aria-current="@(Model.Active == "Edit" ? "page" : null)">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#settings"></use></svg>Server
+    </a>
+</nav>

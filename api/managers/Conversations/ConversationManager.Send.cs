@@ -1,0 +1,231 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using api.Data.Models;
+using api.Infrastructure.AiAdapters;
+using api.Infrastructure.AiAdapters.Dtos;
+using api.Managers.Conversations.Dtos;
+using api.Repositories.Conversations.Dtos;
+using api.Tools;
+
+namespace api.Managers.Conversations;
+
+public partial class ConversationManager
+{
+    /// <summary>Titlen er begyndelsen af den første besked (bruges i historikken i step 13).</summary>
+    private const int TitleLength = 80;
+
+    private static readonly JsonSerializerOptions ToolJson = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    public IAsyncEnumerable<ConversationEventDto> SendMessageAsync(Guid userId, Guid? conversationId, string text,
+        IReadOnlyList<Guid>? attachmentIds = null,
+        Func<ToolConfirmationDto, CancellationToken, Task<bool>>? confirmAsync = null,
+        VoiceOptionsDto? voice = null,
+        Guid? projectId = null,
+        CancellationToken cancellationToken = default) =>
+        voice?.Speak == true
+            ? SpeakAnswerAsync(userId, (confirm, token) => SendCoreAsync(userId, conversationId, text, attachmentIds, confirm, voice, projectId, token),
+                confirmAsync, confirmByVoice: true, cancellationToken)
+            : SendCoreAsync(userId, conversationId, text, attachmentIds, confirmAsync, voice, projectId, cancellationToken);
+
+    /// <summary>Svaret uden oplæsning. ConversationManager.Speech.cs læser det op sætning for sætning, når voice.Speak er sat.</summary>
+    private async IAsyncEnumerable<ConversationEventDto> SendCoreAsync(Guid userId, Guid? conversationId, string text,
+        IReadOnlyList<Guid>? attachmentIds,
+        Func<ToolConfirmationDto, CancellationToken, Task<bool>>? confirmAsync,
+        VoiceOptionsDto? voice,
+        Guid? projectId,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        text = text.Trim();
+        var attachmentIdList = (attachmentIds ?? []).Distinct().ToList();
+        var rejection = text.Length == 0 ? SendMessageRejection.Empty
+            : text.Length > MaxMessageLength ? SendMessageRejection.TooLong
+            : attachmentIdList.Count > MaxAttachments ? SendMessageRejection.TooManyAttachments
+            : (SendMessageRejection?)null;
+        if (rejection is not null)
+        {
+            yield return Rejected(rejection.Value);
+            yield break;
+        }
+
+        var selection = await modelRoles.GetSelectionAsync(AiModelRoles.Chat, cancellationToken);
+        if (selection is null || !selection.ServerIsActive)
+        {
+            yield return Rejected(selection is null ? SendMessageRejection.NoModel : SendMessageRejection.ServerInactive);
+            yield break;
+        }
+
+        var newAttachments = await AttachmentsAsync(userId, attachmentIdList, cancellationToken);
+        if (newAttachments is null)
+        {
+            yield return Rejected(SendMessageRejection.AttachmentNotFound);
+            yield break;
+        }
+
+        // En ny samtale i et projekt (step 18). Projektet bruges kun, når samtalen startes.
+        if (conversationId is null && projectId is { } newProject && await projects.GetByIdAsync(userId, newProject, cancellationToken) is null)
+        {
+            yield return Rejected(SendMessageRejection.ProjectNotFound);
+            yield break;
+        }
+
+        // Navnet og Soul'en gemmes på samtalen, når den startes, så ændringer under Indstillinger gælder fra næste nye samtale.
+        var assistantSettings = await userSettings.GetAsync(userId, cancellationToken);
+        var conversation = conversationId is { } id
+            ? await conversations.GetByIdAsync(userId, id, cancellationToken)
+            : await conversations.CreateAsync(userId, new CreateConversationDto
+            {
+                Title = Title(text),
+                AssistantName = assistantSettings.AssistantName,
+                Soul = assistantSettings.Soul,
+
+                // Uden Gem samtalehistorik er samtalen midlertidig: den vises ikke, kan ikke findes og slettes efter et døgn (step 13).
+                IsTemporary = !assistantSettings.SaveConversationHistory,
+                ProjectId = projectId
+            }, cancellationToken);
+        var userMessage = conversation is null ? null : await conversations.AddMessageAsync(userId, new CreateConversationMessageDto
+        {
+            ConversationId = conversation.Id,
+            Role = ConversationRoles.User,
+            Content = text,
+            AttachmentsJson = newAttachments.Count > 0 ? JsonSerializer.Serialize(newAttachments, ToolJson) : null,
+            Source = voice?.Spoken == true ? ConversationMessageSources.Voice : null
+        }, cancellationToken);
+        if (conversation is null || userMessage is null)
+        {
+            yield return Rejected(SendMessageRejection.ConversationNotFound);
+            yield break;
+        }
+
+        var adapter = adapters.Get(selection.ServerType);
+        var model = await aiServerModels.GetByIdAsync(selection.AiServerModelId, cancellationToken);
+        var thinking = model?.Capabilities.Contains(AiModelCapabilities.Thinking) == true;
+
+        // Værktøjer kun til modeller med evnen tools på servere, der kan sende dem (tools.md regel 9).
+        var available = adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.Tools) &&
+                        model?.Capabilities.Contains(AiModelCapabilities.Tools) == true
+            ? await AvailableToolsAsync(userId, assistantSettings, cancellationToken)
+            : [];
+        var history = await conversations.GetMessagesAsync(userId, conversation.Id, cancellationToken);
+
+        // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
+        var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, cancellationToken);
+
+        // Beskedens embedding til den hybride søgning (step 25), én gang til både dokumenterne og hukommelsen.
+        var vector = await QueryVectorAsync(text, voice?.Spoken != true && (assistantSettings.UseDocumentsInAnswers || assistantSettings.LearningAndMemory),
+            cancellationToken);
+
+        // Vedhæftede filer og afsnit fra dokumenterne kommer med i konteksten før brugerens besked (ConversationManager.Documents.cs).
+        var documents = await DocumentContextAsync(userId, text, ConversationAttachments(history), assistantSettings.UseDocumentsInAnswers,
+            selection.ContextLength, project.FolderIds, vector, cancellationToken);
+        // Hukommelsen og tidligere samtaler (ConversationManager.Memory.cs). Oplæsningens instrukser står sidst i systembeskeden, hvor små modeller
+        // følger dem bedst.
+        var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector, cancellationToken);
+        // Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter (tidspunktet,
+        // hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
+        var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
+            conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
+            spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory);
+        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text]);
+
+        var hasExternalContent = conversation.HasExternalContent;
+        if (documents.HasExternalContent && !hasExternalContent)
+        {
+            hasExternalContent = true;
+            await conversations.MarkExternalContentAsync(userId, conversation.Id, cancellationToken);
+        }
+
+        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context);
+        var answer = await conversations.AddMessageAsync(userId, new CreateConversationMessageDto
+        {
+            ConversationId = conversation.Id,
+            Role = ConversationRoles.Assistant,
+            Status = ConversationMessageStatus.Streaming,
+            ModelName = selection.ModelName,
+            SourcesJson = documents.Sources.Count > 0 ? JsonSerializer.Serialize(documents.Sources, ToolJson) : null
+        }, cancellationToken);
+        if (answer is null)
+        {
+            // Samtalen blev slettet imens (fx sammen med brugerens data).
+            yield return Rejected(SendMessageRejection.ConversationNotFound);
+            yield break;
+        }
+
+        yield return new ConversationEventDto
+        {
+            Kind = ConversationEventKind.Started,
+            ConversationId = conversation.Id,
+            IsNewConversation = conversationId is null,
+            UserMessageId = userMessage.Id,
+            UserMessageCreatedAt = userMessage.CreatedAt,
+            AssistantMessageId = answer.Id,
+            AssistantMessageCreatedAt = answer.CreatedAt,
+            ModelName = selection.ModelName,
+            DroppedMessages = prompt.DroppedMessages
+        };
+
+        if (documents.Sources.Count > 0)
+        {
+            yield return new ConversationEventDto { Kind = ConversationEventKind.Sources, AssistantMessageId = answer.Id, Sources = documents.Sources };
+        }
+
+        var call = new ToolCallState(userId, conversation.Id, answer.Id, hasExternalContent, available, confirmAsync, ToolSettings.From(configuration));
+        var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id);
+        try
+        {
+            await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
+            {
+                yield return answerEvent;
+            }
+        }
+        finally
+        {
+            if (run.Status == ConversationMessageStatus.Failed && cancellationToken.IsCancellationRequested)
+            {
+                run.Status = ConversationMessageStatus.Cancelled;
+            }
+
+            // Svaret gemmes altid med det, der nåede at komme, også når brugeren har stoppet det (derfor CancellationToken.None).
+            await conversations.CompleteMessageAsync(userId, answer.Id, new CompleteConversationMessageDto
+            {
+                Content = run.Content.ToString(),
+                Status = run.Status,
+                PromptTokens = run.PromptTokens,
+                CompletionTokens = run.CompletionTokens > 0 ? run.CompletionTokens : null,
+                DurationMs = (int)run.Stopwatch.ElapsedMilliseconds,
+                ToolCallsJson = run.Records.Count > 0 ? JsonSerializer.Serialize(run.Records, ToolJson) : null
+            }, CancellationToken.None);
+        }
+
+        yield return new ConversationEventDto
+        {
+            Kind = ConversationEventKind.Done,
+            ConversationId = conversation.Id,
+            AssistantMessageId = answer.Id,
+            Status = run.Status,
+            PromptTokens = run.PromptTokens,
+            CompletionTokens = run.CompletionTokens > 0 ? run.CompletionTokens : null,
+            DurationMs = (int)run.Stopwatch.ElapsedMilliseconds
+        };
+    }
+
+    private static ConversationEventDto Rejected(SendMessageRejection rejection) =>
+        new() { Kind = ConversationEventKind.Rejected, Rejection = rejection };
+
+    /// <summary>Begyndelsen af beskeden på én linje, afkortet ved et ord.</summary>
+    private static string Title(string text)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (line.Length <= TitleLength)
+        {
+            return line;
+        }
+
+        var cut = line.LastIndexOf(' ', TitleLength);
+        return (cut > TitleLength / 2 ? line[..cut] : line[..TitleLength]) + "…";
+    }
+}

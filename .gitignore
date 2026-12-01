@@ -1,0 +1,50 @@
+# Se .claude/gitignore.md. Mønstrene har ingen foranstillet / eller */, så de gælder i alle projekter og alle dybder.
+
+# Alle mapper, der starter med punktum: .vs, .vscode, .idea, .claude, .project, .manuals, .poc, .secrets, .github, .config …
+# Ingen undtagelser.
+.*/
+
+# AI-instrukser (alle dybder)
+CLAUDE.md
+
+# Kompileret output
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+*.dll
+*.pdb
+[Tt]est[Rr]esults/
+# Testprojekter (api.Tests, web.Tests) ligger lokalt i roden, er ikke i .slnx og kommer ikke i git (.claude/gitignore.md regel 2).
+*.[Tt]ests/
+
+# Secrets
+appsettings.Development.json
+.env
+.env.*
+!.env.example
+
+# Databaser: kun .gitkeep committes
+**/app_dbs/**
+!**/app_dbs/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+
+# Backupper fra deploy/homelab/backup/ (databaser, nøgler og filer) må aldrig i git
+backups/
+
+# Appens filer: mappestrukturen og .gitkeep bevares, alle filer ignoreres
+**/app_files/**
+!**/app_files/**/
+!**/app_files/**/.gitkeep
+
+# Lokal støj fra IDE, OS, logs og NuGet
+*.user
+*.suo
+*.userprefs
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+*.nupkg
+*.snupkg

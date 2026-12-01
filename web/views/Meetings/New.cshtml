@@ -1,0 +1,52 @@
+@model web.ViewModels.Meetings.NewMeetingsViewModel
+@{
+    ViewData["Title"] = "Nyt møde";
+}
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Møder</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>@Model.AssistantName skriver mødet ned og svarer kort, når nogen siger navnet. Ellers er @Model.AssistantName stille.</p>
+    </div>
+</div>
+<form asp-action="New" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Title"></label>
+        <input asp-for="Title" class="input" autocomplete="off" placeholder="Fx Projekt: Ny kundeportal – krav og næste skridt" />
+        <span asp-validation-for="Title"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Participants"></label>
+        <textarea asp-for="Participants" class="input meeting-participants" rows="5" spellcheck="false" placeholder="Anna Hansen &lt;anna@@firma.dk&gt;&#10;Bo Jensen" aria-describedby="participants-hint"></textarea>
+        <span class="field-hint" id="participants-hint">Én pr. linje. E-mailen er valgfri og bruges, når referatet deles.</span>
+        <span asp-validation-for="Participants"></span>
+    </div>
+    <div class="field">
+        <label asp-for="ProjectId"></label>
+        <select asp-for="ProjectId" asp-items="Model.ProjectOptions" aria-describedby="project-hint"></select>
+        <span class="field-hint" id="project-hint">Mødet, referatet og opgaverne vises også på projektets side.</span>
+        <span asp-validation-for="ProjectId"></span>
+    </div>
+    <section class="consent" aria-labelledby="consent-title">
+        <h2 id="consent-title"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#shield-check"></use></svg>Information og samtykke</h2>
+        <p>Fortæl deltagerne, før du starter, at</p>
+        <ul>
+            <li>mødet optages og skrives ned, mens det foregår,</li>
+            <li>lyden og transskriptionen gemmes i mødets mappe under <strong>Dokumenter</strong>, indtil du sletter dem, og</li>
+            <li>@Model.AssistantName kun svarer, når nogen siger navnet.</li>
+        </ul>
+        <label class="check">
+            <input asp-for="ConsentConfirmed" />
+            <span>@Html.DisplayNameFor(m => m.ConsentConfirmed)</span>
+        </label>
+        <span asp-validation-for="ConsentConfirmed"></span>
+    </section>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Opret møde
+        </button>
+        <a class="btn btn-ghost" asp-action="Index">Annuller</a>
+    </div>
+    <p class="field-hint">Optagelsen starter først, når du klikker på <strong>Start optagelse</strong> på næste side.</p>
+</form>

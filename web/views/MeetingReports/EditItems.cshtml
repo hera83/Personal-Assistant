@@ -1,0 +1,55 @@
+@model web.ViewModels.MeetingReports.EditItemsMeetingReportsViewModel
+@{
+    ViewData["Title"] = "Ret " + Model.Heading.ToLowerInvariant();
+}
+<a class="back-link" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.MeetingTitle</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>@(Model.HasOrigin ? "Ret teksten, og vælg, om punktet blev besluttet i mødet eller kun er et forslag." : "Ret teksten.") Tomme punkter og punkter med <strong>Slet</strong> fjernes. Tidspunkterne i optagelsen følger med.</p>
+    </div>
+</div>
+<form asp-action="EditItems" asp-route-id="@Model.MeetingId" method="post" class="form card">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Kind" />
+    <ol class="report-edit-items">
+        @for (var i = 0; i < Model.Items.Count; i++)
+        {
+            <li class="report-edit-item">
+                <div class="field">
+                    <label asp-for="Items[i].Text">Punkt @(i + 1)</label>
+                    <textarea asp-for="Items[i].Text" class="input" rows="2"></textarea>
+                    <span asp-validation-for="Items[i].Text"></span>
+                    @if (!string.IsNullOrEmpty(Model.Items[i].SourceText))
+                    {
+                        <span class="field-hint">Sagt ved @Model.Items[i].SourceText</span>
+                    }
+                    @if (Model.Items[i].Confirmed)
+                    {
+                        <span class="field-hint">Bekræftet under mødet. Punktet bliver i referatet, også når det laves igen.</span>
+                    }
+                </div>
+                <input type="hidden" asp-for="Items[i].SourceMs" />
+                <input type="hidden" asp-for="Items[i].Confirmed" />
+                @if (Model.HasOrigin)
+                {
+                    <div class="field">
+                        <label asp-for="Items[i].Origin"></label>
+                        <select asp-for="Items[i].Origin" asp-items="Model.OriginOptions"></select>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="Items[i].Origin" />
+                }
+                <label class="check"><input asp-for="Items[i].Delete" /> @Html.DisplayNameFor(m => m.Items[i].Delete)</label>
+            </li>
+        }
+    </ol>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId">Annuller</a>
+    </div>
+</form>

@@ -1,0 +1,6 @@
+﻿stt;audioS;latencyS;wer;referenceWords;hypothesisWords;error
+"gemma4:e4b-it-qat|chat";24.14;38.033;0.267;45;42;
+"gemma4:e4b-it-qat|chat";24.14;1.624;0.289;45;42;
+"gemma4:e4b-it-qat|chat";31.38;3.005;0.228;57;56;
+"gemma4:e4b-it-qat|chat";43.12;3.859;0.225;80;80;
+"gemma4:e4b-it-qat|chat";65.96;5.274;0.162;117;116;

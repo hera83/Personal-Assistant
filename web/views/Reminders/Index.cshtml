@@ -1,0 +1,88 @@
+@model web.ViewModels.Reminders.IndexRemindersViewModel
+@using web.ViewModels.Reminders
+@{
+    ViewData["Title"] = "Påmindelser";
+}
+<partial name="_NotificationTabs" model='"Reminders"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<section class="card" aria-labelledby="reminders-title">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar-days"></use></svg>
+        <div>
+            <h2 id="reminders-title">Kommende</h2>
+            <p class="muted small">Du kan også bede assistenten om det, fx »Mind mig om at tjekke backup om 2 minutter«.</p>
+        </div>
+    </div>
+    @if (Model.Active.Count == 0)
+    {
+        <p class="muted">Ingen påmindelser. Klik på <strong>Ny påmindelse</strong>.</p>
+    }
+    else
+    {
+        <ul class="reminder-list">
+            @foreach (var reminder in Model.Active)
+            {
+                <li class="reminder-item">
+                    <span class="reminder-text">
+                        <strong>@reminder.Text</strong>
+                        <span class="muted small">@reminder.WhenText@(reminder.RecurrenceText is null ? string.Empty : $" · {reminder.RecurrenceText}")@(reminder.FromAssistant ? " · Fra assistenten" : string.Empty)</span>
+                    </span>
+                    <span class="reminder-actions">
+                        <form asp-action="Snooze" asp-route-id="@reminder.Id" method="post" class="inline-form snooze-form" aria-label="Udsæt @reminder.Text">
+                            <span class="muted small">Udsæt:</span>
+                            @foreach (var option in RemindersViewModelMapper.SnoozeOptions)
+                            {
+                                <button type="submit" name="til" value="@option.Value" class="btn btn-ghost btn-s">@option.Name</button>
+                            }
+                        </form>
+                        <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@reminder.Id">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+                        </a>
+                        <form asp-action="Delete" asp-route-id="@reminder.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-s" data-confirm="Slet påmindelsen »@reminder.Text«?">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+@if (Model.Done.Count > 0)
+{
+    <section class="card" aria-labelledby="reminders-done-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#history"></use></svg>
+            <div>
+                <h2 id="reminders-done-title">Afsluttede</h2>
+                <p class="muted small">Påmindelser, der er kommet og ikke gentages. De slettes efter 60 dage.</p>
+            </div>
+        </div>
+        <ul class="reminder-list">
+            @foreach (var reminder in Model.Done)
+            {
+                <li class="reminder-item" data-done="true">
+                    <span class="reminder-text">
+                        <strong>@reminder.Text</strong>
+                        <span class="muted small">@reminder.WhenText@(reminder.FromAssistant ? " · Fra assistenten" : string.Empty)</span>
+                    </span>
+                    <span class="reminder-actions">
+                        <form asp-action="Snooze" asp-route-id="@reminder.Id" method="post" class="inline-form snooze-form" aria-label="Igen: @reminder.Text">
+                            <span class="muted small">Igen:</span>
+                            @foreach (var option in RemindersViewModelMapper.SnoozeOptions)
+                            {
+                                <button type="submit" name="til" value="@option.Value" class="btn btn-ghost btn-s">@option.Name</button>
+                            }
+                        </form>
+                        <form asp-action="Delete" asp-route-id="@reminder.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-s" data-confirm="Slet påmindelsen »@reminder.Text«?">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    </section>
+}

@@ -1,0 +1,82 @@
+@model web.ViewModels.Conversations.IndexConversationsViewModel
+@{
+    ViewData["Title"] = "Samtaler";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Dine tidligere samtaler med assistenten. Åbn en samtale for at læse den eller fortsætte den.</p>
+    </div>
+    <form asp-action="Index" method="get" class="doc-search" role="search">
+        <label for="conversation-search-q" class="sr-only">Søg i samtalerne</label>
+        <input id="conversation-search-q" name="q" type="search" class="input" placeholder="Søg i samtalerne" value="@Model.Query" maxlength="500" />
+        <button type="submit" class="btn btn-secondary btn-icon" aria-label="Søg">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+        </button>
+    </form>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+@if (Model.HistoryOff)
+{
+    <div class="alert alert-warning" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span><strong>Gem samtalehistorik</strong> er slået fra under <a asp-controller="Settings" asp-action="Privacy">Indstillinger → Privatliv og data</a>. Nye samtaler kommer ikke på listen og slettes et døgn efter seneste besked.</span>
+    </div>
+}
+<section class="card">
+    @if (Model.IsSearch)
+    {
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+            <div>
+                <h2>Resultater for "@Model.Query"</h2>
+                <p class="muted small"><a asp-action="Index">Vis alle samtaler</a></p>
+            </div>
+        </div>
+    }
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#messages-square"></use></svg><br />
+            @(Model.IsSearch ? "Ingen samtaler passer til søgningen. Prøv med andre ord." : "Ingen samtaler endnu. Start en samtale på siden Assistent.")
+        </p>
+    }
+    else
+    {
+        <ul class="conversation-list">
+            @foreach (var item in Model.Items)
+            {
+                <li class="conversation-item">
+                    <a class="conversation-link" asp-controller="Assistant" asp-action="Index" asp-route-id="@item.Id">
+                        <span class="conversation-title">@item.Title</span>
+                        @if (item.Text is not null)
+                        {
+                            <span class="conversation-text">@item.Text</span>
+                        }
+                        <span class="conversation-meta">@item.LastMessageText@(item.MessageCountText is null ? null : " · " + item.MessageCountText)@(item.ProjectName is null ? null : " · Projekt: " + item.ProjectName)</span>
+                    </a>
+                    <form asp-action="Delete" asp-route-id="@item.Id" asp-route-q="@Model.Query" asp-route-side="@(Model.Page > 1 ? Model.Page : null)" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet samtalen @item.Title" title="Slet"
+                                data-confirm="Samtalen slettes for altid. Fortsæt?">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                        </button>
+                    </form>
+                </li>
+            }
+        </ul>
+        @if (!Model.IsSearch && Model.PageCount > 1)
+        {
+            <nav class="pager" aria-label="Sider">
+                @if (Model.Page > 1)
+                {
+                    <a class="btn btn-secondary btn-s" asp-action="Index" asp-route-side="@(Model.Page - 1 > 1 ? Model.Page - 1 : null)">Nyere</a>
+                }
+                <span class="muted small">Side @Model.Page af @Model.PageCount</span>
+                @if (Model.Page < Model.PageCount)
+                {
+                    <a class="btn btn-secondary btn-s" asp-action="Index" asp-route-side="@(Model.Page + 1)">Ældre</a>
+                }
+            </nav>
+        }
+    }
+</section>

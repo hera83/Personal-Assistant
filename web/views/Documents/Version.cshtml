@@ -1,0 +1,44 @@
+@model web.ViewModels.Documents.VersionDocumentsViewModel
+@{
+    ViewData["Title"] = $"Version {Model.Version} af {Model.Name}";
+}
+<partial name="_Header" model='"Folders"' />
+<a class="back-link" asp-action="Versions" asp-route-id="@Model.FileId">
+    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Versioner af @Model.Name
+</a>
+<section class="card doc-file">
+    <div class="doc-file-head">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#history"></use></svg>
+            <div>
+                <h2>Version @Model.Version af @Model.Name</h2>
+                <p class="muted small">Gemt @Model.SavedText · @Model.SourceText · @Model.Path</p>
+            </div>
+        </div>
+        <form asp-action="RestoreVersion" asp-route-id="@Model.Id" method="post" class="inline-form">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan denne version
+            </button>
+        </form>
+    </div>
+    @if (!Model.IsText || string.IsNullOrEmpty(Model.Text))
+    {
+        <p class="empty">Versionen kan ikke vises her.</p>
+    }
+    else if (Model.Kind == "markdown")
+    {
+        <div class="markdown doc-viewer" data-markdown>@Model.Text</div>
+    }
+    else if (Model.Kind == "csv")
+    {
+        <div class="doc-viewer" data-csv><pre class="doc-text">@Model.Text</pre></div>
+    }
+    else
+    {
+        <pre class="doc-text doc-viewer">@Model.Text</pre>
+    }
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

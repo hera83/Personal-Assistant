@@ -1,0 +1,43 @@
+@model web.ViewModels.Documents.MoveDocumentsViewModel
+@{
+    ViewData["Title"] = Model.Kind == "folder" ? "Omdøb eller flyt mappe" : "Omdøb eller flyt fil";
+}
+<partial name="_Header" model='"Folders"' />
+<form asp-action="Move" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Kind" />
+    <input type="hidden" asp-for="CurrentPath" />
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-input"></use></svg>
+        <div>
+            <h2>@ViewData["Title"]</h2>
+            <p class="muted small">@Model.CurrentPath</p>
+        </div>
+    </div>
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" autocomplete="off" maxlength="200" />
+        <span asp-validation-for="Name"></span>
+    </div>
+    <div class="field">
+        <label asp-for="TargetFolderId"></label>
+        <select asp-for="TargetFolderId" class="input">
+            @foreach (var folder in Model.Folders)
+            {
+                <option value="@folder.Id" disabled="@folder.Disabled" selected="@(folder.Id == Model.TargetFolderId)">@folder.Path</option>
+            }
+        </select>
+        <span class="field-hint">@(Model.Kind == "folder" ? "En mappe kan ikke flyttes ind i sig selv." : "Filen flyttes til den valgte mappe.")</span>
+    </div>
+    <div class="actions">
+        @if (Model.Kind == "folder")
+        {
+            <a class="btn btn-secondary" asp-action="Index" asp-route-id="@Model.Id">Annullér</a>
+        }
+        else
+        {
+            <a class="btn btn-secondary" asp-action="File" asp-route-id="@Model.Id">Annullér</a>
+        }
+        <button type="submit" class="btn btn-primary">Gem</button>
+    </div>
+</form>

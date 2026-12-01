@@ -1,0 +1,79 @@
+@{
+    ViewData["Title"] = "Enheder og tilladelser";
+}
+@* Mikrofonen og oplæsningen på denne enhed. Valgene gemmes i browseren af js/devices.js, fordi de hører til enheden og ikke til brugeren. *@
+<partial name="_SettingsTabs" model='"Devices"' />
+
+<div class="settings-layout">
+    <section class="card device-card" data-devices aria-labelledby="microphone-heading">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>
+            <div>
+                <h2 id="microphone-heading">Mikrofon og tilladelser</h2>
+                <p class="muted small">Valgene gælder kun denne enhed og denne browser.</p>
+            </div>
+        </div>
+        <p class="alert" data-mic-permission role="status" aria-live="polite">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <span data-mic-permission-text>Tjekker mikrofonen …</span>
+        </p>
+        <div class="form">
+            <div class="field">
+                <label for="microphone">Mikrofon</label>
+                <select id="microphone" data-microphone disabled>
+                    <option value="">Standard</option>
+                </select>
+                <span class="field-hint" data-microphone-hint>Navnene på mikrofonerne vises, når siden har fået lov til at bruge mikrofonen. Klik på <strong>Test mikrofon</strong>.</span>
+            </div>
+            <div class="field">
+                <span class="label" id="level-label">Lydniveau</span>
+                <div class="level-meter" data-level role="meter" aria-labelledby="level-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    @for (var i = 0; i < 20; i++)
+                    {
+                        <span></span>
+                    }
+                </div>
+                <span class="field-hint" data-level-text aria-live="polite">Klik på <strong>Test mikrofon</strong>, og sig noget.</span>
+            </div>
+            <div class="switch-list">
+                <label class="switch-row">
+                    <span class="switch-text">
+                        <strong>Tillad mikrofon ved samtale</strong>
+                        <span class="field-hint">Viser mikrofonknappen på siden <strong>Assistent</strong>, så du kan tale med assistenten.</span>
+                    </span>
+                    <input type="checkbox" class="switch" role="switch" data-voice-enabled checked disabled />
+                </label>
+                <label class="switch-row">
+                    <span class="switch-text">
+                        <strong>Læs svarene op</strong>
+                        <span class="field-hint">Assistenten læser svarene op, når du taler med den. Højttaleren under samtalen slår det også til og fra.</span>
+                    </span>
+                    <input type="checkbox" class="switch" role="switch" data-voice-speaker checked disabled />
+                </label>
+            </div>
+            <div class="actions">
+                <button type="button" class="btn btn-secondary" data-mic-test disabled>
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg><span data-mic-test-text>Test mikrofon</span>
+                </button>
+            </div>
+        </div>
+        <noscript><p class="field-hint">Siden kræver JavaScript.</p></noscript>
+    </section>
+
+    <section class="card" aria-labelledby="sound-heading">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#shield-check"></use></svg>
+            <h2 id="sound-heading">Lyd og privatliv</h2>
+        </div>
+        <div class="device-notes">
+            <p>Lyden sendes kun til serveren, mens du taler, og gemmes aldrig. Kun teksten, assistenten hørte, gemmes i samtalen.</p>
+            <p>Mikrofonen kræver en sikker forbindelse (https). På mobilen skal appen være åben, mens du taler.</p>
+            <p>Med højttaler dæmper browseren ekko, så assistenten ikke afbryder sig selv. Med et headset er det sikrest.</p>
+            <p>Assistenten måler lyden i rummet, når mikrofonen starter. Lyd, der kommer og går, fx et fjernsyn i rummet ved siden af, er baggrund, og du skal tale tydeligt over den. Et klik eller et bank bliver aldrig til en besked. Bliver der tændt for musik eller et højt fjernsyn, mens du taler med assistenten, så stop og start mikrofonen.</p>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/devices.js" asp-append-version="true"></script>
+}

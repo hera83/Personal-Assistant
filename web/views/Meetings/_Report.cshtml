@@ -1,0 +1,233 @@
+@model web.ViewModels.Meetings.DetailsMeetingsViewModel
+@{
+    var report = Model.Report!;
+}
+@* Mødereferatet (step 16) efter mockup'en: resumé og hovedpunkter, beslutninger, opgaver og åbne spørgsmål. *@
+<section class="report" id="referat" aria-labelledby="report-title">
+    <div class="report-header">
+        <div>
+            <h2 id="report-title">Mødereferat <span class="badge @report.StatusClass" data-report-status>@report.StatusLabel</span></h2>
+            @if (report.RetranscriptionText is not null)
+            {
+                <p class="small @(report.RetranscriptionFailed ? "text-danger" : "muted")">@report.RetranscriptionText</p>
+            }
+        </div>
+        <div class="actions">
+            @if (report.CanApprove)
+            {
+                <form asp-controller="MeetingReports" asp-action="Approve" asp-route-id="@Model.Id" method="post" class="inline-form">
+                    <button type="submit" class="btn btn-primary btn-s">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Godkend referatet
+                    </button>
+                </form>
+            }
+            @if (report.CanExport)
+            {
+                <a class="btn btn-secondary btn-s" asp-controller="MeetingReports" asp-action="Export" asp-route-id="@Model.Id">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>Markdown
+                </a>
+                <a class="btn btn-secondary btn-s" asp-controller="MeetingReports" asp-action="ExportDocx" asp-route-id="@Model.Id">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>Word
+                </a>
+                <a class="btn btn-secondary btn-s" asp-controller="MeetingReports" asp-action="Print" asp-route-id="@Model.Id">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#printer"></use></svg>Udskriv eller PDF
+                </a>
+                @* Del (step 20): enhedens del-menu, når browseren kan dele filer (js/share.js), og afsendelse som mail til deltagerne. *@
+                <button type="button" class="btn btn-secondary btn-s" data-share data-share-url="@Url.Action("Export", "MeetingReports", new { id = Model.Id })"
+                        data-share-name="Referat.md" data-share-title="Referat: @Model.Title" hidden>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#share-2"></use></svg>Del
+                </button>
+                @if (report.ReportFileId is not null)
+                {
+                    <a class="btn btn-secondary btn-s" asp-controller="Mail" asp-action="Share" asp-route-meetingId="@Model.Id">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#send"></use></svg>Send som mail
+                    </a>
+                }
+            }
+            @if (report.CanRegenerate)
+            {
+                <form asp-controller="MeetingReports" asp-action="Regenerate" asp-route-id="@Model.Id" method="post" class="inline-form">
+                    <button type="submit" class="btn btn-ghost btn-s" data-confirm="Lav referatet igen? Resuméet, punkterne og referatets opgaver laves om, og dine rettelser i dem forsvinder. Opgaver, du selv har tilføjet, bliver.">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#refresh-cw"></use></svg>Lav referatet igen
+                    </button>
+                </form>
+            }
+            @if (report.CanRetranscribe)
+            {
+                <form asp-controller="MeetingReports" asp-action="Retranscribe" asp-route-id="@Model.Id" method="post" class="inline-form">
+                    <button type="submit" class="btn btn-ghost btn-s">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>Transskribér igen
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+    @switch (report.Phase)
+    {
+        case "waiting":
+            <div class="card report-decision">
+                <p>Vil du have mødet transskriberet igen med en mere præcis model, før referatet laves? Det giver et bedre referat, men det tager længere tid.</p>
+                <div class="actions">
+                    <form asp-controller="MeetingReports" asp-action="Decide" asp-route-id="@Model.Id" method="post" class="inline-form">
+                        <input type="hidden" name="retranscribe" value="true" />
+                        <button type="submit" class="btn btn-primary">Transskribér igen først</button>
+                    </form>
+                    <form asp-controller="MeetingReports" asp-action="Decide" asp-route-id="@Model.Id" method="post" class="inline-form">
+                        <input type="hidden" name="retranscribe" value="false" />
+                        <button type="submit" class="btn btn-secondary">Lav referatet nu</button>
+                    </form>
+                </div>
+            </div>
+            break;
+        case "pending":
+            <p class="report-pending card"><span class="spinner" aria-hidden="true"></span>Referatet laves. Siden opdateres, når det er klar.</p>
+            break;
+        case "failed":
+            <div class="alert alert-danger" role="alert">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+                <span>Referatet kunne ikke laves: @report.Error Klik på <strong>Lav referatet igen</strong>, eller <a asp-controller="MeetingReports" asp-action="EditSummary" asp-route-id="@Model.Id">skriv det selv</a>.</span>
+            </div>
+            break;
+        case "empty":
+            <p class="card muted">Mødet har ingen transskription, så der er intet referat. Du kan <a asp-controller="MeetingReports" asp-action="EditSummary" asp-route-id="@Model.Id">skrive det selv</a>.</p>
+            break;
+        default:
+            <div class="report-grid">
+                <section class="card report-card" aria-labelledby="summary-title">
+                    <div class="card-title">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>
+                        <h3 id="summary-title">Referat</h3>
+                        @if (report.GeneratedBy is not null)
+                        {
+                            <span class="badge badge-primary report-ai"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#sparkles"></use></svg>@report.GeneratedBy</span>
+                        }
+                        <a class="btn btn-ghost btn-icon report-edit" asp-controller="MeetingReports" asp-action="EditSummary" asp-route-id="@Model.Id" aria-label="Ret resuméet og hovedpunkterne">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                    </div>
+                    @foreach (var paragraph in report.SummaryParagraphs)
+                    {
+                        <p>@paragraph</p>
+                    }
+                    @if (report.KeyPoints.Count > 0)
+                    {
+                        <div class="report-keypoints">
+                            <h4>Hovedpunkter</h4>
+                            <ul>
+                                @foreach (var point in report.KeyPoints)
+                                {
+                                    <li>@point</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </section>
+                <section class="card report-card" aria-labelledby="decisions-title">
+                    <div class="card-title">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
+                        <h3 id="decisions-title">Beslutninger</h3>
+                        <a class="btn btn-ghost btn-icon report-edit" asp-controller="MeetingReports" asp-action="EditItems" asp-route-id="@Model.Id" asp-route-kind="Decision" aria-label="Ret beslutningerne">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                    </div>
+                    @if (report.Decisions.Count == 0)
+                    {
+                        <p class="muted small">Ingen beslutninger.</p>
+                    }
+                    <ul class="report-items">
+                        @foreach (var item in report.Decisions)
+                        {
+                            <li class="report-item" data-decided="@(item.Decided ? "true" : "false")">
+                                <svg class="icon report-origin" aria-hidden="true"><use href="/lib/lucide/icons.svg#@(item.Decided ? "check" : "lightbulb")"></use></svg>
+                                <span class="report-text">@item.Text</span>
+                                <span class="report-meta">
+                                    <span class="badge @(item.Decided ? "badge-success" : "badge-info")">@item.OriginLabel</span>
+                                    <partial name="_ReportSources" model="item.Sources" />
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+                <section class="card report-card" id="opgaver" aria-labelledby="tasks-title">
+                    <div class="card-title">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#list"></use></svg>
+                        <h3 id="tasks-title">Opgaver</h3>
+                    </div>
+                    @if (report.Tasks.Count == 0)
+                    {
+                        <p class="muted small">Ingen opgaver.</p>
+                    }
+                    <ul class="report-tasks">
+                        @foreach (var task in report.Tasks)
+                        {
+                            <li class="report-task" data-done="@(task.IsDone ? "true" : "false")">
+                                <form asp-controller="MeetingReports" asp-action="SetTaskDone" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" method="post" class="inline-form">
+                                    <input type="hidden" name="done" value="@(task.IsDone ? "false" : "true")" />
+                                    <button type="submit" class="task-check" aria-pressed="@(task.IsDone ? "true" : "false")" aria-label="@(task.IsDone ? "Markér som ikke udført" : "Markér som udført"): @task.Title">
+                                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@(task.IsDone ? "square-check" : "square")"></use></svg>
+                                    </button>
+                                </form>
+                                <span class="report-text">@task.Title</span>
+                                <span class="report-meta">
+                                    @if (task.Assignee is not null)
+                                    {
+                                        <span class="task-assignee"><span class="initials" aria-hidden="true">@task.Initials</span>@task.Assignee</span>
+                                    }
+                                    @if (task.DueText is not null)
+                                    {
+                                        <span class="task-due"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg>@task.DueText</span>
+                                    }
+                                    @if (!task.Decided)
+                                    {
+                                        <span class="badge badge-info">@task.OriginLabel</span>
+                                    }
+                                    <partial name="_ReportSources" model="task.Sources" />
+                                </span>
+                                <span class="report-task-actions">
+                                    <a class="btn btn-ghost btn-icon" asp-controller="MeetingReports" asp-action="EditTask" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" aria-label="Ret opgaven: @task.Title">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                                    </a>
+                                    <form asp-controller="MeetingReports" asp-action="DeleteTask" asp-route-id="@Model.Id" asp-route-taskId="@task.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet opgaven: @task.Title" data-confirm="Slet opgaven?">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                                        </button>
+                                    </form>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <a class="btn btn-secondary btn-s" asp-controller="MeetingReports" asp-action="AddTask" asp-route-id="@Model.Id">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj opgave
+                    </a>
+                </section>
+                <section class="card report-card" aria-labelledby="questions-title">
+                    <div class="card-title">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-help"></use></svg>
+                        <h3 id="questions-title">Åbne spørgsmål</h3>
+                        <a class="btn btn-ghost btn-icon report-edit" asp-controller="MeetingReports" asp-action="EditItems" asp-route-id="@Model.Id" asp-route-kind="OpenQuestion" aria-label="Ret de åbne spørgsmål">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                    </div>
+                    @if (report.OpenQuestions.Count == 0)
+                    {
+                        <p class="muted small">Ingen åbne spørgsmål.</p>
+                    }
+                    <ul class="report-items">
+                        @foreach (var item in report.OpenQuestions)
+                        {
+                            <li class="report-item">
+                                <svg class="icon report-origin" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-help"></use></svg>
+                                <span class="report-text">@item.Text</span>
+                                <span class="report-meta"><partial name="_ReportSources" model="item.Sources" /></span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            </div>
+            @if (report.ReportFileId is not null)
+            {
+                <p class="muted small">Referatet ligger også som <a asp-controller="Documents" asp-action="File" asp-route-id="@report.ReportFileId">Referat.md</a> i mødets mappe. Ret det her på siden, så følger filen med.</p>
+            }
+            break;
+    }
+</section>

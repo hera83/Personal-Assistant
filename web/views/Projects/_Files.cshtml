@@ -1,0 +1,60 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Filer: projektets mappe under Dokumenter. Filerne uploades og rettes på siden Dokumenter. *@
+<section class="card" aria-labelledby="files-title">
+    <div class="card-header">
+        <div>
+            <h2 id="files-title">Projektfiler</h2>
+            @if (!Model.FolderMissing)
+            {
+                <p class="muted small">Ligger i <a asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">@Model.FolderPath</a>. Assistenten bruger filerne først i projektets samtaler.</p>
+            }
+        </div>
+        @if (!Model.FolderMissing)
+        {
+            <a class="btn btn-secondary btn-s" asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#upload"></use></svg>Upload og ret filer
+            </a>
+        }
+    </div>
+    @if (Model.FolderMissing)
+    {
+        <p class="muted">Projektets mappe findes ikke længere. Ligger den i <a asp-controller="Documents" asp-action="Trash">papirkurven</a>, kan den gendannes derfra. Ellers får projektet en ny mappe, når du gemmer det under <a asp-action="Edit" asp-route-id="@Model.Id">Ret</a>.</p>
+    }
+    else if (Model.Folders.Count == 0 && Model.Files.Count == 0)
+    {
+        <p class="muted">Mappen er tom. Upload filer under <a asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">Dokumenter</a>, så bruger assistenten dem i projektets samtaler.</p>
+    }
+    else
+    {
+        @if (Model.Folders.Count > 0)
+        {
+            <ul class="project-folders" aria-label="Mapper">
+                @foreach (var folder in Model.Folders)
+                {
+                    <li>
+                        <a class="project-folder" asp-controller="Documents" asp-action="Index" asp-route-id="@folder.Id">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder"></use></svg><span>@folder.Name</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (Model.Files.Count > 0)
+        {
+            <ul class="project-files" aria-label="Filer">
+                @foreach (var file in Model.Files)
+                {
+                    <li>
+                        <a class="project-file" asp-controller="Documents" asp-action="File" asp-route-id="@file.Id">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@file.Icon"></use></svg>
+                            <span class="project-file-main">
+                                <span class="project-file-name">@file.Name</span>
+                                <span class="project-meta">@file.MetaText</span>
+                            </span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>

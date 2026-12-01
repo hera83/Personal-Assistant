@@ -1,0 +1,82 @@
+@model web.ViewModels.Documents.TrashDocumentsViewModel
+@{
+    ViewData["Title"] = "Papirkurv";
+}
+<partial name="_Header" model='"Trash"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<section class="card">
+    <div class="card-header">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+            <div>
+                <h2>Papirkurv</h2>
+                <p class="muted small">@Model.RetentionText</p>
+            </div>
+        </div>
+        @if (Model.Items.Count > 0)
+        {
+            <form asp-action="EmptyTrash" method="post" class="inline-form">
+                <button type="submit" class="btn btn-danger" data-confirm="Alt i papirkurven slettes for altid. Fortsæt?">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Tøm papirkurv
+                </button>
+            </form>
+        }
+    </div>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">Papirkurven er tom.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th class="col-name">Navn</th>
+                        <th class="col-path">Lå i</th>
+                        <th>Slettet</th>
+                        <th>Slettes for altid</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td class="col-name">
+                                <span class="doc-name">
+                                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@(item.IsFolder ? "folder" : "file-text")"></use></svg>@item.Name
+                                </span>
+                                @if (item.SizeText is not null)
+                                {
+                                    <span class="muted small">@item.SizeText</span>
+                                }
+                                <span class="doc-row-meta muted small">@item.Path · @(item.ExpiresText is null ? "slettes ikke automatisk" : "slettes for altid " + item.ExpiresText)</span>
+                            </td>
+                            <td class="muted col-path">@item.Path</td>
+                            <td class="muted nowrap">@item.DeletedText</td>
+                            <td class="muted nowrap">@(item.ExpiresText ?? "Aldrig")</td>
+                            <td>
+                                <div class="actions actions-end-inline actions-wrap">
+                                    <form asp-action="@(item.IsFolder ? "RestoreFolder" : "RestoreFile")" asp-route-id="@item.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-secondary btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#archive-restore"></use></svg>Gendan
+                                        </button>
+                                    </form>
+                                    <form asp-action="@(item.IsFolder ? "PurgeFolder" : "PurgeFile")" asp-route-id="@item.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-s" data-confirm="@item.Name slettes for altid. Fortsæt?">Slet for altid</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,21 @@
+@{
+    ViewData["Title"] = "Realtidstest";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Kun i Development: sender ping og ekko gennem web til api over WebSocket.</p>
+    </div>
+</div>
+<section class="card">
+    <div class="actions">
+        <button type="button" class="btn btn-primary" data-realtime-connect>Forbind</button>
+        <button type="button" class="btn btn-secondary" data-realtime-ping disabled>Send ping</button>
+        <button type="button" class="btn btn-secondary" data-realtime-echo disabled>Send ekko</button>
+        <button type="button" class="btn btn-ghost" data-realtime-close disabled>Luk</button>
+    </div>
+    <pre class="log" data-realtime-log></pre>
+</section>
+@section Scripts {
+    <script type="module" src="~/js/realtime-test.js" asp-append-version="true"></script>
+}

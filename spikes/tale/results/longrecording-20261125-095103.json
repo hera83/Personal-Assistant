@@ -1,0 +1,21 @@
+{
+  "measurement": "longrecording",
+  "startedUtc": "2026-11-25T08:51:03.0467079Z",
+  "psBefore": [],
+  "summary": {
+    "stt": "gemma4:e4b-it-qat|chat",
+    "utterances": 321,
+    "audioMinutes": 60.1,
+    "wallMinutes": 6.7,
+    "failures": 0,
+    "medianLatencyFirst50S": 1.05,
+    "medianLatencyLast50S": 1.09,
+    "managedMbStart": 2.2,
+    "managedMbEnd": 76.9,
+    "workingSetMbStart": 309.2,
+    "workingSetMbEnd": 398.4
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:57:46.0095194Z",
+  "rows": 17
+}

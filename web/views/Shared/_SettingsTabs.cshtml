@@ -1,0 +1,53 @@
+@model string
+@* Fanerne på Indstillinger. Modellen er den aktive fane (General, Soul, Privacy, Devices, Notifications, Functions, AiServers, ModelRoles, WebSearch,
+   McpServers eller Mailbox). Generelt, Soul, Privatliv, Enheder, Notifikationer og Funktioner kan alle se. AI-servere, Modelroller, Websøgning,
+   MCP-servere og Postkasse kun administratorer. *@
+@{
+    var isAdmin = User.IsInRole(UserClaimTypes.AdminRole);
+    string? Active(string tab) => Model == tab ? "active" : null;
+    string? Current(string tab) => Model == tab ? "page" : null;
+}
+<div class="page-header">
+    <div>
+        <h1>Indstillinger</h1>
+        <p>@(isAdmin ? "Tilpas assistenten, vælg AI-servere og modeller, og styr dine data og dit privatliv." : "Tilpas assistenten, og styr dine data og dit privatliv.")</p>
+    </div>
+</div>
+<nav class="tabs" aria-label="Indstillinger">
+    <a class="tab @Active("General")" asp-controller="Settings" asp-action="Index" aria-current="@Current("General")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#settings"></use></svg>Generelt
+    </a>
+    <a class="tab @Active("Soul")" asp-controller="Settings" asp-action="Soul" aria-current="@Current("Soul")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#book-open"></use></svg>Soul / personlighed
+    </a>
+    <a class="tab @Active("Privacy")" asp-controller="Settings" asp-action="Privacy" aria-current="@Current("Privacy")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#shield-check"></use></svg>Privatliv og data
+    </a>
+    <a class="tab @Active("Devices")" asp-controller="Settings" asp-action="Devices" aria-current="@Current("Devices")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#monitor"></use></svg>Enheder og tilladelser
+    </a>
+    <a class="tab @Active("Notifications")" asp-controller="Notifications" asp-action="Settings" aria-current="@Current("Notifications")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Notifikationer
+    </a>
+    <a class="tab @Active("Functions")" asp-controller="Functions" asp-action="Index" aria-current="@Current("Functions")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>Funktioner
+    </a>
+    @if (isAdmin)
+    {
+        <a class="tab @Active("AiServers")" asp-controller="AiServers" asp-action="Index" aria-current="@Current("AiServers")">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#server"></use></svg>AI-servere
+        </a>
+        <a class="tab @Active("ModelRoles")" asp-controller="ModelRoles" asp-action="Index" aria-current="@Current("ModelRoles")">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>Modelroller
+        </a>
+        <a class="tab @Active("WebSearch")" asp-controller="WebSearch" asp-action="Index" aria-current="@Current("WebSearch")">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#globe"></use></svg>Websøgning
+        </a>
+        <a class="tab @Active("McpServers")" asp-controller="McpServers" asp-action="Index" aria-current="@Current("McpServers")">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#puzzle"></use></svg>MCP-servere
+        </a>
+        <a class="tab @Active("Mailbox")" asp-controller="Mailbox" asp-action="Index" aria-current="@Current("Mailbox")">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#inbox"></use></svg>Postkasse
+        </a>
+    }
+</nav>

@@ -1,0 +1,64 @@
+@model web.ViewModels.Documents.VersionsDocumentsViewModel
+@{
+    ViewData["Title"] = "Versioner af " + Model.Name;
+}
+<partial name="_Header" model='"Folders"' />
+<a class="back-link" asp-action="File" asp-route-id="@Model.FileId">
+    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Path
+</a>
+<section class="card">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#history"></use></svg>
+        <div>
+            <h2>Versioner af @Model.Name</h2>
+            <p class="muted small">Nu: version @Model.CurrentVersion, gemt @Model.CurrentUpdatedText. De seneste 20 tidligere versioner gemmes.</p>
+        </div>
+    </div>
+    @if (Model.Versions.Count == 0)
+    {
+        <p class="empty">Filen har ingen tidligere versioner endnu.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th>Version</th>
+                        <th>Gemt</th>
+                        <th>Størrelse</th>
+                        <th>Skrevet af</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var version in Model.Versions)
+                    {
+                        <tr>
+                            <td>
+                                Version @version.Version
+                                <span class="doc-row-meta muted small">@version.SavedText · @version.SizeText</span>
+                            </td>
+                            <td class="muted nowrap">@version.SavedText</td>
+                            <td class="muted nowrap">@version.SizeText</td>
+                            <td class="muted">@version.SourceText</td>
+                            <td>
+                                <div class="actions actions-end-inline actions-wrap">
+                                    @if (Model.IsText)
+                                    {
+                                        <a class="btn btn-ghost btn-s" asp-action="Version" asp-route-id="@version.Id">Vis</a>
+                                    }
+                                    <form asp-action="RestoreVersion" asp-route-id="@version.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-secondary btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

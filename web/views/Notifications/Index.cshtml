@@ -1,0 +1,46 @@
+@model web.ViewModels.Notifications.IndexNotificationsViewModel
+@{
+    ViewData["Title"] = "Notifikationer";
+}
+<partial name="_NotificationTabs" model='"Notifications"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<section class="card" aria-labelledby="notifications-title">
+    <div class="card-title card-title-row">
+        <div>
+            <h2 id="notifications-title">@(Model.UnreadCount == 1 ? "1 ulæst" : $"{Model.UnreadCount} ulæste")</h2>
+            <p class="muted small">Klik på en notifikation for at åbne den.</p>
+        </div>
+        @if (Model.UnreadCount > 0)
+        {
+            <form asp-action="MarkAllRead" method="post" class="inline-form">
+                <button type="submit" class="btn btn-secondary btn-s">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Markér alle som læst
+                </button>
+            </form>
+        }
+    </div>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="muted" data-notification-empty>Ingen notifikationer endnu. Her kommer påmindelser, referater, der er klar, frister og forslag til hukommelsen.</p>
+    }
+    <ul class="notification-list" data-notification-list>
+        @foreach (var item in Model.Items)
+        {
+            <li class="notification-item" data-read="@(item.IsRead ? "true" : "false")">
+                <form asp-action="Open" asp-route-id="@item.Id" method="post" class="notification-form">
+                    <button type="submit" class="notification-link">
+                        <span class="notification-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#@item.Icon"></use></svg></span>
+                        <span class="notification-text">
+                            <span class="notification-title">@item.Title</span>
+                            @if (item.Body is not null)
+                            {
+                                <span class="notification-body">@item.Body</span>
+                            }
+                            <span class="notification-meta">@item.KindName · @item.TimeText@(item.IsRead ? string.Empty : " · Ulæst")</span>
+                        </span>
+                    </button>
+                </form>
+            </li>
+        }
+    </ul>
+</section>

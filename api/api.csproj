@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Alle projekter -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.SQLite" Version="7.0.0" />
+
+    <!-- API-delen -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
+
+    <!-- Værktøjer, sprogmodellen kan kalde (tools.md) -->
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
+
+    <!-- Læs webside: HTML til tekst (services/WebPage/) -->
+    <PackageReference Include="AngleSharp" Version="1.11.0" />
+
+    <!-- Eksterne MCP-servere: kun klienten (services/Mcp/) -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+
+    <!-- Tale ud med den indbyggede Piper (services/Piper/). 1.x, fordi 2.x har fjernet den indbyggede espeak-ng,
+         som Piper-stemmer skal bruge (afprøvet i tale-spiket, step 02). SharpZipLib pakker stemmerne (tar.bz2) ud. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+
+    <!-- Mødeoptagelser som Ogg/Opus i ren .NET (infrastructure/Meetings/), afprøvet i tale-spiket (step 02) -->
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
+
+    <!-- Assistentens postkasse: IMAP og SMTP (services/Mail/) -->
+    <PackageReference Include="MailKit" Version="5.0.0" />
+
+    <!-- Teksten i PDF og DOCX og eksport til DOCX (step 25, extensions/DocumentTextExtractor og MarkdownDocxWriter) -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+  </ItemGroup>
+
+</Project>

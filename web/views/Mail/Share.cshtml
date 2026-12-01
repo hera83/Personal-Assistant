@@ -1,0 +1,62 @@
+@model web.ViewModels.Mail.ShareMailViewModel
+@{
+    ViewData["Title"] = "Send som mail";
+}
+<div class="page-header">
+    <div>
+        <p><a href="@Model.BackUrl"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Tilbage</a></p>
+        <h1>@Model.Heading</h1>
+        <p>@Model.AttachmentName vedhæftes. @Model.FromText</p>
+    </div>
+</div>
+<section class="card card-narrow">
+    @if (!Model.CanSend)
+    {
+        <div class="alert alert-warning" role="status">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <span>Der er ingen postkasse at sende fra. En administrator kan sætte assistentens postkasse op under Indstillinger → Postkasse. Du kan stadig hente filen og dele den selv.</span>
+        </div>
+    }
+    else
+    {
+        <form asp-action="Share" method="post" class="form">
+            <div asp-validation-summary="ModelOnly"></div>
+            <input asp-for="MeetingId" type="hidden" />
+            <input asp-for="DeliverableId" type="hidden" />
+            @if (Model.Recipients.Count > 0)
+            {
+                <fieldset class="field">
+                    <legend>Deltagere</legend>
+                    @for (var i = 0; i < Model.Recipients.Count; i++)
+                    {
+                        <input asp-for="Recipients[i].Name" type="hidden" />
+                        <input asp-for="Recipients[i].Email" type="hidden" />
+                        <label class="check"><input asp-for="Recipients[i].Selected" /> @Model.Recipients[i].Name (@Model.Recipients[i].Email)</label>
+                    }
+                </fieldset>
+            }
+            <div class="field">
+                <label asp-for="OtherRecipients"></label>
+                <input asp-for="OtherRecipients" autocomplete="off" placeholder="navn@example.dk, anden@example.dk" />
+                <span class="field-hint">Adresser adskilt af komma.@(Model.Recipients.Count == 0 ? " Mødet har ingen deltagere med e-mail." : string.Empty)</span>
+                <span asp-validation-for="OtherRecipients"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Subject"></label>
+                <input asp-for="Subject" autocomplete="off" />
+                <span asp-validation-for="Subject"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Body"></label>
+                <textarea asp-for="Body" rows="8"></textarea>
+                <span asp-validation-for="Body"></span>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn btn-primary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#send"></use></svg>Send mail
+                </button>
+                <a class="btn btn-ghost" href="@Model.BackUrl">Annullér</a>
+            </div>
+        </form>
+    }
+</section>

@@ -1,0 +1,20 @@
+@model web.ViewModels.MeetingReports.PrintMeetingReportsViewModel
+@{
+    ViewData["Title"] = "Referat: " + Model.Title;
+}
+<a class="back-link no-print" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId" asp-fragment="referat"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Title</a>
+<div class="page-header no-print">
+    <div>
+        <h1>Udskriv referatet</h1>
+        <p>Udskriv siden, eller vælg <strong>Gem som PDF</strong> som printer.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="btn btn-primary" data-print>
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#printer"></use></svg>Udskriv eller gem som PDF
+        </button>
+    </div>
+</div>
+<article class="card markdown report-print" data-markdown>@Model.Markdown</article>
+@section Scripts {
+    <script type="module" src="~/js/report-print.js" asp-append-version="true"></script>
+}

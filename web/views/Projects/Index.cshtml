@@ -1,0 +1,57 @@
+@model web.ViewModels.Projects.IndexProjectsViewModel
+@{
+    ViewData["Title"] = "Projekter";
+}
+<div class="page-header">
+    <div>
+        <h1>Projekter</h1>
+        <p>Filer, samtaler, møder, noter og opgaver samlet pr. projekt.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-primary" asp-action="New">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Nyt projekt
+        </a>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+@if (Model.Items.Count == 0)
+{
+    <section class="card empty">
+        <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>
+        <h2>Ingen projekter endnu</h2>
+        <p>Et projekt samler filer, samtaler, møder, noter og opgaver. I projektets samtaler bruger assistenten projektets filer og noter først.</p>
+        <div class="actions actions-center">
+            <a class="btn btn-primary" asp-action="New">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Nyt projekt
+            </a>
+        </div>
+    </section>
+}
+else
+{
+    <ul class="project-list">
+        @foreach (var item in Model.Items)
+        {
+            <li>
+                <a class="card project-card" asp-action="Details" asp-route-id="@item.Id">
+                    <span class="project-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#folder"></use></svg></span>
+                    <span class="project-main">
+                        <span class="project-name">@item.Name</span>
+                        @if (item.Description.Length > 0)
+                        {
+                            <span class="project-description">@item.Description</span>
+                        }
+                        <span class="chips">
+                            <span class="badge project-status" data-status="@item.StatusKind">@item.StatusLabel</span>
+                            @foreach (var tag in item.Tags)
+                            {
+                                <span class="chip">@tag</span>
+                            }
+                        </span>
+                        <span class="project-meta">@item.CountsText · Opdateret @item.UpdatedText</span>
+                    </span>
+                </a>
+            </li>
+        }
+    </ul>
+}

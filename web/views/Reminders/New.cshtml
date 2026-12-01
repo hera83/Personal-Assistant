@@ -1,0 +1,19 @@
+@model web.ViewModels.Reminders.NewRemindersViewModel
+@{
+    ViewData["Title"] = "Ny påmindelse";
+}
+<div class="page-header">
+    <div>
+        <h1>Ny påmindelse</h1>
+        <p>Påmindelsen kommer som notifikation og push på det tidspunkt, du vælger.</p>
+    </div>
+</div>
+<form asp-action="New" method="post" class="card form form-card">
+    <partial name="_Form" model="Model" />
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Opret påmindelse
+        </button>
+        <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+    </div>
+</form>

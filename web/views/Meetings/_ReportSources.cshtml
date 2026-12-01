@@ -1,0 +1,6 @@
+@model List<web.ViewModels.Meetings.ReportSourceViewModel>
+@* Kildesporene: et klik afspiller lyden fra stedet (js/meeting-details.js). *@
+@foreach (var source in Model)
+{
+    <button type="button" class="segment-time segment-seek" data-seek="@source.Seconds" aria-label="Afspil fra @source.Timestamp">@source.Timestamp</button>
+}

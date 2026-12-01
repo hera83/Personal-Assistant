@@ -1,0 +1,160 @@
+@model web.ViewModels.Calendar.IndexCalendarViewModel
+@using web.ViewModels.Calendar
+@{
+    ViewData["Title"] = "Kalender";
+    ViewData["Visning"] = Model.View;
+    string? Active(string view) => Model.View == view ? "active" : null;
+    string? Current(string view) => Model.View == view ? "page" : null;
+}
+<div class="page-header">
+    <div>
+        <h1>Kalender</h1>
+        <p>Dine aftaler. Du kan også spørge assistenten, fx »Hvad skal jeg i morgen?« eller »Book en time med Peter torsdag kl. 10«.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-primary" asp-action="New" asp-route-dato="@Model.DateText" asp-route-visning="@Model.View">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar-plus"></use></svg>Ny aftale
+        </a>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<nav class="tabs" aria-label="Visning">
+    @foreach (var view in Model.Views)
+    {
+        <a class="tab @Active(view.Value)" asp-action="Index" asp-route-visning="@view.Value" asp-route-dato="@Model.DateText" aria-current="@Current(view.Value)">@view.Name</a>
+    }
+</nav>
+<div class="calendar-toolbar">
+    <div class="calendar-nav">
+        <a class="btn btn-ghost btn-icon" asp-action="Index" asp-route-visning="@Model.View" asp-route-dato="@Model.PreviousText" aria-label="Forrige" title="Forrige">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#chevron-left"></use></svg>
+        </a>
+        <a class="btn btn-secondary btn-s" asp-action="Index" asp-route-visning="@Model.View" asp-route-dato="@Model.TodayText">I dag</a>
+        <a class="btn btn-ghost btn-icon" asp-action="Index" asp-route-visning="@Model.View" asp-route-dato="@Model.NextText" aria-label="Næste" title="Næste">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#chevron-right"></use></svg>
+        </a>
+    </div>
+    <h2 class="calendar-period">@Model.PeriodTitle</h2>
+</div>
+@if (Model.View == "dag")
+{
+    var day = Model.Days[0];
+    <section class="card" aria-label="@day.Heading">
+        @if (day.Events.Count == 0)
+        {
+            <p class="muted">Ingen aftaler denne dag.</p>
+        }
+        else
+        {
+            <ul class="agenda-list">
+                @foreach (var item in day.Events)
+                {
+                    <partial name="_EventItem" model="item" />
+                }
+            </ul>
+        }
+    </section>
+}
+else if (Model.View == "dagsorden")
+{
+    <div class="agenda">
+        @if (!Model.HasEvents)
+        {
+            <section class="card"><p class="muted">Ingen aftaler i perioden. Klik på <strong>Ny aftale</strong>.</p></section>
+        }
+        @foreach (var day in Model.Days)
+        {
+            <section class="card agenda-day" aria-label="@day.Heading">
+                <h3 class="agenda-heading">
+                    <a asp-action="Index" asp-route-visning="dag" asp-route-dato="@CalendarViewModelMapper.Text(day.Date)">@day.Heading</a>
+                    @if (day.RelativeText is not null)
+                    {
+                        <span class="badge @(day.IsToday ? "badge-primary" : null)">@day.RelativeText</span>
+                    }
+                </h3>
+                <ul class="agenda-list">
+                    @foreach (var item in day.Events)
+                    {
+                        <partial name="_EventItem" model="item" />
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+}
+else if (Model.View == "maaned")
+{
+    <section class="card calendar-month-card" aria-label="@Model.PeriodTitle">
+        <div class="calendar-weekdays" aria-hidden="true">
+            @foreach (var name in Model.WeekdayNames)
+            {
+                <span>@name</span>
+            }
+        </div>
+        <ol class="calendar-month">
+            @foreach (var day in Model.Days)
+            {
+                <li class="calendar-cell @(day.IsToday ? "today" : null) @(day.InMonth ? null : "other-month")">
+                    <a class="calendar-cell-day" asp-action="Index" asp-route-visning="dag" asp-route-dato="@CalendarViewModelMapper.Text(day.Date)" aria-label="@day.Heading">@day.DayOfMonth</a>
+                    @if (day.Events.Count > 0)
+                    {
+                        <ul class="calendar-chips">
+                            @foreach (var item in day.Events.Take(Model.MonthDayEvents))
+                            {
+                                <li>
+                                    <a class="calendar-chip" data-all-day="@(item.IsAllDay ? "true" : "false")" asp-action="Edit" asp-route-id="@item.EventId" asp-route-dato="@CalendarViewModelMapper.Text(item.Date)" asp-route-visning="maaned" title="@item.TimeText @item.Title">
+                                        @if (item.StartText is not null)
+                                        {
+                                            <span class="calendar-chip-time">@item.StartText</span>
+                                        }
+                                        <span class="calendar-chip-title">@item.Title</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (day.Events.Count > Model.MonthDayEvents)
+                    {
+                        <a class="calendar-more" asp-action="Index" asp-route-visning="dag" asp-route-dato="@CalendarViewModelMapper.Text(day.Date)">+@(day.Events.Count - Model.MonthDayEvents) flere</a>
+                    }
+                </li>
+            }
+        </ol>
+    </section>
+}
+else
+{
+    <ol class="calendar-week" aria-label="@Model.PeriodTitle">
+        @foreach (var day in Model.Days)
+        {
+            <li class="calendar-day @(day.IsToday ? "today" : null)">
+                <a class="calendar-day-head" asp-action="Index" asp-route-visning="dag" asp-route-dato="@CalendarViewModelMapper.Text(day.Date)" aria-label="@day.Heading">
+                    <span class="calendar-day-name">@day.ShortDay</span>
+                    <span class="calendar-day-number">@day.DayOfMonth</span>
+                </a>
+                @if (day.Events.Count == 0)
+                {
+                    <p class="calendar-empty muted small">Ingen aftaler</p>
+                }
+                else
+                {
+                    <ul class="calendar-chips">
+                        @foreach (var item in day.Events)
+                        {
+                            <li>
+                                <a class="calendar-chip" data-all-day="@(item.IsAllDay ? "true" : "false")" asp-action="Edit" asp-route-id="@item.EventId" asp-route-dato="@CalendarViewModelMapper.Text(item.Date)" asp-route-visning="uge">
+                                    <span class="calendar-chip-time">@item.TimeText</span>
+                                    <span class="calendar-chip-title">@item.Title</span>
+                                    @if (item.Location is not null)
+                                    {
+                                        <span class="calendar-chip-place">@item.Location</span>
+                                    }
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </li>
+        }
+    </ol>
+}

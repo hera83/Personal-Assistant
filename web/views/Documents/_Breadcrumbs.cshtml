@@ -1,0 +1,9 @@
+@model List<web.ViewModels.Documents.BreadcrumbViewModel>
+<nav class="breadcrumbs" aria-label="Sti">
+    <ol>
+        @foreach (var crumb in Model)
+        {
+            <li><a asp-controller="Documents" asp-action="Index" asp-route-id="@crumb.Id">@crumb.Name</a></li>
+        }
+    </ol>
+</nav>

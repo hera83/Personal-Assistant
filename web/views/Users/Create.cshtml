@@ -1,0 +1,43 @@
+@model web.ViewModels.Users.CreateUsersViewModel
+@{
+    ViewData["Title"] = "Opret bruger";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Adgangskoden skal være mindst 12 tegn. Brugeren kan selv skifte den bagefter.</p>
+    </div>
+</div>
+<section class="card card-narrow">
+    <form asp-action="Create" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div class="field">
+            <label asp-for="UserName"></label>
+            <input asp-for="UserName" autocomplete="off" />
+            <span asp-validation-for="UserName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="DisplayName"></label>
+            <input asp-for="DisplayName" autocomplete="off" />
+            <span asp-validation-for="DisplayName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Password"></label>
+            <input asp-for="Password" autocomplete="new-password" />
+            <span asp-validation-for="Password"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Email"></label>
+            <input asp-for="Email" type="email" autocomplete="off" />
+            <span class="field-hint">Bruges kun til Glemt adgangskode? på login-siden og som svar-adresse, når brugeren deler noget.</span>
+            <span asp-validation-for="Email"></span>
+        </div>
+        <label class="check"><input asp-for="IsAdmin" /> @Html.DisplayNameFor(m => m.IsAdmin)</label>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">Opret</button>
+            <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,32 @@
+@model web.ViewModels.Documents.EditDocumentsViewModel
+@{
+    ViewData["Title"] = "Rediger " + Model.Name;
+}
+<partial name="_Header" model='"Folders"' />
+<a class="back-link" asp-action="File" asp-route-id="@Model.Id">
+    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Path
+</a>
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="ExpectedVersion" />
+    <section class="card">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+            <h2>@Model.Name</h2>
+        </div>
+        <label for="Content" class="sr-only">Indhold</label>
+        <partial name="_Editor" model='(Model.Kind, "Content", Model.Content)' />
+        <span asp-validation-for="Content"></span>
+        <p class="field-hint">Det, der stod i filen før, gemmes som en version, så du kan gå tilbage til det.</p>
+    </section>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-action="File" asp-route-id="@Model.Id">Annullér</a>
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+    </div>
+</form>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

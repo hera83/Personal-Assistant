@@ -1,0 +1,31 @@
+@model web.ViewModels.AiServers.DeleteAiServersViewModel
+@{
+    ViewData["Title"] = "Slet AI-server";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+<a class="back-link" asp-action="Edit" asp-route-id="@Model.Id"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Name</a>
+
+<section class="card card-narrow">
+    <h2>Slet @Model.Name?</h2>
+    @if (string.IsNullOrEmpty(Model.BaseUrl))
+    {
+        <p>@Model.TypeDisplayName, indbygget i appen</p>
+    }
+    else
+    {
+        <p>@Model.TypeDisplayName på <code>@Model.BaseUrl</code></p>
+    }
+    <p class="muted">Serveren og de modeller, der er aktiveret på den, fjernes fra appen. Modellerne på selve serveren slettes ikke.</p>
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+    }
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="form">
+        <div class="actions">
+            <button type="submit" class="btn btn-danger">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet server
+            </button>
+            <a class="btn btn-ghost" asp-action="Edit" asp-route-id="@Model.Id">Annullér</a>
+        </div>
+    </form>
+</section>

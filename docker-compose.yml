@@ -1,0 +1,62 @@
+# Personlig assistent i Docker: api (port 5000), web (port 8080) og SearXNG til websøgning. Se .claude/docker.md og web-manualens afsnit 5.
+# Kopiér .env.example til .env, udfyld værdierne, og start med: docker compose up -d --build
+# Containerne kører kun HTTP. HTTPS til browseren og PWA'en kommer fra jeres egen reverse proxy foran web.
+
+# Fast projektnavn, så volumes hedder det samme, uanset hvilken mappe filerne ligger i.
+name: personlig-assistent
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    ports:
+      - "5000:5000"
+    env_file: .env
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+    volumes:
+      - api_app_dbs:/app/app_dbs
+      - api_app_files:/app/app_files
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports:
+      - "8080:8080"
+    env_file: .env
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # web kalder api over compose-netværket.
+      - AssistantApi__BaseUrl=http://api:5000
+      # Reverse proxyen sender browserens IP-adresse og https videre (X-Forwarded-For og X-Forwarded-Proto).
+      # Port 8080 må derfor kun kunne nås fra reverse proxyen (se manualen).
+      - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    volumes:
+      - web_app_dbs:/app/app_dbs
+      - web_app_files:/app/app_files
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Websøgning (step 22 og 26): SearXNG med indstillingerne i deploy/homelab/searxng/config/. Den har ingen port på værten, fordi kun api
+  # bruger den: skriv http://searxng:8080 under Indstillinger → Websøgning. Den får kun sin egen nøgle fra .env, ikke appens secrets.
+  searxng:
+    image: docker.io/searxng/searxng:2026.11.11-626105eec
+    environment:
+      - TZ=Europe/Copenhagen
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?Sæt SEARXNG_SECRET i .env (fx openssl rand -hex 32)}
+      - SEARXNG_BASE_URL=http://searxng:8080/
+    volumes:
+      - ./deploy/homelab/searxng/config/:/etc/searxng/
+      - searxng_data:/var/cache/searxng/
+    restart: unless-stopped
+
+volumes:
+  api_app_dbs:
+  api_app_files:
+  web_app_dbs:
+  web_app_files:
+  searxng_data:

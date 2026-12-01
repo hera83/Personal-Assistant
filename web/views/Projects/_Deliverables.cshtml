@@ -1,0 +1,23 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Leverancer: leverancerne fra projektets møder og samtaler. *@
+<section class="card" aria-labelledby="deliverables-title">
+    <div class="card-header">
+        <div>
+            <h2 id="deliverables-title">Leverancer</h2>
+            <p class="muted small">Projektplaner og POC-specifikationer fra projektets møder og samtaler. Lav en leverance på et mødes side, eller bed assistenten om den i en samtale i projektet.</p>
+        </div>
+    </div>
+    @if (Model.Deliverables.Count == 0)
+    {
+        <p class="muted">Ingen leverancer endnu.</p>
+    }
+    else
+    {
+        <ul class="deliverable-list">
+            @foreach (var item in Model.Deliverables)
+            {
+                <partial name="~/views/Deliverables/_Item.cshtml" model="item" />
+            }
+        </ul>
+    }
+</section>

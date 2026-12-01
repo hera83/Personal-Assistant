@@ -1,0 +1,25 @@
+# Holder secrets, build-output, data og instrukser ude af build-konteksten og dermed ude af alle images (.claude/docker.md regel 10).
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/.idea
+.git
+**/.claude
+.project
+.manuals
+.secrets
+**/CLAUDE.md
+**/appsettings.Development.json
+**/app_dbs
+**/app_files
+**/backups
+**/*.user
+.env
+
+# Hører heller ikke til i et image: mockups, målinger, tjenester, som brugeren selv installerer, testprojekterne og testresultater.
+.poc
+spikes
+deploy
+*.Tests
+**/TestResults

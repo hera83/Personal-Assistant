@@ -1,0 +1,24 @@
+@model web.ViewModels.McpServers.DeleteMcpServersViewModel
+@{
+    ViewData["Title"] = "Fjern MCP-server";
+}
+<partial name="_SettingsTabs" model='"McpServers"' />
+<a class="back-link" asp-action="Edit" asp-route-id="@Model.Id"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Name</a>
+
+<section class="card card-narrow">
+    <h2>Fjern @Model.Name?</h2>
+    <p><code class="col-path">@Model.BaseUrl</code></p>
+    <p class="muted">Serveren og dens værktøjer fjernes fra appen, og assistenten kan ikke længere bruge dem. Selve MCP-serveren røres ikke.</p>
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+    }
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="form">
+        <div class="actions">
+            <button type="submit" class="btn btn-danger">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Fjern server
+            </button>
+            <a class="btn btn-ghost" asp-action="Edit" asp-route-id="@Model.Id">Annullér</a>
+        </div>
+    </form>
+</section>

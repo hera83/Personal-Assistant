@@ -1,0 +1,45 @@
+@model web.ViewModels.Projects.EditTaskProjectsViewModel
+@{
+    ViewData["Title"] = "Ret opgave";
+}
+<a class="back-link" asp-action="Details" asp-route-id="@Model.Id" asp-route-fane="@web.ViewModels.Projects.ProjectsViewModelMapper.TasksTab"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.ProjectName</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        @if (Model.MeetingTitle is not null)
+        {
+            <p>En opgave fra mødet <strong>@Model.MeetingTitle</strong>. Den står også i mødets referat.</p>
+        }
+        else
+        {
+            <p>En opgave i projektet <strong>@Model.ProjectName</strong>.</p>
+        }
+    </div>
+</div>
+<form asp-action="EditTask" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="TaskId" />
+    <input type="hidden" asp-for="Origin" />
+    <input type="hidden" asp-for="MeetingTitle" />
+    <div class="field">
+        <label asp-for="Title"></label>
+        <textarea asp-for="Title" class="input" rows="2" maxlength="1000"></textarea>
+        <span asp-validation-for="Title"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Assignee"></label>
+        <input asp-for="Assignee" class="input" autocomplete="off" maxlength="200" />
+        <span asp-validation-for="Assignee"></span>
+    </div>
+    <div class="field">
+        <label asp-for="DueDate"></label>
+        <input asp-for="DueDate" class="input" type="date" />
+        <span asp-validation-for="DueDate"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.Id" asp-route-fane="@web.ViewModels.Projects.ProjectsViewModelMapper.TasksTab">Annuller</a>
+    </div>
+</form>

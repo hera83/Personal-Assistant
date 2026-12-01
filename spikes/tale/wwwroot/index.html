@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tale-spike</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 1rem; }
+    button { margin: .25rem .5rem .25rem 0; padding: .5rem 1rem; }
+    #level { height: 10px; background: #ddd; margin: .5rem 0; }
+    #level > div { height: 100%; width: 0; background: #2a7; }
+    #log { font: 12px/1.4 monospace; white-space: pre-wrap; background: #f6f6f6; padding: .5rem; max-height: 50vh; overflow: auto; }
+    .state { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Tale-spike</h1>
+  <p>Mikrofon, VAD, afspilning, afbrydelse og optagelse mod testappen på <code>localhost</code>. Brug højttaler (ikke headset) for at teste ekko-dæmpningen.</p>
+  <label><input type="checkbox" id="echo" checked /> Ekko-dæmpning i browseren</label>
+  <label>VAD-tærskel (dB over støjgulv) <input type="number" id="threshold" value="12" min="3" max="40" style="width:4rem" /></label>
+  <div>
+    <button id="start">Start samtale</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="record">Optag 30 s (Opus 24 kbit/s)</button>
+    <button id="send">Send resultat</button>
+  </div>
+  <div id="level"><div></div></div>
+  <p>Tilstand: <span class="state" id="state">stoppet</span></p>
+  <div id="log"></div>
+  <script src="app.js"></script>
+</body>
+</html>

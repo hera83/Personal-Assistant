@@ -1,0 +1,52 @@
+@model web.ViewModels.Meetings.MeetingSuggestionViewModel
+@* Et forslag i panelet Beslutninger og opgaver (step 17). js/meeting.js laver nye forslag ud fra samme opbygning (<template> på siden). *@
+@{
+    var textId = $"suggestion-text-{Model.Id:N}";
+}
+<li class="mark suggestion" data-suggestion data-suggestion-id="@Model.Id" data-kind="@Model.Kind" data-status="@Model.Status" data-at-ms="@Model.AtMs"
+    data-assignee="@Model.Assignee" data-due-date="@Model.DueDate">
+    <div class="suggestion-head">
+        <span class="segment-time" data-field="time">@Model.Timestamp</span>
+        <span class="badge @(Model.Kind == "task" ? "badge-warning" : "badge-info")" data-field="kind">@Model.KindLabel</span>
+        <span class="badge suggestion-status @(Model.Status == "confirmed" ? "badge-success" : null)" data-field="status">@Model.StatusLabel</span>
+    </div>
+    <p class="suggestion-text" id="@textId" data-field="text">@Model.Text</p>
+    <p class="suggestion-meta" data-field="meta" hidden="@(Model.Assignee is null && Model.DueDateText is null)">
+        <span data-field="assignee-wrap" hidden="@(Model.Assignee is null)"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#user"></use></svg><span class="sr-only">Ansvarlig: </span><span data-field="assignee">@Model.Assignee</span></span>
+        <span data-field="due-wrap" hidden="@(Model.DueDateText is null)"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg><span class="sr-only">Frist: </span><span data-field="due">@Model.DueDateText</span></span>
+    </p>
+    <p class="field-validation-error suggestion-error" data-field="error" role="alert" hidden></p>
+    <div class="actions suggestion-actions">
+        <button type="button" class="btn btn-primary btn-s" data-suggestion-confirm aria-describedby="@textId">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Bekræft
+        </button>
+        <button type="button" class="btn btn-secondary btn-s" data-suggestion-edit aria-describedby="@textId">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+        </button>
+        <button type="button" class="btn btn-ghost btn-s" data-suggestion-reject aria-describedby="@textId">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>Afvis
+        </button>
+    </div>
+    <form class="suggestion-form" data-suggestion-form hidden>
+        <label class="field">
+            <span class="label">Tekst</span>
+            <textarea class="input" rows="2" maxlength="1000" required data-input="text"></textarea>
+        </label>
+        <div class="suggestion-form-task" data-task-fields>
+            <label class="field">
+                <span class="label">Ansvarlig</span>
+                <input class="input" maxlength="200" autocomplete="off" data-input="assignee" />
+            </label>
+            <label class="field">
+                <span class="label">Frist</span>
+                <input class="input" type="date" data-input="due" />
+            </label>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary btn-s">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Gem og bekræft
+            </button>
+            <button type="button" class="btn btn-ghost btn-s" data-suggestion-cancel>Annuller</button>
+        </div>
+    </form>
+</li>

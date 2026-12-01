@@ -1,0 +1,74 @@
+@model web.ViewModels.Settings.PrivacySettingsViewModel
+@{
+    ViewData["Title"] = "Privatliv og data";
+}
+<partial name="_SettingsTabs" model='"Privacy"' />
+<partial name="_Alerts" model="(Model.Message, (string?)null)" />
+
+<form asp-action="Privacy" method="post" class="form">
+    <div asp-validation-summary="ModelOnly"></div>
+    <section class="card">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#shield-check"></use></svg>
+            <div>
+                <h2>Privatliv og data</h2>
+                <p class="muted small">Vælg, hvad assistenten må gemme og bruge om dig. Valgene gælder kun dig.</p>
+            </div>
+        </div>
+        <div class="switch-list">
+            <label class="switch-row">
+                <span class="switch-text">
+                    <strong>@Html.DisplayNameFor(m => m.SaveConversationHistory)</strong>
+                    <span class="field-hint">Gemmer dine samtaler, så du kan finde tilbage til dem.</span>
+                </span>
+                <input asp-for="SaveConversationHistory" class="switch" role="switch" />
+            </label>
+            <label class="switch-row">
+                <span class="switch-text">
+                    <strong>@Html.DisplayNameFor(m => m.LearningAndMemory)</strong>
+                    <span class="field-hint">Lader assistenten huske vigtige oplysninger om dig, dine projekter og dine præferencer.</span>
+                </span>
+                <input asp-for="LearningAndMemory" class="switch" role="switch" />
+            </label>
+            <label class="switch-row">
+                <span class="switch-text">
+                    <strong>@Html.DisplayNameFor(m => m.UseDocumentsInAnswers)</strong>
+                    <span class="field-hint">Lader assistenten slå op i dine dokumenter, når du spørger om noget, de handler om.</span>
+                </span>
+                <input asp-for="UseDocumentsInAnswers" class="switch" role="switch" />
+            </label>
+        </div>
+        <p class="muted small privacy-note">Se og slet samtalerne under <a asp-controller="Conversations" asp-action="Index">Samtaler</a> og det, assistenten husker, under <a asp-controller="Memory" asp-action="Index">Hukommelse</a>.</p>
+    </section>
+    <partial name="_SaveBar" model="Model.SavedText" />
+</form>
+
+<section class="card privacy-delete">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+        <div>
+            <h2>Slet data</h2>
+            <p class="muted small">Sletningen kan ikke fortrydes.</p>
+        </div>
+    </div>
+    <div class="switch-list">
+        <div class="switch-row danger-row">
+            <span class="switch-text">
+                <strong>Slet al samtalehistorik</strong>
+                <span class="field-hint">Sletter alle dine samtaler og deres resuméer. Det, assistenten husker, bliver.</span>
+            </span>
+            <form asp-action="DeleteHistory" method="post" class="inline-form">
+                <button type="submit" class="btn btn-danger" data-confirm="Alle dine samtaler slettes for altid. Fortsæt?">Slet historik</button>
+            </form>
+        </div>
+        <div class="switch-row danger-row">
+            <span class="switch-text">
+                <strong>Slet al hukommelse</strong>
+                <span class="field-hint">Sletter alt, assistenten husker om dig, og alle forslag. Samtalerne bliver.</span>
+            </span>
+            <form asp-action="DeleteMemory" method="post" class="inline-form">
+                <button type="submit" class="btn btn-danger" data-confirm="Assistenten glemmer alt, den husker om dig. Fortsæt?">Slet hukommelse</button>
+            </form>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,35 @@
+@model web.ViewModels.Documents.SearchDocumentsViewModel
+@{
+    ViewData["Title"] = "Søg i dokumenterne";
+}
+<partial name="_Header" model='"Search"' />
+<section class="card">
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+        <h2>@(Model.Query is null ? "Søg i dokumenterne" : $"Resultater for \"{Model.Query}\"")</h2>
+    </div>
+    @if (!Model.Searched)
+    {
+        <p class="empty">Skriv nogle ord i søgefeltet. Der søges i Markdown-, tekst- og CSV-filer.</p>
+    }
+    else if (Model.Hits.Count == 0)
+    {
+        <p class="empty">Ingen afsnit matcher søgningen. Prøv med andre ord.</p>
+    }
+    else
+    {
+        <ol class="search-hits">
+            @foreach (var hit in Model.Hits)
+            {
+                <li>
+                    <a asp-action="File" asp-route-id="@hit.FileId" asp-route-afsnit="@hit.Ordinal">@hit.Path</a>
+                    @if (hit.Heading is not null)
+                    {
+                        <span class="muted small"> · @hit.Heading</span>
+                    }
+                    <p class="muted">@hit.Excerpt</p>
+                </li>
+            }
+        </ol>
+    }
+</section>

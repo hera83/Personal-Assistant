@@ -1,0 +1,586 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text.Json;
+using api.Data.Models;
+using api.Dtos.Realtime;
+using api.Extensions;
+using api.Infrastructure.AiAdapters;
+using api.Infrastructure.Authentication;
+using api.Infrastructure.Connections;
+using api.Infrastructure.Meetings;
+using api.Infrastructure.Realtime;
+using api.Managers.Conversations;
+using api.Managers.Conversations.Dtos;
+using api.Managers.Conversations.Interfaces;
+using api.Tools;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace api.Controllers;
+
+/// <summary>
+/// Realtidskanalen (WebSocket) mellem web og api. Protokollen står i api/.claude/CLAUDE.md under Realtidsprotokol.
+/// Hver beskedtype går til højst én manager: user_message, speech_end, cancel, interrupt, warmup, voice_start og confirmation_response
+/// går til samtalemotoren (IConversationManager), og møderne (meeting_*) til møde-manageren (RealtimeController.Meetings.cs). Et svar, en ytring og en opvarmning kører i baggrunden i deres eget scope, så
+/// beskedløkken kan modtage cancel og lyd imens. Lyd (PCM16 i 16 kHz) mellem speech_start og speech_end samles i hukommelsen og
+/// gemmes aldrig (step 12). Skjult i OpenAPI, fordi Swagger UI ikke kan bruge WebSockets.
+/// </summary>
+[ApiController]
+[Route("[controller]/[action]")]
+[ApiExplorerSettings(IgnoreApi = true)]
+[Authorize(Policy = AuthorizationPolicies.UserContext)]
+public partial class RealtimeController(
+    IServiceScopeFactory scopeFactory,
+    VoiceActivity voiceActivity,
+    RealtimeConnections realtimeConnections,
+    MeetingRecordings meetingRecordings,
+    IHostApplicationLifetime lifetime,
+    IHostEnvironment environment,
+    IConfiguration configuration,
+    ILogger<RealtimeController> logger) : ControllerBase
+{
+    public const int ProtocolVersion = 5;
+    public const int MaxMessageBytes = 64 * 1024;
+
+    /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>
+    public const int MaxUtteranceBytes = ConversationManager.MaxUtteranceMs / 1000 * PcmAudioHelper.SpeechInSampleRate * 2;
+
+    /// <summary>Så længe venter en ny ytring på, at det svar, den afbrød, er gemt, så beskederne kommer i den rigtige rækkefølge.</summary>
+    private static readonly TimeSpan PreviousAnswerWait = TimeSpan.FromSeconds(10);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [HttpGet]
+    public async Task Connect(CancellationToken cancellationToken)
+    {
+        if (!HttpContext.WebSockets.IsWebSocketRequest)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        var userId = UserContext.RequireUserId(User);
+        var isAdmin = UserContext.IsAdmin(User);
+        using var socket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+        using var channel = new RealtimeChannel(socket, MaxMessageBytes);
+        await channel.SendJsonAsync(RealtimeMapper.ToHelloMessageDto(ProtocolVersion, userId), cancellationToken);
+
+        // Baggrundsjob kan sende til brugerens åbne forbindelser, fx forslagene under et møde (step 17).
+        using var registration = realtimeConnections.Register(userId, channel);
+
+        var answer = Task.CompletedTask;
+        var warmUp = Task.CompletedTask;
+        var voiceWarmUp = Task.CompletedTask;
+        var confirmationTurns = new List<Task>();
+        CancellationTokenSource? answerCancellation = null;
+
+        // Bekræftelser, svaret venter på (tools.md regel 10). Nøglen er kaldets id.
+        var confirmations = new ConcurrentDictionary<string, TaskCompletionSource<bool>>();
+
+        // Mødet, forbindelsen optager (step 15). Mens det findes, hører lyden fra mikrofonen til mødet og ikke til en ytring.
+        MeetingSession? meeting = null;
+
+        // Ytringen, der optages lige nu (mellem speech_start og speech_end), og samtalen, den hører til.
+        MemoryStream? utterance = null;
+        Guid? utteranceConversationId = null;
+        Guid? utteranceProjectId = null;
+        IDisposable? voiceSession = null;
+
+        // Bevidst afvigelse (api/.claude/CLAUDE.md): en WebSocket kan ikke svare via GlobalExceptionHandler,
+        // så løkken håndterer selv, at forbindelsen forsvinder, og at appen lukker.
+        try
+        {
+            while (channel.State == WebSocketState.Open)
+            {
+                var (type, payload) = await channel.ReceiveAsync(cancellationToken);
+                if (type == WebSocketMessageType.Close)
+                {
+                    await channel.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null);
+                    break;
+                }
+
+                if (payload is null)
+                {
+                    await channel.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, $"Højst {MaxMessageBytes} bytes pr. besked.");
+                    break;
+                }
+
+                if (type == WebSocketMessageType.Binary)
+                {
+                    if (meeting is not null)
+                    {
+                        // Under et møde hører al lyden til optagelsen. Under pause gemmes intet. Har en anden fane eller enhed taget
+                        // optagelsen, får browseren besked, og lyden herfra kommer ikke med.
+                        if (meeting.TakenOver)
+                        {
+                            await meeting.SendTakenOverAsync();
+                            await meeting.DisposeAsync();
+                            meeting = null;
+                        }
+                        else if (meeting.Recording)
+                        {
+                            meeting.Append(payload);
+                        }
+
+                        continue;
+                    }
+
+                    // Lyd fra mikrofonen hører til ytringen, der optages. Lyd uden for en ytring ignoreres.
+                    if (utterance is not null)
+                    {
+                        utterance.Write(payload);
+                        if (utterance.Length >= MaxUtteranceBytes)
+                        {
+                            EndUtterance(utteranceConversationId, utteranceProjectId);
+                        }
+                    }
+
+                    continue;
+                }
+
+                var message = Parse(payload);
+                switch (message?.Type)
+                {
+                    case RealtimeMessageTypes.Ping:
+                        await channel.SendJsonAsync(RealtimeMapper.ToPongMessageDto(message.Id, DateTime.UtcNow), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.Echo:
+                        await channel.SendJsonAsync(RealtimeMapper.ToEchoMessageDto(message.Text ?? string.Empty), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.UserMessage when !answer.IsCompleted:
+                        await channel.SendJsonAsync(RealtimeMapper.ToBusyErrorMessageDto(), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.UserMessage:
+                        answerCancellation?.Dispose();
+                        answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        answer = AnswerAsync(channel, userId, isAdmin, message.ConversationId, message.Text ?? string.Empty, message.AttachmentIds,
+                            new VoiceOptionsDto { Speak = message.Speak == true }, message.ProjectId, confirmations, answerCancellation.Token, cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.Cancel:
+                    case RealtimeMessageTypes.Interrupt:
+                        answerCancellation?.Cancel();
+                        break;
+                    case RealtimeMessageTypes.ConfirmationResponse:
+                        if (message.CallId is { } callId && confirmations.TryRemove(callId, out var pending))
+                        {
+                            pending.TrySetResult(message.Approved == true);
+                        }
+
+                        break;
+                    case RealtimeMessageTypes.WarmUp when warmUp.IsCompleted:
+                        warmUp = WarmUpAsync(channel, userId, isAdmin, cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.WarmUp:
+                        break;
+                    case RealtimeMessageTypes.VoiceStart:
+                        voiceSession ??= voiceActivity.Begin();
+                        if (voiceWarmUp.IsCompleted)
+                        {
+                            voiceWarmUp = WarmUpVoiceAsync(channel, userId, isAdmin, cancellationToken);
+                        }
+
+                        break;
+                    case RealtimeMessageTypes.VoiceStop:
+                        voiceSession?.Dispose();
+                        voiceSession = null;
+                        break;
+                    case RealtimeMessageTypes.MeetingStart when message.MeetingId is { } meetingId:
+                        if (meeting is not null && meeting.MeetingId != meetingId && !meeting.TakenOver)
+                        {
+                            await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("Forbindelsen optager allerede et andet møde. Stop det først."), cancellationToken);
+                        }
+                        else if (meeting is null || meeting.TakenOver)
+                        {
+                            // Tager browseren optagelsen tilbage fra en anden fane, startes en ny session på samme optagelse.
+                            if (meeting is not null)
+                            {
+                                await meeting.DisposeAsync();
+                            }
+
+                            meeting = new MeetingSession(this, channel, userId, isAdmin, meetingId, confirmations, cancellationToken);
+                            if (!await meeting.StartAsync())
+                            {
+                                await meeting.DisposeAsync();
+                                meeting = null;
+                            }
+                        }
+
+                        break;
+                    case RealtimeMessageTypes.MeetingStart:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("meeting_start skal have meetingId."), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.MeetingPause or RealtimeMessageTypes.MeetingResume or RealtimeMessageTypes.MeetingStop when meeting is null:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("Forbindelsen optager ikke et møde. Send meeting_start først."), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.MeetingPause or RealtimeMessageTypes.MeetingResume or RealtimeMessageTypes.MeetingStop when meeting.TakenOver:
+                        // En anden fane eller enhed optager nu: pause og stop herfra må ikke ramme dens optagelse.
+                        await meeting.SendTakenOverAsync();
+                        await meeting.DisposeAsync();
+                        meeting = null;
+                        break;
+                    case RealtimeMessageTypes.MeetingPause:
+                        await meeting!.PauseAsync();
+                        break;
+                    case RealtimeMessageTypes.MeetingResume:
+                        await meeting!.ResumeAsync();
+                        break;
+                    case RealtimeMessageTypes.MeetingStop:
+                        await meeting!.StopAsync();
+                        await meeting.DisposeAsync();
+                        meeting = null;
+                        break;
+                    case RealtimeMessageTypes.SpeechStart or RealtimeMessageTypes.SpeechEnd or RealtimeMessageTypes.SpeechCancel when meeting is not null:
+                        // I et møde bliver en ytring aldrig til en besked eller et ja til en bekræftelse.
+                        break;
+                    case RealtimeMessageTypes.SpeechStart:
+                        utterance?.Dispose();
+                        utterance = new MemoryStream();
+                        utteranceConversationId = message.ConversationId;
+                        utteranceProjectId = message.ProjectId;
+                        break;
+                    case RealtimeMessageTypes.SpeechEnd:
+                        if (utterance is not null)
+                        {
+                            EndUtterance(message.ConversationId ?? utteranceConversationId, message.ProjectId ?? utteranceProjectId);
+                        }
+
+                        break;
+                    case RealtimeMessageTypes.SpeechCancel:
+                        // Ytringen var baggrundslyd (browserens taleregistrering): lyden glemmes og skrives ikke ned.
+                        utterance?.Dispose();
+                        utterance = null;
+                        break;
+                    case null:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("Beskeden er ikke gyldig JSON med feltet type."), cancellationToken);
+                        break;
+                    default:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto($"Ukendt beskedtype: {message.Type}."), cancellationToken);
+                        break;
+                }
+            }
+        }
+        catch (WebSocketException) when (channel.State is WebSocketState.Aborted or WebSocketState.Closed or WebSocketState.CloseReceived)
+        {
+            // Klienten forsvandt uden at lukke pænt.
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Forbindelsen eller appen lukker.
+        }
+        finally
+        {
+            // Et svar i gang stoppes, og det, der nåede at komme, gemmes, før forbindelsen lukkes. Lyden, der ikke er sendt, forsvinder.
+            // Et møde optager videre uden forbindelsen, til browseren tager det op igen (MeetingSession.DisposeAsync).
+            if (meeting is not null)
+            {
+                await meeting.DisposeAsync();
+            }
+
+            utterance?.Dispose();
+            voiceSession?.Dispose();
+            answerCancellation?.Cancel();
+            await Task.WhenAll([answer, warmUp, voiceWarmUp, .. confirmationTurns]);
+            answerCancellation?.Dispose();
+        }
+
+        // Ytringen er slut og transskriberes i baggrunden. Venter en bekræftelse, er ytringen svaret på den. Ellers bliver den
+        // en ny besked, og et svar, der stadig kører, stoppes først, fordi brugeren afbrød det ved at tale.
+        void EndUtterance(Guid? conversationId, Guid? projectId)
+        {
+            var pcm = utterance!.ToArray();
+            utterance.Dispose();
+            utterance = null;
+            if (!confirmations.IsEmpty)
+            {
+                confirmationTurns.RemoveAll(x => x.IsCompleted);
+                confirmationTurns.Add(ConfirmBySpeechAsync(channel, userId, isAdmin, pcm, confirmations, cancellationToken));
+                return;
+            }
+
+            var previousCancellation = answerCancellation;
+            previousCancellation?.Cancel();
+            var previous = answer;
+            answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            answer = SpeechTurnAsync(channel, userId, isAdmin, pcm, conversationId, projectId, previous, previousCancellation, confirmations,
+                answerCancellation.Token, cancellationToken);
+        }
+    }
+
+    /// <summary>Streamer svaret på en besked. Kaster aldrig: fejl sendes som error (afvigelsen i api/.claude/CLAUDE.md).</summary>
+    private async Task AnswerAsync(RealtimeChannel channel, Guid userId, bool isAdmin, Guid? conversationId, string text, IReadOnlyList<Guid>? attachmentIds,
+        VoiceOptionsDto voice, Guid? projectId, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, CancellationToken answerToken,
+        CancellationToken connectionToken)
+    {
+        Guid? messageId = null;
+        var timeout = ToolSettings.From(configuration).ConfirmationTimeout;
+        Task<bool> ConfirmAsync(ToolConfirmationDto request, CancellationToken token) =>
+            ConfirmToolCallAsync(channel, confirmations, request, timeout, token, connectionToken);
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
+            await foreach (var conversationEvent in conversationManager.SendMessageAsync(userId, conversationId, text, attachmentIds, ConfirmAsync, voice, projectId, answerToken))
+            {
+                messageId = conversationEvent.AssistantMessageId ?? messageId;
+                if (conversationEvent.Kind == ConversationEventKind.Audio)
+                {
+                    // Oplæsningen som binære rammer med PCM16 mono i sampleraten fra audio_start.
+                    await channel.SendAsync(conversationEvent.Audio, WebSocketMessageType.Binary, connectionToken);
+                    continue;
+                }
+
+                await channel.SendJsonAsync(conversationEvent.ToRealtimeMessageDto(), connectionToken);
+            }
+        }
+        catch (OperationCanceledException) when (answerToken.IsCancellationRequested)
+        {
+            // Stoppet, før svaret begyndte. Er forbindelsen stadig åben, får klienten besked.
+            await TrySendAsync(channel, RealtimeMapper.ToAssistantDoneMessageDto(messageId, ConversationMessageStatus.Cancelled), connectionToken);
+        }
+        catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
+        {
+            // Klienten forsvandt midt i svaret. Svaret er gemt af samtalemotoren.
+        }
+        catch (Exception ex)
+        {
+            await SendErrorAsync(channel, RealtimeMessageTypes.UserMessage, messageId, ex, isAdmin, connectionToken);
+        }
+    }
+
+    /// <summary>
+    /// En ytring, der bliver til en ny besked: tale ind, transcript_final og så svaret, som læses op. Det svar, ytringen afbrød,
+    /// gemmes først. En ny ytring eller lukning af forbindelsen stopper den. Kaster aldrig.
+    /// </summary>
+    private async Task SpeechTurnAsync(RealtimeChannel channel, Guid userId, bool isAdmin, byte[] pcm, Guid? conversationId, Guid? projectId, Task previous,
+        CancellationTokenSource? previousCancellation, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations,
+        CancellationToken answerToken, CancellationToken connectionToken)
+    {
+        TranscriptionResultDto transcript;
+        try
+        {
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm, cancellationToken: answerToken);
+            }
+
+            if (transcript.Outcome is TranscriptionOutcome.NoModel or TranscriptionOutcome.ServerInactive)
+            {
+                await TrySendAsync(channel, RealtimeMapper.ToSpeechUnavailableErrorMessageDto(transcript.Outcome), connectionToken);
+                return;
+            }
+
+            await channel.SendJsonAsync(transcript.ToTranscriptFinalMessageDto(), connectionToken);
+            if (transcript.Outcome == TranscriptionOutcome.Empty)
+            {
+                return;
+            }
+
+            // Det afbrudte svar gemmes først, så den nye besked kommer efter det i samtalen.
+            try
+            {
+                await previous.WaitAsync(PreviousAnswerWait, answerToken);
+            }
+            catch (TimeoutException)
+            {
+                logger.LogWarning("The previous answer was still running {Seconds} s after it was interrupted", PreviousAnswerWait.TotalSeconds);
+            }
+
+            previousCancellation?.Dispose();
+        }
+        catch (OperationCanceledException) when (answerToken.IsCancellationRequested)
+        {
+            // En ny ytring kom, eller forbindelsen lukkede, før ytringen var transskriberet.
+            return;
+        }
+        catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            await SendErrorAsync(channel, RealtimeMessageTypes.SpeechEnd, null, ex, isAdmin, connectionToken);
+            return;
+        }
+
+        await AnswerAsync(channel, userId, isAdmin, conversationId, transcript.Text, null, new VoiceOptionsDto { Speak = true, Spoken = true },
+            projectId, confirmations, answerToken, connectionToken);
+    }
+
+    /// <summary>
+    /// En ytring, mens en bekræftelse venter: er den et ja eller et nej, afgør den bekræftelsen (tools.md regel 10). Ellers venter
+    /// kortet på skærmen stadig. Ytringen bliver aldrig til en ny besked. Kaster aldrig.
+    /// </summary>
+    private async Task ConfirmBySpeechAsync(RealtimeChannel channel, Guid userId, bool isAdmin, byte[] pcm,
+        ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, CancellationToken connectionToken)
+    {
+        try
+        {
+            TranscriptionResultDto transcript;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm, answer: true, connectionToken);
+            }
+
+            if (transcript.Outcome is TranscriptionOutcome.NoModel or TranscriptionOutcome.ServerInactive)
+            {
+                await TrySendAsync(channel, RealtimeMapper.ToSpeechUnavailableErrorMessageDto(transcript.Outcome), connectionToken);
+                return;
+            }
+
+            if (transcript.ConfirmationAnswer is { } approved)
+            {
+                foreach (var callId in confirmations.Keys)
+                {
+                    if (confirmations.TryRemove(callId, out var pending))
+                    {
+                        pending.TrySetResult(approved);
+                    }
+                }
+            }
+
+            await channel.SendJsonAsync(transcript.ToTranscriptFinalMessageDto(forConfirmation: true), connectionToken);
+        }
+        catch (OperationCanceledException) when (connectionToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
+        {
+            // Klienten forsvandt.
+        }
+        catch (Exception ex)
+        {
+            await SendErrorAsync(channel, RealtimeMessageTypes.SpeechEnd, null, ex, isAdmin, connectionToken);
+        }
+    }
+
+    /// <summary>
+    /// Beder klienten om at godkende et kald og venter på confirmation_response (tools.md regel 10). Kommer svaret ikke inden
+    /// Tools:ConfirmationTimeoutSeconds, er kaldet afvist. Stop (annullering af svaret) går videre.
+    /// </summary>
+    private static async Task<bool> ConfirmToolCallAsync(RealtimeChannel channel, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations,
+        ToolConfirmationDto request, TimeSpan timeout, CancellationToken answerToken, CancellationToken connectionToken)
+    {
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        confirmations[request.CallId] = pending;
+        try
+        {
+            await channel.SendJsonAsync(request.ToConfirmationRequestMessageDto(timeout), connectionToken);
+            using var expires = CancellationTokenSource.CreateLinkedTokenSource(answerToken);
+            expires.CancelAfter(timeout);
+            try
+            {
+                return await pending.Task.WaitAsync(expires.Token);
+            }
+            catch (OperationCanceledException) when (!answerToken.IsCancellationRequested)
+            {
+                return false;
+            }
+        }
+        finally
+        {
+            confirmations.TryRemove(request.CallId, out _);
+        }
+    }
+
+    /// <summary>Indlæser modellen til rollen Samtale, svarer med status og sender så systembeskeden til serveren (PrimeAsync). Kaster aldrig.</summary>
+    private async Task WarmUpAsync(RealtimeChannel channel, Guid userId, bool isAdmin, CancellationToken connectionToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
+            var result = await conversationManager.WarmUpAsync(connectionToken);
+            await channel.SendJsonAsync(result.ToStatusMessageDto(), connectionToken);
+            if (result.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped)
+            {
+                await conversationManager.PrimeAsync(userId, spoken: false, cancellationToken: connectionToken);
+            }
+        }
+        catch (OperationCanceledException) when (connectionToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
+        {
+            // Klienten forsvandt.
+        }
+        catch (Exception ex)
+        {
+            await SendErrorAsync(channel, RealtimeMessageTypes.WarmUp, null, ex, isAdmin, connectionToken);
+        }
+    }
+
+    /// <summary>Den håndfri tilstand starter: indlæser modellerne til Tale ud, Tale ind og Samtale og svarer med voice_status. Kaster aldrig.</summary>
+    private async Task WarmUpVoiceAsync(RealtimeChannel channel, Guid userId, bool isAdmin, CancellationToken connectionToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
+            var result = await conversationManager.WarmUpVoiceAsync(connectionToken);
+            await channel.SendJsonAsync(result.ToVoiceStatusMessageDto(isAdmin), connectionToken);
+            if (result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped)
+            {
+                await conversationManager.PrimeAsync(userId, spoken: true, cancellationToken: connectionToken);
+            }
+        }
+        catch (OperationCanceledException) when (connectionToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
+        {
+            // Klienten forsvandt.
+        }
+        catch (Exception ex)
+        {
+            await SendErrorAsync(channel, RealtimeMessageTypes.VoiceStart, null, ex, isAdmin, connectionToken);
+        }
+    }
+
+    /// <summary>
+    /// Som GlobalExceptionHandler: logges én gang (Error ved 5xx, Warning ved 4xx), og statuskoden kommer fra exceptionen.
+    /// Beskeden er en tekst uden interne detaljer. Den tekniske besked (Detail) får kun administratorer og Development,
+    /// og ukendte exceptions får den kun i Development.
+    /// </summary>
+    private async Task SendErrorAsync(RealtimeChannel channel, string replyTo, Guid? messageId, Exception exception, bool isAdmin, CancellationToken connectionToken)
+    {
+        var (status, known) = exception switch
+        {
+            AiServerException ex => ((int)ex.StatusCode, true),
+            ConnectionSecretException => (StatusCodes.Status500InternalServerError, true),
+            _ => (StatusCodes.Status500InternalServerError, false)
+        };
+
+        logger.Log(status >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning,
+            exception, "Unhandled exception while processing realtime message {MessageType}", replyTo);
+
+        var detail = environment.IsDevelopment() || (known && isAdmin) ? exception.Message : null;
+        await TrySendAsync(channel, RealtimeMapper.ToErrorMessageDto(status, replyTo, messageId, detail), connectionToken);
+    }
+
+    private static async Task TrySendAsync(RealtimeChannel channel, object message, CancellationToken connectionToken)
+    {
+        try
+        {
+            if (channel.State == WebSocketState.Open)
+            {
+                await channel.SendJsonAsync(message, connectionToken);
+            }
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException)
+        {
+            // Forbindelsen er lukket. Der er ingen at give besked.
+        }
+    }
+
+    private static IncomingMessageDto? Parse(byte[] payload)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<IncomingMessageDto>(payload, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}

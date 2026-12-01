@@ -1,0 +1,91 @@
+@model web.ViewModels.AiServers.IndexAiServersViewModel
+@{
+    ViewData["Title"] = "AI-servere";
+}
+<partial name="_SettingsTabs" model='"AiServers"' />
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+}
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>AI-servere</h2>
+            <p class="muted small">Serverne, som assistenten bruger til sprogmodeller. Status tjekkes automatisk hvert par minutter.</p>
+        </div>
+        <a class="btn btn-primary" asp-action="Create">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj server
+        </a>
+    </div>
+    @if (Model.Servers.Count == 0)
+    {
+        <div class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#server"></use></svg>
+            <p>Der er ingen AI-servere endnu. Tilføj en server, fx en Ollama-server på dit netværk.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Navn</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Version</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var server in Model.Servers)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-action="Models" asp-route-id="@server.Id"><strong>@server.Name</strong></a>
+                                <div class="muted small">@(string.IsNullOrEmpty(server.BaseUrl) ? "Indbygget i appen" : server.BaseUrl)</div>
+                            </td>
+                            <td>@server.TypeDisplayName</td>
+                            <td>
+                                @if (!server.IsActive)
+                                {
+                                    <span class="badge">Slået fra</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @server.Status.BadgeClass" title="@server.Status.Message">@server.Status.Label</span>
+                                }
+                                @if (server.Status.CheckedText is not null)
+                                {
+                                    <div class="muted small">Tjekket @server.Status.CheckedText</div>
+                                }
+                            </td>
+                            <td class="muted">@(server.Status.Version ?? "–")</td>
+                            <td class="col-actions">
+                                <div class="actions actions-end-inline">
+                                    <form asp-action="Test" asp-route-id="@server.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+                                        </button>
+                                    </form>
+                                    <a class="btn btn-ghost btn-s" asp-action="Models" asp-route-id="@server.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>Modeller
+                                    </a>
+                                    <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@server.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

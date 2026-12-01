@@ -1,0 +1,277 @@
+{
+  "measurement": "browser",
+  "startedUtc": "2026-11-25T08:49:34.1881694Z",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+  "auto": true,
+  "events": [
+    {
+      "t": 279,
+      "type": "mic",
+      "label": "Fake Default Audio Input",
+      "settings": {
+        "autoGainControl": true,
+        "channelCount": 1,
+        "deviceId": "default",
+        "echoCancellation": true,
+        "groupId": "a00f0001f6aa7eeb4c1dcd7183b5245d2d07f50c1720798665d87ea4a1de7fc6",
+        "latency": 0.01,
+        "noiseSuppression": true,
+        "sampleRate": 48000,
+        "sampleSize": 16,
+        "voiceIsolation": false
+      }
+    },
+    {
+      "t": 349,
+      "type": "audiocontext",
+      "sampleRate": 48000,
+      "baseLatency": 0.01,
+      "outputLatency": 0
+    },
+    {
+      "t": 351,
+      "type": "record_start",
+      "mimeType": "audio/webm;codecs=opus",
+      "audioBitsPerSecond": 24000
+    },
+    {
+      "t": 356,
+      "type": "ws_open"
+    },
+    {
+      "t": 361,
+      "type": "pong"
+    },
+    {
+      "t": 2073,
+      "type": "speech_start",
+      "db": -23,
+      "noise": -179,
+      "playbackRemainingMs": 0
+    },
+    {
+      "t": 5354,
+      "type": "pong"
+    },
+    {
+      "t": 5833,
+      "type": "speech_end",
+      "durationMs": 3761
+    },
+    {
+      "t": 5842,
+      "type": "transcript_final",
+      "text": "(tale-til-tekst slået fra)",
+      "sttMs": 0
+    },
+    {
+      "t": 5992,
+      "type": "audio_start",
+      "ttsMs": 148,
+      "serverSinceSpeechEndMs": 150
+    },
+    {
+      "t": 5995,
+      "type": "first_sound",
+      "sinceSpeechEndMs": 181
+    },
+    {
+      "t": 6662,
+      "type": "audio_end"
+    },
+    {
+      "t": 10354,
+      "type": "pong"
+    },
+    {
+      "t": 12453,
+      "type": "speech_start",
+      "db": -30,
+      "noise": -180,
+      "playbackRemainingMs": 444
+    },
+    {
+      "t": 12454,
+      "type": "interrupt",
+      "playbackStoppedMs": 0,
+      "vadDelayMs": 60,
+      "outputMs": 53
+    },
+    {
+      "t": 12459,
+      "type": "interrupted",
+      "serverStopMs": 0,
+      "ackMs": 6
+    },
+    {
+      "t": 15352,
+      "type": "pong"
+    },
+    {
+      "t": 19953,
+      "type": "speech_end",
+      "durationMs": 7500
+    },
+    {
+      "t": 19955,
+      "type": "transcript_final",
+      "text": "(tale-til-tekst slået fra)",
+      "sttMs": 0
+    },
+    {
+      "t": 20067,
+      "type": "audio_start",
+      "ttsMs": 98,
+      "serverSinceSpeechEndMs": 100
+    },
+    {
+      "t": 20069,
+      "type": "first_sound",
+      "sinceSpeechEndMs": 136
+    },
+    {
+      "t": 20358,
+      "type": "pong"
+    },
+    {
+      "t": 20707,
+      "type": "audio_end"
+    },
+    {
+      "t": 25355,
+      "type": "pong"
+    },
+    {
+      "t": 30353,
+      "type": "pong"
+    },
+    {
+      "t": 30374,
+      "type": "record_saved",
+      "bytes": 57071,
+      "mbPerHour": 6.84852,
+      "status": 200
+    },
+    {
+      "t": 35353,
+      "type": "pong"
+    },
+    {
+      "t": 40354,
+      "type": "pong"
+    }
+  ],
+  "measures": {
+    "wsRoundTripMs": [
+      4,
+      1,
+      1,
+      1,
+      6,
+      2,
+      1,
+      1,
+      1
+    ],
+    "sttMs": [
+      0,
+      0
+    ],
+    "ttsFirstSentenceMs": [
+      148,
+      98
+    ],
+    "speechEndToFirstSoundMs": [
+      181,
+      136
+    ],
+    "playbackStopMs": [
+      0
+    ],
+    "speechOnsetToSilenceMs": [
+      113
+    ],
+    "serverStopMs": [
+      0
+    ],
+    "interruptAckMs": [
+      6
+    ],
+    "recordingBytes": [
+      57071
+    ],
+    "recordingMbPerHour": [
+      6.8
+    ]
+  },
+  "frames": 1993,
+  "frameGapMs": {
+    "mean": 20,
+    "p95": 21,
+    "max": 44.29999999701977
+  },
+  "summary": {
+    "wsRoundTripMs": {
+      "n": 9,
+      "median": 1,
+      "p90": 6,
+      "max": 6
+    },
+    "sttMs": {
+      "n": 2,
+      "median": 0,
+      "p90": 0,
+      "max": 0
+    },
+    "ttsFirstSentenceMs": {
+      "n": 2,
+      "median": 98,
+      "p90": 148,
+      "max": 148
+    },
+    "speechEndToFirstSoundMs": {
+      "n": 2,
+      "median": 136,
+      "p90": 181,
+      "max": 181
+    },
+    "playbackStopMs": {
+      "n": 1,
+      "median": 0,
+      "p90": 0,
+      "max": 0
+    },
+    "speechOnsetToSilenceMs": {
+      "n": 1,
+      "median": 113,
+      "p90": 113,
+      "max": 113
+    },
+    "serverStopMs": {
+      "n": 1,
+      "median": 0,
+      "p90": 0,
+      "max": 0
+    },
+    "interruptAckMs": {
+      "n": 1,
+      "median": 6,
+      "p90": 6,
+      "max": 6
+    },
+    "recordingBytes": {
+      "n": 1,
+      "median": 57071,
+      "p90": 57071,
+      "max": 57071
+    },
+    "recordingMbPerHour": {
+      "n": 1,
+      "median": 7,
+      "p90": 7,
+      "max": 6.8
+    }
+  },
+  "finishedUtc": "2026-11-25T08:49:34.1882324Z",
+  "rows": 0
+}

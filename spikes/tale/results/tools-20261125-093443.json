@@ -1,0 +1,15 @@
+{
+  "measurement": "tools",
+  "startedUtc": "2026-11-25T08:34:43.8322446Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:e4b-it-qat": {
+      "rightTool": "7/14",
+      "rightToolAndAnswer": "5/14",
+      "medianFirstCallS": 0.57
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:35:24.8662051Z",
+  "rows": 14
+}

@@ -1,0 +1,85 @@
+using api.Data.Models;
+using api.Managers.Documents.Dtos;
+using api.Repositories.DocumentChunks.Dtos;
+using api.Repositories.DocumentFiles.Dtos;
+using api.Repositories.DocumentFolders.Dtos;
+
+namespace api.Managers.Documents.Interfaces;
+
+/// <summary>
+/// Brugerens dokumenter på tværs af mapper og filer: siden Dokumenter og filværktøjerne (Documents/Documents.md).
+/// Alle metoder gælder kun brugerens egne mapper og filer.
+/// </summary>
+public interface IDocumentManager
+{
+    Task<List<DocumentTreeNodeDto>> GetTreeAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<DocumentFolderViewDto?> GetFolderAsync(Guid userId, Guid? folderId, CancellationToken cancellationToken = default);
+
+    Task<DocumentFolderViewDto?> GetFolderByPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
+
+    Task<DocumentFileViewDto?> GetFileAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
+
+    Task<DocumentTextSegmentDto?> ReadTextAtPathAsync(Guid userId, string path, int offset, int length, CancellationToken cancellationToken = default);
+
+    Task<DocumentFileContentDto?> GetDownloadAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
+
+    /// <summary>Et Markdown-dokument (fx en leverance) som Word (step 25). NotFound, NotText for andre filer og TooLarge over MaxViewChars.</summary>
+    Task<DocumentResultDto<DocumentDocxDto>> ExportDocxAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
+
+    Task<DocumentChunkDto?> GetChunkAsync(Guid userId, Guid fileId, int ordinal, CancellationToken cancellationToken = default);
+
+    Task<List<DocumentSearchHitDto>> SearchAsync(Guid userId, string query, int take, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFolderDto>> CreateFolderAsync(Guid userId, Guid parentId, string name, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFolderDto>> UpdateFolderAsync(Guid userId, Guid id, Guid parentId, string name, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<bool>> TrashFolderAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> CreateTextFileAsync(Guid userId, Guid folderId, string name, string content, DocumentSource source, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> UploadFileAsync(Guid userId, Guid folderId, UploadDocumentDto upload, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> AttachAsync(Guid userId, UploadDocumentDto upload, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> UpdateTextAsync(Guid userId, Guid fileId, string content, int? expectedVersion, DocumentSource source, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> UpdateFileAsync(Guid userId, Guid id, Guid folderId, string name, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<bool>> TrashFileAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<DocumentTrashDto> GetTrashAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFolderDto>> RestoreFolderAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> RestoreFileAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<bool> PurgeFolderAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<bool> PurgeFileAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<EmptyTrashResultDto> EmptyTrashAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<EmptyTrashResultDto> PurgeExpiredTrashAsync(CancellationToken cancellationToken = default);
+
+    Task<DocumentVersionsDto?> GetVersionsAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
+
+    Task<DocumentVersionViewDto?> GetVersionAsync(Guid userId, Guid versionId, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> RestoreVersionAsync(Guid userId, Guid versionId, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFolderDto>> CreateFolderAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> CreateFileAtPathAsync(Guid userId, string path, string content, DocumentSource source, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> EditFileAtPathAsync(Guid userId, string path, string? content, string? find, string? replace, DocumentSource source, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFileDto>> MoveFileAtPathAsync(Guid userId, string path, string newPath, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<DocumentFolderDto>> MoveFolderAtPathAsync(Guid userId, string path, string newPath, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<bool>> TrashFileAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
+
+    Task<DocumentResultDto<bool>> TrashFolderAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
+}

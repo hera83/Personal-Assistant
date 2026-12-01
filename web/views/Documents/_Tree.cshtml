@@ -1,0 +1,26 @@
+@model List<web.ViewModels.Documents.FolderTreeItemViewModel>
+@* Mappetræet. Mapper med undermapper kan foldes ud (details), og mapperne over den, der vises, er foldet ud. *@
+<ul class="folder-tree">
+    @foreach (var item in Model)
+    {
+        <li>
+            @if (item.Children.Count > 0)
+            {
+                <details open="@(item.IsOpen || item.IsRoot)">
+                    <summary>
+                        <a class="folder-link @(item.IsCurrent ? "active" : null)" asp-controller="Documents" asp-action="Index" asp-route-id="@item.Id" aria-current="@(item.IsCurrent ? "page" : null)">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#@(item.IsOpen ? "folder-open" : "folder")"></use></svg>@item.Name
+                        </a>
+                    </summary>
+                    <partial name="_Tree" model="item.Children" />
+                </details>
+            }
+            else
+            {
+                <a class="folder-link @(item.IsCurrent ? "active" : null)" asp-controller="Documents" asp-action="Index" asp-route-id="@item.Id" aria-current="@(item.IsCurrent ? "page" : null)">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder"></use></svg>@item.Name
+                </a>
+            }
+        </li>
+    }
+</ul>

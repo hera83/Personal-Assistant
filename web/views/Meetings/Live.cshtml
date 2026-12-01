@@ -1,0 +1,188 @@
+@model web.ViewModels.Meetings.LiveMeetingsViewModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<div class="meeting-live" data-meeting data-meeting-id="@Model.Id" data-status="@Model.Status" data-duration-ms="@Model.DurationMs" data-assistant-name="@Model.AssistantName">
+    <a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Møder</a>
+    <div class="meeting-bar">
+        <div class="meeting-heading">
+            <span class="label">Mødetitel</span>
+            <h1>@Model.Title</h1>
+        </div>
+        <div class="meeting-controls">
+            <span class="meeting-indicator" aria-hidden="true"><span class="recording-dot"></span><span data-indicator-time>@Model.DurationText</span></span>
+            <button type="button" class="btn btn-primary" data-meeting-start disabled>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg><span data-start-label>@(Model.Status == "ready" ? "Start optagelse" : "Fortsæt optagelse")</span>
+            </button>
+            <button type="button" class="btn btn-danger" data-meeting-stop hidden>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#square"></use></svg>Stop optagelse
+            </button>
+            <button type="button" class="btn btn-secondary btn-icon" data-meeting-pause hidden aria-label="Pause" title="Pause">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pause"></use></svg>
+            </button>
+            <button type="button" class="btn btn-secondary" data-meeting-resume hidden>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#play"></use></svg>Fortsæt
+            </button>
+            <a class="btn btn-ghost btn-icon" asp-action="Edit" asp-route-id="@Model.Id" aria-label="Ret titel og deltagere" title="Ret titel og deltagere">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+            </a>
+        </div>
+    </div>
+    <noscript><div class="alert alert-warning"><span>Optagelsen kræver JavaScript og en mikrofon.</span></div></noscript>
+    <div class="alert alert-danger" role="alert" data-meeting-error hidden><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span></span></div>
+    <div class="alert alert-warning" role="status" data-meeting-notice hidden><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span></span></div>
+    <div class="alert alert-warning" role="note" data-mobile-warning hidden>
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#monitor"></use></svg>
+        <span>Hold skærmen tændt og siden åben, mens mødet optages. Lukker siden eller går skærmen i dvale, stopper mikrofonen.</span>
+    </div>
+    <div class="meeting-grid">
+        <div class="meeting-side">
+            <section class="card" aria-labelledby="participants-title">
+                <div class="card-title">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg>
+                    <h2 id="participants-title">Deltagere (@Model.Participants.Count)</h2>
+                </div>
+                @if (Model.Participants.Count == 0)
+                {
+                    <p class="muted small">Ingen deltagere er skrevet på. <a asp-action="Edit" asp-route-id="@Model.Id">Tilføj deltagere</a></p>
+                }
+                else
+                {
+                    <ul class="participant-list">
+                        @foreach (var participant in Model.Participants)
+                        {
+                            <li><span class="initials" aria-hidden="true">@participant.Initials</span><span>@participant.Name</span></li>
+                        }
+                    </ul>
+                }
+            </section>
+            <section class="card meeting-recording" aria-labelledby="recording-title" data-recording>
+                <div class="card-title">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>
+                    <h2 id="recording-title">Optagelse</h2>
+                </div>
+                <div class="recording-line">
+                    <span class="recording-dot" aria-hidden="true"></span>
+                    <span class="recording-state" data-recording-state aria-live="polite">@(Model.Status == "ready" ? "Ikke startet" : "Klar til at fortsætte")</span>
+                    <span class="recording-time" data-recording-time>@Model.DurationText</span>
+                </div>
+                <div class="level-meter" data-level role="meter" aria-label="Lydniveau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    @for (var i = 0; i < 24; i++)
+                    {
+                        <span></span>
+                    }
+                </div>
+                <p class="field-hint" data-connection aria-live="polite"></p>
+                <h3 class="meeting-mode-title">Mødetilstand</h3>
+                <p class="meeting-mode" data-meeting-mode>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg><span data-mode-text>@Model.AssistantName lytter</span>
+                </p>
+                <p class="meeting-info">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#info"></use></svg>
+                    <span>@Model.AssistantName er stille i mødet og blander sig ikke, medmindre nogen siger navnet, fx »@Model.AssistantName, hvad var det sidste punkt?«. Handlinger skal godkendes her på skærmen.</span>
+                </p>
+            </section>
+        </div>
+        <section class="card meeting-transcript" aria-labelledby="transcript-title">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>
+                <h2 id="transcript-title">Live transskription</h2>
+                <span class="badge badge-success live-badge" data-live-badge hidden>Live</span>
+            </div>
+            <p class="empty small" data-transcript-empty @(Model.Segments.Count > 0 ? "hidden" : null)>Transskriptionen vises her, når der bliver talt.</p>
+            <ol class="transcript" data-transcript aria-live="polite">
+                @foreach (var segment in Model.Segments)
+                {
+                    <li class="segment @(segment.Speaker is null ? null : "segment-assistant")" data-start-ms="@segment.StartMs">
+                        <span class="segment-time">@segment.Timestamp</span>
+                        <span class="segment-text">
+                            @if (segment.Speaker is not null)
+                            {
+                                <strong>@segment.Speaker:</strong>
+                            }
+                            @segment.Text
+                        </span>
+                    </li>
+                }
+            </ol>
+        </section>
+        <section class="card meeting-marks" aria-labelledby="marks-title">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
+                <h2 id="marks-title">Beslutninger og opgaver</h2>
+            </div>
+            <p class="field-hint suggestions-hint">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#sparkles"></use></svg>
+                @if (Model.SuggestionsOff)
+                {
+                    <span>Forslag fra @Model.AssistantName er slået fra. Du kan slå dem til under <a asp-controller="Settings" asp-action="Index">Indstillinger</a>.</span>
+                }
+                else
+                {
+                    <span>@Model.AssistantName foreslår beslutninger og opgaver @Model.SuggestionInterval, mens mødet optages. Bekræft, ret eller afvis dem. Bekræftede punkter står i referatet som besluttet.</span>
+                }
+            </p>
+            <div class="actions mark-actions">
+                <button type="button" class="btn btn-secondary btn-s" data-mark="decision" disabled>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>Beslutning
+                </button>
+                <button type="button" class="btn btn-secondary btn-s" data-mark="task" disabled>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#square"></use></svg>Opgave
+                </button>
+            </div>
+            <form class="note-form" data-note-form>
+                <label for="note-text" class="sr-only">Note</label>
+                <input id="note-text" class="input" data-note-text maxlength="2000" placeholder="Skriv en note eller teksten til markeringen" autocomplete="off" />
+                <button type="submit" class="btn btn-secondary btn-s" data-note-add disabled>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Note
+                </button>
+            </form>
+            <p class="field-hint">Markeringerne får tidspunktet i optagelsen. Står der tekst i feltet, kommer den med.</p>
+            <p class="empty small" data-marks-empty hidden="@(Model.Timeline.Any(x => x.Suggestion?.Status != "rejected"))">Beslutninger og opgaver vises her, når du markerer dem, eller når @Model.AssistantName foreslår dem.</p>
+            <ol class="marks" data-marks aria-live="polite">
+                @foreach (var entry in Model.Timeline)
+                {
+                    if (entry.Suggestion is { } suggestion)
+                    {
+                        <partial name="_Suggestion" model="suggestion" />
+                    }
+                    else if (entry.Marker is { } marker)
+                    {
+                        <li class="mark" data-kind="@marker.Kind" data-at-ms="@marker.AtMs">
+                            <span class="segment-time">@marker.Timestamp</span>
+                            <span class="badge @(marker.Kind == "task" ? "badge-warning" : "badge-info")">@marker.KindLabel</span>
+                            @if (marker.Text is not null)
+                            {
+                                <span class="mark-text">@marker.Text</span>
+                            }
+                        </li>
+                    }
+                    else if (entry.Note is { } note)
+                    {
+                        <li class="mark" data-kind="note" data-at-ms="@note.AtMs">
+                            <span class="segment-time">@(note.Timestamp ?? "–")</span>
+                            <span class="badge">Note</span>
+                            <span class="mark-text">@note.Text</span>
+                        </li>
+                    }
+                }
+            </ol>
+            <button type="button" class="btn btn-ghost btn-s show-rejected" data-show-rejected aria-pressed="false" hidden="@(Model.RejectedCount == 0)">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#eye"></use></svg><span><span data-rejected-label>Vis afviste forslag</span> (<span data-rejected-count>@Model.RejectedCount</span>)</span>
+            </button>
+            <template data-suggestion-template>
+                <partial name="_Suggestion" model="new web.ViewModels.Meetings.MeetingSuggestionViewModel()" />
+            </template>
+        </section>
+    </div>
+    <div class="meeting-banner card">
+        <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+        <div>
+            <strong data-banner-title>@(Model.Status == "ready" ? "Klar til mødet" : "Mødet er i gang")</strong>
+            <p>@Model.AssistantName skriver mødet ned og svarer kort, når nogen siger navnet. Når du stopper optagelsen, ligger lyden og transskriptionen i mødets mappe under <strong>Dokumenter</strong>.</p>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script type="module" src="~/js/meeting.js" asp-append-version="true"></script>
+}

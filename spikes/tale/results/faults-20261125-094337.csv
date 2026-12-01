@@ -1,0 +1,7 @@
+﻿scenario;seconds;error;loadS;baselineFirstTokenS;cancelledAfterS
+"tale ind varm";0.501;;;;
+"tale ind efter fjernelse fra VRAM";33.16;;31.762;;
+"lukket port";2.059;"HttpRequestException: Der kunne ikke oprettes forbindelse, fordi destinationscomputeren aktivt nægtede det. (10.64.50.30:11435)";;;
+"adresse svarer ikke, standard-timeout";21.033;"HttpRequestException: Et forsøg på at oprette forbindelse mislykkedes, fordi den part, der havde oprettet forbindelse, ikke svarede korrekt efter en periode, eller en oprettet forbindelse blev afbrudt, fordi værten ikke svarede. (10.255.255.1:11434)";;;
+"adresse svarer ikke, ConnectTimeout 3 s";3.012;"TaskCanceledException: The operation was canceled.";;;
+"afbrudt svar, derefter kort kald";0.245;;;0.206;1.512

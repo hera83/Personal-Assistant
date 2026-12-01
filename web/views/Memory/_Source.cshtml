@@ -1,0 +1,10 @@
+@model web.ViewModels.Memory.MemoryItemViewModel
+@* Kilden: et link til samtalen, når den stadig findes. *@
+@if (Model.SourceConversationId is { } conversationId)
+{
+    <a asp-controller="Assistant" asp-action="Index" asp-route-id="@conversationId">@Model.SourceText</a>
+}
+else
+{
+    @Model.SourceText
+}

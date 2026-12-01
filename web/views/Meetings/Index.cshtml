@@ -1,0 +1,50 @@
+@model web.ViewModels.Meetings.IndexMeetingsViewModel
+@{
+    ViewData["Title"] = "Møder & referater";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Assistenten lytter med, skriver mødet ned og svarer kun, når nogen siger dens navn. Bagefter laver den et referat.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-controller="Deliverables" asp-action="Index">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>Leverancer
+        </a>
+        <a class="btn btn-secondary" asp-action="Audio">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>Mødelyd (@Model.AudioTotalText)
+        </a>
+        <a class="btn btn-primary" asp-action="New">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Nyt møde
+        </a>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<section class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg><br />
+            Du har ingen møder endnu. Klik på <strong>Nyt møde</strong> for at optage et.
+        </p>
+    }
+    else
+    {
+        <ul class="meeting-list">
+            @foreach (var item in Model.Items)
+            {
+                <li>
+                    <a class="meeting-link" asp-action="@(item.IsStopped ? "Details" : "Live")" asp-route-id="@item.Id">
+                        <span class="meeting-row-title">@item.Title</span>
+                        <span class="badge meeting-status" data-status="@item.StatusKind">@item.StatusLabel</span>
+                        @if (item.ReportLabel is not null)
+                        {
+                            <span class="badge meeting-report @item.ReportClass">@item.ReportLabel</span>
+                        }
+                        <span class="meeting-meta">@item.WhenText · @item.DurationText · @item.ParticipantsText@(item.AudioSizeText is null ? null : " · Lyd " + item.AudioSizeText)@(item.ProjectName is null ? null : " · Projekt: " + item.ProjectName)</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+</section>

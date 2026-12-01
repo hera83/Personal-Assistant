@@ -1,0 +1,30 @@
+@model web.ViewModels.Reminders.ReminderFormViewModel
+@* Felterne i Ny påmindelse og Ret påmindelse. Dato og klokkeslæt er lokal tid. *@
+<div asp-validation-summary="ModelOnly"></div>
+<div class="field">
+    <label asp-for="Text"></label>
+    <input asp-for="Text" maxlength="500" autocomplete="off" />
+    <span asp-validation-for="Text"></span>
+</div>
+<div class="field-row">
+    <div class="field">
+        <label asp-for="Date"></label>
+        <input asp-for="Date" class="input" type="date" />
+        <span asp-validation-for="Date"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Time"></label>
+        <input asp-for="Time" class="input" type="time" />
+        <span asp-validation-for="Time"></span>
+    </div>
+</div>
+<div class="field">
+    <label asp-for="Recurrence"></label>
+    <select asp-for="Recurrence">
+        @foreach (var option in Model.RecurrenceOptions)
+        {
+            <option value="@option.Value">@option.Name</option>
+        }
+    </select>
+    <span class="field-hint">En påmindelse, der gentages, kommer på samme klokkeslæt hver dag, uge eller måned.</span>
+</div>

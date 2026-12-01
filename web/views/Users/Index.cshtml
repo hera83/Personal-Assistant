@@ -1,0 +1,77 @@
+@model web.ViewModels.Users.IndexUsersViewModel
+@{
+    ViewData["Title"] = "Brugere";
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Brugerne, der kan logge ind i Personlig assistent.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Opret bruger
+    </a>
+</div>
+<section class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Navn</th>
+                    <th>Brugernavn</th>
+                    <th>Rolle</th>
+                    <th>Status</th>
+                    <th>Sidste login</th>
+                    <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model.Users)
+                {
+                    <tr>
+                        <td>@user.DisplayName</td>
+                        <td class="muted">@user.UserName</td>
+                        <td>
+                            @if (user.IsAdmin)
+                            {
+                                <span class="badge badge-primary">Administrator</span>
+                            }
+                            else
+                            {
+                                <span class="badge">Bruger</span>
+                            }
+                        </td>
+                        <td>
+                            @if (user.IsActive)
+                            {
+                                <span class="badge badge-success">Aktiv</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-danger">Deaktiveret</span>
+                            }
+                        </td>
+                        <td class="muted">@(user.LastLoginAt?.ToLocalDisplay() ?? "Aldrig")</td>
+                        <td class="col-actions">
+                            <div class="actions actions-end-inline">
+                                <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@user.Id">
+                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Rediger
+                                </a>
+                                <a class="btn btn-ghost btn-s" asp-action="ResetPassword" asp-route-id="@user.Id">
+                                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#key-round"></use></svg>Ny adgangskode
+                                </a>
+                                @if (!user.IsCurrentUser)
+                                {
+                                    <form asp-action="Delete" asp-route-id="@user.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-danger btn-s">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

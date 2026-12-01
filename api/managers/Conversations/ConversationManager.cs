@@ -1,0 +1,239 @@
+using System.Diagnostics;
+using api.Data.Models;
+using api.Infrastructure.AiAdapters;
+using api.Infrastructure.AiAdapters.Dtos;
+using api.Infrastructure.Connections;
+using api.Infrastructure.Realtime;
+using api.Managers.Embeddings;
+using api.Managers.Conversations.Dtos;
+using api.Managers.Conversations.Interfaces;
+using api.Repositories.AiServerModels.Interfaces;
+using api.Repositories.AiServers.Interfaces;
+using api.Repositories.Avatars.Interfaces;
+using api.Repositories.Conversations.Interfaces;
+using api.Repositories.DocumentChunks.Interfaces;
+using api.Repositories.DocumentFiles.Interfaces;
+using api.Repositories.DocumentFolders.Interfaces;
+using api.Repositories.Meetings.Interfaces;
+using api.Repositories.MemoryItems.Interfaces;
+using api.Repositories.ModelRoles.Dtos;
+using api.Repositories.ModelRoles.Interfaces;
+using api.Repositories.Projects.Interfaces;
+using api.Repositories.ToolPermissions.Interfaces;
+using api.Repositories.TranscriptSegments.Interfaces;
+using api.Repositories.UserSettings.Interfaces;
+using api.Tools;
+
+namespace api.Managers.Conversations;
+
+/// <summary>
+/// Samtalemotoren (step 07). Bruger altid rollen Samtale og sender rollens kontekstvindue og Hold indlæst med (aiservers.md regel 15).
+/// Afsendelse og streaming af svar ligger i ConversationManager.Send.cs og værktøjskaldene i ConversationManager.Tools.cs (tools.md).
+/// Assistentens navn og Soul kommer fra brugerens indstillinger og gemmes på samtalen, når den startes (step 10).
+/// Hukommelsen og tidligere samtaler kommer med i konteksten før brugerens besked (ConversationManager.Memory.cs, step 13), og svar i møder ligger i
+/// ConversationManager.Meetings.cs (step 15). Modelløkken med værktøjer er fælles (ConversationManager.Answer.cs).
+/// </summary>
+public partial class ConversationManager(
+    IConversationRepository conversations,
+    IModelRoleRepository modelRoles,
+    IAiServerRepository aiServers,
+    IAiServerModelRepository aiServerModels,
+    IToolPermissionRepository toolPermissions,
+    IUserSettingRepository userSettings,
+    IAvatarRepository avatars,
+    IDocumentChunkRepository documentChunks,
+    IDocumentFileRepository documentFiles,
+    IDocumentFolderRepository documentFolders,
+    IMemoryItemRepository memoryItems,
+    IMeetingRepository meetings,
+    ITranscriptSegmentRepository transcriptSegments,
+    IProjectRepository projects,
+    ToolRegistry tools,
+    AiAdapterFactory adapters,
+    VoiceActivity voiceActivity,
+    IConfiguration configuration,
+    ILogger<ConversationManager> logger) : IConversationManager
+{
+    /// <summary>Den længste besked, brugeren kan sende (tegn).</summary>
+    public const int MaxMessageLength = 8000;
+
+    /// <summary>Kontekstvinduet til hukommelsen i Eksempel på prompt, når rollen Samtale mangler.</summary>
+    private const int DefaultPreviewContextLength = 8192;
+
+    /// <summary>Overskriften i Eksempel på prompt over det, der står før brugerens besked (step 24).</summary>
+    public const string PreviewContextHeading = "--- Før brugerens nyeste besked ---";
+
+    public async Task<AssistantStatusDto> GetStatusAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var settings = await userSettings.GetAsync(userId, cancellationToken);
+        var avatar = await avatars.GetAsync(userId, cancellationToken);
+        var status = new AssistantStatusDto
+        {
+            AssistantName = settings.AssistantName,
+            AvatarVersion = avatar?.UpdatedAt.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Theme = settings.Theme,
+            State = AssistantState.NoModel
+        };
+
+        // Rollens model og serverens status uden at dekryptere nøglen: statusfeltet skal ikke bruge den.
+        var role = (await modelRoles.GetAllAsync(cancellationToken)).FirstOrDefault(x => x.Role == AiModelRoles.Chat);
+        var server = role is null ? null : await aiServers.GetByIdAsync(role.AiServerId, cancellationToken);
+        if (role is null || server is null)
+        {
+            return status;
+        }
+
+        status.ModelName = role.ModelName;
+        status.ServerName = server.Name;
+        status.ServerTypeName = adapters.Find(server.ServerType)?.DisplayName ?? server.ServerType;
+        status.ServerStatus = server.LastStatus;
+        status.ServerStatusMessage = server.LastStatusMessage;
+        status.ServerCheckedAt = server.LastCheckedAt;
+        status.State = !server.IsActive ? AssistantState.ServerInactive
+            : server.LastStatus == ConnectionStatus.Error ? AssistantState.ServerError
+            : AssistantState.Ready;
+        return status;
+    }
+
+    public async Task<string> PreviewSystemPromptAsync(Guid userId, string assistantName, string soul, CancellationToken cancellationToken = default)
+    {
+        // Som i SendMessageAsync: værktøjerne kommer kun med, når både serveren og modellen til rollen Samtale kan bruge dem.
+        // Serveren slås op uden at dekryptere nøglen, fordi eksemplet ikke kalder den.
+        var role = (await modelRoles.GetAllAsync(cancellationToken)).FirstOrDefault(x => x.Role == AiModelRoles.Chat);
+        var server = role is null ? null : await aiServers.GetByIdAsync(role.AiServerId, cancellationToken);
+        var adapter = server is null ? null : adapters.Find(server.ServerType);
+        var model = role is null ? null : await aiServerModels.GetByIdAsync(role.AiServerModelId, cancellationToken);
+        var settings = await userSettings.GetAsync(userId, cancellationToken);
+        var toolNames = adapter is not null && adapter.CapabilitiesFor(server!.DetectedCapabilities).HasFlag(AiServerCapabilities.Tools) &&
+                        model?.Capabilities.Contains(AiModelCapabilities.Tools) == true
+            ? (await AvailableToolsAsync(userId, settings, cancellationToken)).Select(x => x.Tool.DisplayName).Distinct().ToList()
+            : [];
+        var prompt = ConversationPromptBuilder.BuildSystemPrompt(assistantName.Trim(), soul.Replace("\r\n", "\n").Trim(), DateTimeOffset.Now, toolNames,
+            memory: settings.LearningAndMemory);
+
+        // Det, der står før brugerens besked (step 24): tidspunktet og hukommelsen, som en ny samtale ville få uden et spørgsmål
+        // (præferencerne og de nyeste).
+        var memory = await MemoryContextAsync(userId, null, null, settings, role?.ContextLength ?? DefaultPreviewContextLength, null, cancellationToken);
+        return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory])}";
+    }
+
+    public Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default) =>
+        WarmUpRoleAsync(AiModelRoles.Chat, cancellationToken);
+
+    /// <summary>Indlæser rollens model, når serveren kan det (kapabiliteten LoadModel), med rollens kontekstvindue og Hold indlæst.</summary>
+    private async Task<WarmUpResultDto> WarmUpRoleAsync(string role, CancellationToken cancellationToken)
+    {
+        var selection = await modelRoles.GetSelectionAsync(role, cancellationToken);
+        if (selection is null)
+        {
+            return new WarmUpResultDto { Outcome = WarmUpOutcome.NoModel };
+        }
+
+        if (!selection.ServerIsActive)
+        {
+            return new WarmUpResultDto { Outcome = WarmUpOutcome.ServerInactive, ModelName = selection.ModelName };
+        }
+
+        var adapter = adapters.Get(selection.ServerType);
+        var keepAlive = KeepAlive(adapter, selection);
+        if (!adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.LoadModel) || keepAlive == "0")
+        {
+            return new WarmUpResultDto { Outcome = WarmUpOutcome.Skipped, ModelName = selection.ModelName };
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        await adapter.LoadModelAsync(Connection(selection), new AiLoadModelRequestDto
+        {
+            Model = selection.ModelName,
+            ContextLength = ContextLength(adapter, selection),
+            KeepAlive = keepAlive
+        }, cancellationToken);
+        return new WarmUpResultDto { Outcome = WarmUpOutcome.Ready, ModelName = selection.ModelName, Seconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 1) };
+    }
+
+    /// <summary>
+    /// Sender systembeskeden med værktøjerne til rollen Samtale med et kort testspørgsmål og et svar på ét token, så serveren har
+    /// begyndelsen af prompten klar, når brugerens første besked kommer (step 24). Uden det tog det første svar efter opvarmningen 9-10 s
+    /// mod 1-1,5 s med `gemma4:e4b-it-qat` og ca. 7.400 tokens på testserveren. Systembeskeden og værktøjerne er de samme som i en ny samtale
+    /// (spoken) eller et svar i et møde (meeting). Slået fra med Conversations:PrimeOnWarmUp = false. En server, der ikke svarer, logges som
+    /// en advarsel, og intet andet sker.
+    /// </summary>
+    public async Task PrimeAsync(Guid userId, bool spoken, bool meeting = false, CancellationToken cancellationToken = default)
+    {
+        if (!configuration.GetValue("Conversations:PrimeOnWarmUp", true))
+        {
+            return;
+        }
+
+        try
+        {
+            var selection = await modelRoles.GetSelectionAsync(AiModelRoles.Chat, cancellationToken);
+            if (selection is null || !selection.ServerIsActive)
+            {
+                return;
+            }
+
+            // Et møde varmer ikke Samtale op, så den ikke skubber Tale ind ud af VRAM (step 15). Kun når de to roller bruger samme model,
+            // er den allerede indlæst.
+            if (meeting && (await modelRoles.GetSelectionAsync(AiModelRoles.SpeechIn, cancellationToken))?.AiServerModelId != selection.AiServerModelId)
+            {
+                return;
+            }
+
+            var adapter = adapters.Get(selection.ServerType);
+            var model = await aiServerModels.GetByIdAsync(selection.AiServerModelId, cancellationToken);
+            var settings = await userSettings.GetAsync(userId, cancellationToken);
+            var available = adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.Tools) &&
+                            model?.Capabilities.Contains(AiModelCapabilities.Tools) == true
+                ? await AvailableToolsAsync(userId, settings, cancellationToken)
+                : [];
+            var systemPrompt = meeting
+                ? MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory)
+                : ConversationPromptBuilder.BuildSystemPrompt(settings.AssistantName, settings.Soul, DateTimeOffset.Now,
+                    available.Select(x => x.Tool.DisplayName).Distinct().ToList(), spoken, settings.LearningAndMemory);
+            var request = new AiChatRequestDto
+            {
+                Model = selection.ModelName,
+                Messages =
+                [
+                    new AiChatMessageDto { Role = ConversationRoles.System, Content = systemPrompt },
+                    new AiChatMessageDto { Role = ConversationRoles.User, Content = "Hej" }
+                ],
+                ContextLength = ContextLength(adapter, selection),
+                KeepAlive = KeepAlive(adapter, selection),
+                Think = model?.Capabilities.Contains(AiModelCapabilities.Thinking) == true ? false : null,
+                Tools = ToolDefinitions(available),
+                MaxTokens = 1
+            };
+            var stopwatch = Stopwatch.StartNew();
+            await foreach (var _ in adapter.ChatStreamAsync(Connection(selection), request, cancellationToken))
+            {
+            }
+
+            logger.LogInformation("Prompt primed for the model role {Role} with {Model} in {DurationMs} ms", AiModelRoles.Chat, selection.ModelName,
+                stopwatch.ElapsedMilliseconds);
+        }
+        catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
+        {
+            logger.LogWarning(ex, "Priming the prompt of the model role {Role} failed", AiModelRoles.Chat);
+        }
+    }
+
+    /// <summary>
+    /// Beskedens embedding til den hybride søgning i dokumenter, hukommelse og tidligere samtaler (step 25), beregnet én gang pr. svar. Ingen for
+    /// talte beskeder, så tale ikke venter på rollen Embeddings, og ingen, når hverken dokumenter eller hukommelse bruges i svaret.
+    /// </summary>
+    private Task<AiQueryVectorDto?> QueryVectorAsync(string text, bool needed, CancellationToken cancellationToken) =>
+        needed ? EmbeddingQuery.CreateAsync(text, modelRoles, adapters, voiceActivity, configuration, logger, cancellationToken) : Task.FromResult<AiQueryVectorDto?>(null);
+
+    private static AiServerConnection Connection(ModelRoleSelectionDto selection) =>
+        new(selection.BaseUrl, selection.ApiKey, selection.RequestTimeoutSeconds);
+
+    /// <summary>Rollens kontekstvindue, når serveren kan sætte det pr. kald (kapabiliteten ContextInfo).</summary>
+    private static int? ContextLength(IAiServerAdapter adapter, ModelRoleSelectionDto selection) =>
+        adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.ContextInfo) ? selection.ContextLength : null;
+
+    /// <summary>Rollens Hold indlæst, når serveren kan holde modellen indlæst (kapabiliteten KeepLoaded).</summary>
+    private static string? KeepAlive(IAiServerAdapter adapter, ModelRoleSelectionDto selection) =>
+        adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.KeepLoaded) ? selection.KeepAlive : null;
+}

@@ -1,0 +1,12 @@
+@model web.ViewModels.AiServers.ServerTabsViewModel
+<nav class="tabs tabs-sub" aria-label="Serveren">
+    <a class="tab @(Model.Active == "Models" ? "active" : null)" asp-action="Models" asp-route-id="@Model.ServerId" aria-current="@(Model.Active == "Models" ? "page" : null)">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#layers"></use></svg>Modeller
+    </a>
+    <a class="tab @(Model.Active == "Gpu" ? "active" : null)" asp-action="Gpu" asp-route-id="@Model.ServerId" aria-current="@(Model.Active == "Gpu" ? "page" : null)">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#cpu"></use></svg>GPU
+    </a>
+    <a class="tab @(Model.Active == "Edit" ? "active" : null)" asp-action="Edit" asp-route-id="@Model.ServerId" aria-current="@(Model.Active == "Edit" ? "page" : null)">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#settings"></use></svg>Server
+    </a>
+</nav>

@@ -1,0 +1,14 @@
+@model web.ViewModels.Home.ErrorHomeViewModel
+@{
+    ViewData["Title"] = "Fejl";
+}
+<div class="card empty">
+    <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+    <h1>Der opstod en fejl</h1>
+    <p>Prøv igen om lidt. Kontakt support, hvis fejlen bliver ved, og oplys fejl-id'et.</p>
+    @if (!string.IsNullOrEmpty(Model.RequestId))
+    {
+        <p>Fejl-id: <code>@Model.RequestId</code></p>
+    }
+    <a class="btn btn-secondary" asp-controller="Home" asp-action="Index">Til forsiden</a>
+</div>

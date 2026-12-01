@@ -1,0 +1,33 @@
+@model web.ViewModels.Deliverables.IndexDeliverablesViewModel
+@{
+    ViewData["Title"] = "Leverancer";
+}
+<a class="back-link" asp-controller="Meetings" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Møder &amp; referater</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Projektplaner og POC-specifikationer, som assistenten har skrevet ud fra et møde eller en samtale. De ligger som Markdown under <strong>Dokumenter</strong>, hvor de kan rettes og hentes.</p>
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<section class="card" data-deliverables data-working="@(Model.Working ? "true" : "false")">
+    @if (Model.Items.Count == 0)
+    {
+        <p class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg><br />
+            Ingen leverancer endnu. Bestil en på et mødes side under <strong>Leverancer</strong>, eller bed assistenten om fx "lav en POC af mødet i torsdags".
+        </p>
+    }
+    else
+    {
+        <ul class="deliverable-list">
+            @foreach (var item in Model.Items)
+            {
+                <partial name="_Item" model="item" />
+            }
+        </ul>
+    }
+</section>
+@section Scripts {
+    <script type="module" src="~/js/deliverables.js" asp-append-version="true"></script>
+}

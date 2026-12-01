@@ -1,0 +1,228 @@
+@model web.ViewModels.Meetings.DetailsMeetingsViewModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Møder</a>
+<div class="page-header">
+    <div>
+        <h1>@Model.Title</h1>
+        <p>@Model.WhenText · @Model.DurationText · <span class="badge meeting-status" data-status="@Model.StatusKind">@Model.StatusLabel</span></p>
+        @if (Model.ProjectName is not null)
+        {
+            <a class="project-link" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">
+                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>Projekt: @Model.ProjectName
+            </a>
+        }
+    </div>
+    <div class="actions">
+        @if (Model.NotStopped)
+        {
+            <a class="btn btn-primary" asp-action="Live" asp-route-id="@Model.Id">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Til optagelsen
+            </a>
+        }
+        <a class="btn btn-secondary" asp-action="Edit" asp-route-id="@Model.Id">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+        </a>
+        @if (!Model.NotStopped)
+        {
+            <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="inline-form">
+                <button type="submit" class="btn btn-ghost" data-confirm="Slet mødet? Mappen med lyden og transskriptionen lægges i papirkurven under Dokumenter, hvor den kan gendannes.">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet møde
+                </button>
+            </form>
+        }
+    </div>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<div class="meeting-details" data-meeting-details data-meeting-id="@Model.Id" data-working="@(Model.Working ? "true" : "false")">
+    <section class="card meeting-player" aria-labelledby="audio-title">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+            <div>
+                <h2 id="audio-title">Optagelse</h2>
+                @if (Model.FolderId is not null)
+                {
+                    <p class="muted small">Ligger i <a asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">@Model.FolderPath</a>@(Model.AudioSizeText is null ? null : " · " + Model.AudioSizeText)</p>
+                }
+            </div>
+        </div>
+        @if (Model.HasAudio)
+        {
+            <audio controls preload="metadata" data-player src="@Url.Action("AudioFile", new { id = Model.Id })"></audio>
+            <form asp-action="DeleteAudio" asp-route-id="@Model.Id" method="post" class="inline-form">
+                <button type="submit" class="btn btn-ghost btn-s" data-confirm="Slet lyden? Den lægges i papirkurven under Dokumenter. Mødet og transskriptionen bliver.">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet lyd
+                </button>
+            </form>
+        }
+        else if (Model.AudioInTrash)
+        {
+            <p class="muted">Lyden ligger i <a asp-controller="Documents" asp-action="Trash">papirkurven</a>. Gendan den derfra for at afspille den.</p>
+        }
+        else if (Model.NotStopped)
+        {
+            <p class="muted">Lyden kan afspilles, når optagelsen er stoppet.</p>
+        }
+        else
+        {
+            <p class="muted">Mødet har ingen lyd.</p>
+        }
+    </section>
+    @if (Model.Report is not null)
+    {
+        <partial name="_Report" model="Model" />
+    }
+    @if (Model.NewDeliverable is not null)
+    {
+        <partial name="_Deliverables" model="Model" />
+    }
+    <div class="meeting-details-grid">
+        <section class="card meeting-transcript" aria-labelledby="transcript-title">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>
+                <div>
+                    <h2 id="transcript-title">Transskription</h2>
+                    @if (Model.HasAudio && Model.Segments.Count > 0)
+                    {
+                        <p class="muted small">Klik på et tidspunkt for at høre lyden derfra.</p>
+                    }
+                </div>
+                @if (Model.TranscriptFileId is not null)
+                {
+                    <a class="btn btn-ghost btn-s" asp-controller="Documents" asp-action="File" asp-route-id="@Model.TranscriptFileId">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>Transskription.md
+                    </a>
+                }
+            </div>
+            @if (Model.Segments.Count == 0)
+            {
+                <p class="empty small">Intet blev skrevet ned.</p>
+            }
+            else
+            {
+                <ol class="transcript">
+                    @foreach (var segment in Model.Segments)
+                    {
+                        <li class="segment @(segment.Speaker is null ? null : "segment-assistant")">
+                            @if (Model.HasAudio)
+                            {
+                                <button type="button" class="segment-time segment-seek" data-seek="@segment.Seconds" aria-label="Afspil fra @segment.Timestamp">@segment.Timestamp</button>
+                            }
+                            else
+                            {
+                                <span class="segment-time">@segment.Timestamp</span>
+                            }
+                            <span class="segment-text">
+                                @if (segment.Speaker is not null)
+                                {
+                                    <strong>@segment.Speaker:</strong>
+                                }
+                                @segment.Text
+                            </span>
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+        <div class="meeting-side">
+            <section class="card" aria-labelledby="marks-title">
+                <div class="card-title">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
+                    <h2 id="marks-title">Beslutninger og opgaver</h2>
+                </div>
+                @if (Model.Markers.Count == 0)
+                {
+                    <p class="muted small">Ingen markeringer. Under optagelsen markerer <strong>Beslutning</strong> og <strong>Opgave</strong> tidspunktet.</p>
+                }
+                else
+                {
+                    <ol class="marks">
+                        @foreach (var marker in Model.Markers)
+                        {
+                            <li class="mark" data-kind="@marker.Kind">
+                                @if (Model.HasAudio)
+                                {
+                                    <button type="button" class="segment-time segment-seek" data-seek="@marker.Seconds" aria-label="Afspil fra @marker.Timestamp">@marker.Timestamp</button>
+                                }
+                                else
+                                {
+                                    <span class="segment-time">@marker.Timestamp</span>
+                                }
+                                <span class="badge @(marker.Kind == "task" ? "badge-warning" : "badge-info")">@marker.KindLabel</span>
+                                @if (marker.Text is not null)
+                                {
+                                    <span class="mark-text">@marker.Text</span>
+                                }
+                                <form asp-action="DeleteMarker" asp-route-id="@Model.Id" asp-route-markerId="@marker.Id" method="post" class="inline-form mark-delete">
+                                    <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet markeringen" data-confirm="Slet markeringen?">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>
+                                    </button>
+                                </form>
+                            </li>
+                        }
+                    </ol>
+                }
+            </section>
+            <section class="card" aria-labelledby="notes-title">
+                <div class="card-title">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                    <h2 id="notes-title">Noter</h2>
+                </div>
+                @if (Model.Notes.Count > 0)
+                {
+                    <ol class="marks">
+                        @foreach (var note in Model.Notes)
+                        {
+                            <li class="mark" data-kind="note">
+                                @if (Model.HasAudio && note.Seconds is not null)
+                                {
+                                    <button type="button" class="segment-time segment-seek" data-seek="@note.Seconds" aria-label="Afspil fra @note.Timestamp">@note.Timestamp</button>
+                                }
+                                else
+                                {
+                                    <span class="segment-time">@(note.Timestamp ?? "–")</span>
+                                }
+                                <span class="mark-text">@note.Text</span>
+                                <form asp-action="DeleteNote" asp-route-id="@Model.Id" asp-route-noteId="@note.Id" method="post" class="inline-form mark-delete">
+                                    <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet noten" data-confirm="Slet noten?">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#x"></use></svg>
+                                    </button>
+                                </form>
+                            </li>
+                        }
+                    </ol>
+                }
+                <form asp-action="AddNote" asp-route-id="@Model.Id" method="post" class="note-form">
+                    <label for="note-text" class="sr-only">Note</label>
+                    <input id="note-text" name="Text" class="input" maxlength="2000" required placeholder="Skriv en note" autocomplete="off" />
+                    <button type="submit" class="btn btn-secondary btn-s">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj
+                    </button>
+                </form>
+            </section>
+            <section class="card" aria-labelledby="participants-title">
+                <div class="card-title">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg>
+                    <h2 id="participants-title">Deltagere (@Model.Participants.Count)</h2>
+                </div>
+                @if (Model.Participants.Count == 0)
+                {
+                    <p class="muted small">Ingen deltagere er skrevet på.</p>
+                }
+                else
+                {
+                    <ul class="participant-list">
+                        @foreach (var participant in Model.Participants)
+                        {
+                            <li><span class="initials" aria-hidden="true">@participant.Initials</span><span>@participant.Name@(participant.Email is null ? null : " · " + participant.Email)</span></li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script type="module" src="~/js/meeting-details.js" asp-append-version="true"></script>
+}

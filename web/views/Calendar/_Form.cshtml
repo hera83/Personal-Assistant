@@ -1,0 +1,76 @@
+@model web.ViewModels.Calendar.CalendarFormViewModel
+@* Felterne i Ny aftale og Ret aftale. Dato og klokkeslæt er lokal tid. js/calendar-form.js skjuler klokkeslæt og påmindelse for en heldagsaftale. *@
+<div asp-validation-summary="ModelOnly"></div>
+<input asp-for="Visning" type="hidden" />
+<div class="field">
+    <label asp-for="Title"></label>
+    <input asp-for="Title" class="input" maxlength="200" autocomplete="off" placeholder="Fx Møde med Peter" />
+    <span asp-validation-for="Title"></span>
+</div>
+<label class="check">
+    <input asp-for="IsAllDay" data-all-day />
+    @Html.DisplayNameFor(m => m.IsAllDay)
+</label>
+<div class="field-row calendar-times">
+    <div class="field">
+        <label asp-for="StartDate"></label>
+        <input asp-for="StartDate" class="input" type="date" />
+        <span asp-validation-for="StartDate"></span>
+    </div>
+    <div class="field" data-timed>
+        <label asp-for="StartTime"></label>
+        <input asp-for="StartTime" class="input" type="time" />
+        <span asp-validation-for="StartTime"></span>
+    </div>
+    <div class="field" data-timed>
+        <label asp-for="EndTime"></label>
+        <input asp-for="EndTime" class="input" type="time" />
+        <span asp-validation-for="EndTime"></span>
+    </div>
+</div>
+<div class="field">
+    <label asp-for="EndDate"></label>
+    <input asp-for="EndDate" class="input" type="date" aria-describedby="end-date-hint" />
+    <span class="field-hint" id="end-date-hint">Kun når aftalen slutter en anden dag. For en heldagsaftale er det den sidste dag.</span>
+    <span asp-validation-for="EndDate"></span>
+</div>
+<div class="field">
+    <label asp-for="Location"></label>
+    <input asp-for="Location" class="input" maxlength="200" autocomplete="off" />
+    <span asp-validation-for="Location"></span>
+</div>
+<div class="field">
+    <label asp-for="Description"></label>
+    <textarea asp-for="Description" class="input" rows="3" maxlength="4000"></textarea>
+    <span asp-validation-for="Description"></span>
+</div>
+<div class="field-row">
+    <div class="field">
+        <label asp-for="Recurrence"></label>
+        <select asp-for="Recurrence">
+            @foreach (var option in Model.RecurrenceOptions)
+            {
+                <option value="@option.Value">@option.Name</option>
+            }
+        </select>
+        <span asp-validation-for="Recurrence"></span>
+    </div>
+    <div class="field">
+        <label asp-for="RecurrenceUntil"></label>
+        <input asp-for="RecurrenceUntil" class="input" type="date" aria-describedby="until-hint" />
+        <span class="field-hint" id="until-hint">Tom: uden slut.</span>
+        <span asp-validation-for="RecurrenceUntil"></span>
+    </div>
+</div>
+<div class="field" data-timed>
+    <label asp-for="ReminderMinutes"></label>
+    <select asp-for="ReminderMinutes">
+        @foreach (var option in Model.ReminderOptions)
+        {
+            <option value="@option.Value">@option.Name</option>
+        }
+    </select>
+    <span class="field-hint">Påmindelsen kommer som notifikation og push, også i de stille timer.</span>
+    <span asp-validation-for="ReminderMinutes"></span>
+</div>
+<p class="field-hint" data-all-day-hint>En heldagsaftale har ingen påmindelse.</p>

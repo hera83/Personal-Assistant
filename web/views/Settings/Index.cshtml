@@ -1,0 +1,150 @@
+@model web.ViewModels.Settings.IndexSettingsViewModel
+@{
+    ViewData["Title"] = "Generelt";
+}
+<partial name="_SettingsTabs" model='"General"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<div class="settings-layout">
+    <form asp-action="Index" method="post" class="form" data-settings-general data-saved-theme="@Model.SavedTheme">
+        <div asp-validation-summary="ModelOnly"></div>
+        <section class="card">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#user"></use></svg>
+                <h2>Assistent</h2>
+            </div>
+            <div class="form">
+                <div class="field">
+                    <label asp-for="AssistantName"></label>
+                    <input asp-for="AssistantName" autocomplete="off" maxlength="50" />
+                    <span class="field-hint">Navnet bruges i samtalen og i menuen. Et nyt navn gælder fra næste nye samtale.</span>
+                    <span asp-validation-for="AssistantName"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="WakeWord"></label>
+                    <input asp-for="WakeWord" autocomplete="off" maxlength="50" placeholder="@Model.AssistantName" />
+                    <span class="field-hint">Ordet, du siger for at få assistenten til at svare, når du taler med den. Lad feltet stå tomt for at bruge navnet.</span>
+                    <span asp-validation-for="WakeWord"></span>
+                </div>
+            </div>
+        </section>
+        <section class="card">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
+                <h2>Stemme</h2>
+            </div>
+            <div class="form">
+                @if (Model.VoiceOptions.Count > 0)
+                {
+                    <div class="field">
+                        <label asp-for="Voice"></label>
+                        <select asp-for="Voice" asp-items="Model.VoiceOptions"></select>
+                        <span class="field-hint">Stemmen, assistenten læser svarene op med, når du taler med den.</span>
+                        <span asp-validation-for="Voice"></span>
+                    </div>
+                }
+                else
+                {
+                    <p class="field-hint">Oplæsning er ikke sat op endnu. En administrator vælger en stemme til rollen <strong>Tale ud</strong> under <strong>Modelroller</strong>.</p>
+                }
+                <div class="field">
+                    <label asp-for="SpeechRatePercent"></label>
+                    <select asp-for="SpeechRatePercent" asp-items="Model.SpeechRateOptions"></select>
+                    <span class="field-hint">Hvor hurtigt assistenten taler, når den læser svarene op.</span>
+                    <span asp-validation-for="SpeechRatePercent"></span>
+                </div>
+            </div>
+        </section>
+        <section class="card">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg>
+                <h2>Møder</h2>
+            </div>
+            <div class="form">
+                <div class="field">
+                    <label asp-for="RetranscribeMode"></label>
+                    <select asp-for="RetranscribeMode" asp-items="Model.RetranscribeOptions"></select>
+                    @if (Model.TranscriptionAvailable)
+                    {
+                        <span class="field-hint">Efter et møde kan lyden skrives ned igen med en mere præcis model, før referatet laves. Det giver et bedre referat, men det tager længere tid.</span>
+                    }
+                    else
+                    {
+                        <span class="field-hint">Kræver en model i rollen <strong>Transskription</strong>. En administrator vælger den under <strong>Modelroller</strong>. Indtil da laves referatet ud fra transskriptionen fra mødet.</span>
+                    }
+                    <span asp-validation-for="RetranscribeMode"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="LiveSuggestionMinutes"></label>
+                    <select asp-for="LiveSuggestionMinutes" asp-items="Model.LiveSuggestionOptions"></select>
+                    <span class="field-hint">Under et møde finder assistenten beslutninger og opgaver i det, der bliver sagt, så du kan bekræfte, rette eller afvise dem med det samme. Oftere giver hurtigere forslag, men mere arbejde til serveren. Kræver en model i rollen <strong>Dokumentproduktion</strong>.</span>
+                    <span asp-validation-for="LiveSuggestionMinutes"></span>
+                </div>
+            </div>
+        </section>
+        <section class="card">
+            <div class="card-title">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#sun"></use></svg>
+                <h2>Udseende</h2>
+            </div>
+            <fieldset class="theme-options">
+                <legend>Tema</legend>
+                @foreach (var option in Model.ThemeOptions)
+                {
+                    <label class="theme-option">
+                        <input type="radio" asp-for="Theme" value="@option.Value" id="Theme-@option.Value" data-theme-choice />
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#@option.Icon"></use></svg>
+                        <span class="theme-option-text"><strong>@option.Label</strong><span class="field-hint">@option.Hint</span></span>
+                    </label>
+                }
+            </fieldset>
+            <span asp-validation-for="Theme"></span>
+            <p class="field-hint">Temaet følger dig på alle dine enheder.</p>
+        </section>
+        <partial name="_SaveBar" model="Model.SavedText" />
+    </form>
+
+    <section class="card avatar-card" aria-labelledby="avatar-heading">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#image"></use></svg>
+            <h2 id="avatar-heading">Billede</h2>
+        </div>
+        <div class="avatar-current">
+            <span class="avatar-preview">
+                @if (Model.AvatarUrl is not null)
+                {
+                    <img src="@Model.AvatarUrl" alt="Assistentens billede" />
+                }
+                else
+                {
+                    <svg aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+                }
+            </span>
+            <p class="muted small">@(Model.AvatarText ?? "Intet billede. Assistenten vises med standardikonet.")</p>
+        </div>
+        <form asp-action="UploadAvatar" method="post" enctype="multipart/form-data" class="form">
+            <div class="field">
+                <label for="avatar">Nyt billede</label>
+                <input id="avatar" name="avatar" type="file" class="input" accept="image/png,image/jpeg,image/webp" required />
+                <span class="field-hint">PNG, JPEG eller WebP på højst 2 MB. Billedet vises i menuen og ved assistentens svar.</span>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn btn-secondary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#upload"></use></svg>Upload billede
+                </button>
+            </div>
+        </form>
+        @if (Model.AvatarUrl is not null)
+        {
+            <form asp-action="DeleteAvatar" method="post" class="avatar-remove">
+                <button type="submit" class="btn btn-ghost">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Fjern billede
+                </button>
+            </form>
+        }
+    </section>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/settings.js" asp-append-version="true"></script>
+}

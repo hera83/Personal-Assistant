@@ -1,0 +1,24 @@
+@model string
+@* Nederst på fanerne Generelt, Soul og Privatliv: hvornår der sidst blev gemt, Nulstil ændringer (formularens egen reset) og Gem. *@
+<div class="save-bar">
+    <p class="save-status">
+        @if (string.IsNullOrEmpty(Model))
+        {
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <span>Standardindstillingerne bruges, til du gemmer.</span>
+        }
+        else
+        {
+            <svg class="icon icon-s text-success" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
+            <span>@Model</span>
+        }
+    </p>
+    <div class="actions">
+        <button type="reset" class="btn btn-secondary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#rotate-ccw"></use></svg>Nulstil ændringer
+        </button>
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem indstillinger
+        </button>
+    </div>
+</div>

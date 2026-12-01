@@ -1,0 +1,11 @@
+﻿model;task;firstTokenS;firstSentenceS;wallS;promptTokens;evalTokens;tokensPerS;answer;error
+"gemma4:e4b-it-qat";"opsummering";1.031;1.766;2.212;133;70;59.743;"Kommunen bygger en ny, CO2-venlig skole i den nordlige bydel, som forventes færdig i 2028 og har plads til 600 elever. Nogle naboer udtrykker bekymring over den fremtidige trafikbelastning ved skolen.";
+"gemma4:e4b-it-qat";"mail";0.277;0.825;1.183;80;51;56.43;"Hej Peter,  Jeg skriver for at foreslå, at vi flytter vores møde fra torsdag til fredag klokken 10. Passer det for dig?  Bedste hilsner, [Dit Navn]";
+"gemma4:e4b-it-qat";"forklaring";0.171;0.507;0.715;62;33;60.769;"I en andelsbolig ejer du en andel i foreningen, ikke selve boligen. I en ejerbolig ejer du hele boligen.";
+"gemma4:e4b-it-qat";"indkoeb";0.205;0.329;0.92;68;43;60.396;"Frikadeller: 8 stk. Kartofler: 1 kg Løg: 2 stk. Smør/olie: Til stegning Brun sovs: 1 liter";
+"gemma4:e4b-it-qat";"fakta";0.153;0.438;0.572;64;26;62.712;"Hovedstaden i Norge er Oslo, og den har omkring 700.000 indbyggere.";
+"gemma4:e4b-it-qat";"regning";0.203;0.394;0.461;78;16;62.859;"Mødet slutter klokken 15.35.";
+"gemma4:e4b-it-qat";"omskrivning";0.322;0.598;0.615;86;18;61.852;"Ansøgningen skal være modtaget senest ved månedens udgang.";
+"gemma4:e4b-it-qat";"opgaver";0.301;0.388;1.225;105;56;60.836;"Her er opgaverne:  * Anna: Sender budgettet til ledelsen inden fredag. * Bo: Booker lokale til workshoppen i næste uge. * Alle: Ventetid på beslutning om nyt CRM-system til januar.";
+"gemma4:e4b-it-qat";"stemme";0.219;0.488;0.725;73;30;59.234;"Pak let tøj, solcreme, en hat og badetøj. Husk også en god rejseadapter og eventuel medicin.";
+"gemma4:e4b-it-qat";"instruks";0.139;0.183;0.183;61;3;74.865;"Ja.";

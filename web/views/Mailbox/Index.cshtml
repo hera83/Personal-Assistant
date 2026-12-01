@@ -1,0 +1,182 @@
+@model web.ViewModels.Mailbox.IndexMailboxViewModel
+@{
+    ViewData["Title"] = "Postkasse";
+}
+<partial name="_SettingsTabs" model='"Mailbox"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<div class="server-header">
+    <div>
+        <h2>Assistentens postkasse</h2>
+        <p class="muted">Assistenten får sin egen postkasse. Nye mails hentes med IMAP, og mails sendes med SMTP. Kun ejerens assistent kan læse og sende, og den gør det kun, når ejeren beder om det. Postkassen kan også være <strong>Systemets afsender</strong> til <strong>Glemt adgangskode?</strong> og deling.</p>
+        @if (Model.HasMailbox)
+        {
+            <div class="server-meta">
+                <span>IMAP</span><span class="badge @Model.Imap.BadgeClass" title="@Model.Imap.Message">@Model.Imap.Label</span>
+                <span>SMTP</span><span class="badge @Model.Smtp.BadgeClass" title="@Model.Smtp.Message">@Model.Smtp.Label</span>
+                @if (Model.LastSyncedText is not null)
+                {
+                    <span>Mails hentet @Model.LastSyncedText</span>
+                }
+            </div>
+        }
+    </div>
+    @if (Model.HasMailbox)
+    {
+        <form asp-action="Test" method="post" class="inline-form">
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test forbindelse
+            </button>
+        </form>
+    }
+</div>
+
+@foreach (var (name, status) in new[] { ("IMAP", Model.Imap), ("SMTP", Model.Smtp) })
+{
+    if (Model.HasMailbox && status.BadgeClass == "badge-danger" && status.Message is not null)
+    {
+        <div class="alert alert-danger" role="status">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+            <span>@name, seneste tjek @status.CheckedText: @status.Message</span>
+        </div>
+    }
+}
+
+@if (Model.ServerFolders.Count > 0)
+{
+    <section class="card card-narrow">
+        <h3>Mapper på serveren</h3>
+        <p class="muted small">Skriv navnene præcis sådan under <strong>Mapper, der overvåges</strong>. Indbakken hedder altid INBOX.</p>
+        <ul class="chip-list">
+            @foreach (var folder in Model.ServerFolders)
+            {
+                <li class="chip">@folder</li>
+            }
+        </ul>
+    </section>
+}
+
+<section class="card card-narrow">
+    @if (!Model.HasMailbox)
+    {
+        <p class="muted">Der er ingen postkasse endnu. Opret en postkasse til assistenten hos jeres mailudbyder, skriv oplysningerne herunder, og klik på <strong>Gem</strong>.</p>
+    }
+    <form asp-action="Index" method="post" class="form">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <h3>Postkassen</h3>
+        <div class="field">
+            <label asp-for="Address"></label>
+            <input asp-for="Address" type="email" autocomplete="off" placeholder="assistent@example.dk" />
+            <span asp-validation-for="Address"></span>
+        </div>
+        <div class="field">
+            <label asp-for="SenderName"></label>
+            <input asp-for="SenderName" autocomplete="off" />
+            <span class="field-hint">Navnet, modtagerne ser som afsender, fx assistentens navn.</span>
+            <span asp-validation-for="SenderName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="UserName"></label>
+            <input asp-for="UserName" autocomplete="off" />
+            <span class="field-hint">Hos de fleste udbydere er det hele mailadressen. Det bruges til både IMAP og SMTP.</span>
+            <span asp-validation-for="UserName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="NewPassword"></label>
+            <input asp-for="NewPassword" autocomplete="new-password" />
+            <span class="field-hint">
+                @(Model.HasPassword ? "Der er gemt en adgangskode. Den vises aldrig. Lad feltet stå tomt for at beholde den." : "Adgangskoden gemmes krypteret og vises aldrig igen.")
+            </span>
+            @if (Model.PasswordMustBeRetyped)
+            {
+                <span class="field-hint field-hint-warning">Skriv adgangskoden igen, før du gemmer. Den sendes ikke tilbage til browseren.</span>
+            }
+            <span asp-validation-for="NewPassword"></span>
+        </div>
+
+        <h3>Indgående post (IMAP)</h3>
+        <div class="field-row">
+            <div class="field">
+                <label asp-for="ImapHost"></label>
+                <input asp-for="ImapHost" autocomplete="off" placeholder="imap.example.dk" />
+                <span asp-validation-for="ImapHost"></span>
+            </div>
+            <div class="field field-s">
+                <label asp-for="ImapPort"></label>
+                <input asp-for="ImapPort" type="number" min="1" max="65535" />
+                <span asp-validation-for="ImapPort"></span>
+            </div>
+            <div class="field field-s">
+                <label asp-for="ImapSecurity"></label>
+                <select asp-for="ImapSecurity" asp-items="Model.SecurityOptions"></select>
+                <span asp-validation-for="ImapSecurity"></span>
+            </div>
+        </div>
+        <div class="field">
+            <label asp-for="Folders"></label>
+            <input asp-for="Folders" autocomplete="off" />
+            <span class="field-hint">Mappernes navne på serveren adskilt af komma. Indbakken hedder INBOX. <strong>Test forbindelse</strong> viser mapperne.</span>
+            <span asp-validation-for="Folders"></span>
+        </div>
+        <div class="field">
+            <label asp-for="InitialSyncDays"></label>
+            <input asp-for="InitialSyncDays" type="number" min="1" max="365" />
+            <span class="field-hint">Ældre mails hentes ikke. Bagefter hentes alle nye mails.</span>
+            <span asp-validation-for="InitialSyncDays"></span>
+        </div>
+
+        <h3>Udgående post (SMTP)</h3>
+        <div class="field-row">
+            <div class="field">
+                <label asp-for="SmtpHost"></label>
+                <input asp-for="SmtpHost" autocomplete="off" placeholder="smtp.example.dk" />
+                <span asp-validation-for="SmtpHost"></span>
+            </div>
+            <div class="field field-s">
+                <label asp-for="SmtpPort"></label>
+                <input asp-for="SmtpPort" type="number" min="1" max="65535" />
+                <span asp-validation-for="SmtpPort"></span>
+            </div>
+            <div class="field field-s">
+                <label asp-for="SmtpSecurity"></label>
+                <select asp-for="SmtpSecurity" asp-items="Model.SecurityOptions"></select>
+                <span asp-validation-for="SmtpSecurity"></span>
+            </div>
+        </div>
+        <div class="field">
+            <label asp-for="TimeoutSeconds"></label>
+            <input asp-for="TimeoutSeconds" type="number" min="5" max="300" />
+            <span asp-validation-for="TimeoutSeconds"></span>
+        </div>
+
+        <h3>Hvem bruger postkassen</h3>
+        <div class="field">
+            <label asp-for="OwnerUserId"></label>
+            <select asp-for="OwnerUserId" asp-items="Model.Owners"></select>
+            <span class="field-hint">Kun ejerens assistent kan læse og sende mails. Skifter ejeren, slettes de hentede mails i appen, og de hentes forfra for den nye ejer.</span>
+        </div>
+        <div>
+            <label class="check"><input asp-for="IsSystemSender" /> @Html.DisplayNameFor(m => m.IsSystemSender)</label>
+            <span class="field-hint">Mails til <strong>Glemt adgangskode?</strong> sendes herfra, og brugere uden egen postkasse kan dele referater og leverancer som mail. Systemets mails lægges ikke i Sendt.</span>
+        </div>
+        <div>
+            <label class="check"><input asp-for="IsActive" /> @Html.DisplayNameFor(m => m.IsActive)</label>
+            <span class="field-hint">Er postkassen slået fra, hentes og sendes der ingen mails.</span>
+        </div>
+
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+            </button>
+        </div>
+    </form>
+    @if (Model.HasMailbox)
+    {
+        <form asp-action="Delete" method="post" class="actions actions-end">
+            <button type="submit" class="btn btn-ghost" data-confirm="Fjern postkassen? De hentede mails slettes i appen. Mailene på serveren røres ikke.">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Fjern postkassen
+            </button>
+        </form>
+    }
+</section>

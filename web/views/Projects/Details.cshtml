@@ -1,0 +1,71 @@
+@using web.ViewModels.Projects
+@model DetailsProjectsViewModel
+@{
+    ViewData["Title"] = Model.Name;
+}
+@* Projektsiden efter mockup'en Mette AI-assistentens projektunivers-5.png: projektet øverst og fanerne. Kun den valgte fane vises. *@
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Projekter</a>
+<section class="card project-header" aria-labelledby="project-title">
+    <span class="project-icon project-icon-l" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#folder"></use></svg></span>
+    <div class="project-main">
+        <h1 id="project-title">@Model.Name</h1>
+        @if (Model.Description.Length > 0)
+        {
+            <p class="project-description-full">@Model.Description</p>
+        }
+        <div class="chips">
+            <span class="badge project-status" data-status="@Model.StatusKind">@Model.StatusLabel</span>
+            @foreach (var tag in Model.Tags)
+            {
+                <span class="chip">@tag</span>
+            }
+        </div>
+    </div>
+    <div class="actions project-actions">
+        <a class="btn btn-primary" asp-controller="Assistant" asp-action="Index" asp-route-projectId="@Model.Id">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-square-plus"></use></svg>Ny samtale
+        </a>
+        <a class="btn btn-secondary" asp-controller="Meetings" asp-action="New" asp-route-projectId="@Model.Id">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>Nyt møde
+        </a>
+        <a class="btn btn-secondary" asp-action="Edit" asp-route-id="@Model.Id">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+        </a>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="inline-form">
+            <button type="submit" class="btn btn-ghost" data-confirm="Slet projektet »@Model.Name«? Noterne og projektets egne opgaver slettes, og mappen lægges i papirkurven under Dokumenter. Samtaler og møder bliver liggende uden projekt.">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+            </button>
+        </form>
+    </div>
+</section>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<nav class="tabs project-tabs" aria-label="Projektets indhold">
+    @foreach (var tab in Model.Tabs)
+    {
+        <a class="tab@(tab.Active ? " active" : null)" asp-action="Details" asp-route-id="@Model.Id"
+           asp-route-fane="@(tab.Key == ProjectsViewModelMapper.FilesTab ? null : tab.Key)" aria-current="@(tab.Active ? "page" : null)">
+            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#@tab.Icon"></use></svg>@tab.Label@(tab.Count is null ? null : $" ({tab.Count})")
+        </a>
+    }
+</nav>
+@switch (Model.Tab)
+{
+    case ProjectsViewModelMapper.ConversationsTab:
+        <partial name="_Conversations" model="Model" />
+        break;
+    case ProjectsViewModelMapper.MeetingsTab:
+        <partial name="_Meetings" model="Model" />
+        break;
+    case ProjectsViewModelMapper.NotesTab:
+        <partial name="_Notes" model="Model" />
+        break;
+    case ProjectsViewModelMapper.TasksTab:
+        <partial name="_Tasks" model="Model" />
+        break;
+    case ProjectsViewModelMapper.DeliverablesTab:
+        <partial name="_Deliverables" model="Model" />
+        break;
+    default:
+        <partial name="_Files" model="Model" />
+        break;
+}

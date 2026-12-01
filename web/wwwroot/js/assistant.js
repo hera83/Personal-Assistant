@@ -1,0 +1,918 @@
+// Siden Assistent: samtalen på realtidskanalen (api/.claude/CLAUDE.md, Realtidsprotokol).
+// En besked sendes som user_message. Svaret kommer som assistant_start, assistant_delta og assistant_done og vises som Markdown,
+// der renses (js/markdown.js). Bruger assistenten et værktøj, kommer tool_call og tool_result, og skal brugeren godkende det,
+// kommer confirmation_request, som besvares med confirmation_response. Stop sender cancel, og Ny samtale starter forfra.
+// Tale (step 12): mikrofonknappen starter den håndfri tilstand (voice_start). En ytring sendes som speech_start, lyd og speech_end
+// (speech_cancel, hvis den var baggrundslyd), og svaret læses op (audio_start, lyd og audio_end). Taler brugeren, mens assistenten
+// svarer, stopper afspilningen med det samme, og svaret stoppes med interrupt. Kun tale gør det: et klik eller et fjernsyn bliver
+// aldrig til en ytring (js/speech-detection.js). Venter et kald på godkendelse, er ytringen svaret på det (ja eller nej).
+// Projekter (step 18): en ny samtale fra projektsiden sender projectId med den første besked eller ytring (data-project-id).
+// Al tekst fra serveren sættes med textContent eller renses, før den vises.
+import { connectRealtime } from './realtime.js';
+import { renderMarkdown } from './markdown.js';
+import { currentAvatarUrl, setAvatar } from './appearance.js';
+import { requestToken } from './api.js';
+import { createVoice, microphoneError, readSetting, voiceSupported, VOICE_KEYS, writeSetting } from './voice.js';
+
+// Så mange filer kan vedhæftes en besked (som i api).
+const MAX_ATTACHMENTS = 5;
+
+const ICONS = '/lib/lucide/icons.svg';
+
+// Teksterne i statusmærket. AssistantViewModelMapper har de samme for de tilstande, siden kan starte i.
+const STATE_TEXT = {
+  connecting: 'Forbinder …',
+  loading: 'Gør klar …',
+  ready: 'Klar til samtale',
+  answering: 'Svarer …',
+  confirming: 'Venter på din godkendelse',
+  offline: 'Ingen forbindelse til serveren',
+  no_model: 'Ingen sprogmodel',
+  server_inactive: 'Sprogmodellen er slået fra',
+  server_error: 'Sprogmodellen svarer ikke',
+  listening: 'Lytter …',
+  hearing: 'Hører dig …',
+  transcribing: 'Skriver det, du sagde …',
+  speaking: 'Taler …'
+};
+
+// Teksterne i den håndfri tilstand under beskederne.
+const VOICE_TEXT = {
+  listening: ['Lytter …', 'Tal frit, jeg kan afbrydes.'],
+  hearing: ['Hører dig …', 'Hold en pause, når du er færdig.'],
+  transcribing: ['Skriver det, du sagde …', ''],
+  answering: ['Tænker …', 'Tal for at afbryde.'],
+  speaking: ['Taler …', 'Tal for at afbryde.'],
+  confirming: ['Venter på din godkendelse', 'Sig ja eller nej, eller brug knapperne.']
+};
+
+const SPEAKER_OFF_TEXT = 'Svarene læses ikke op. Klik på højttaleren for at slå oplæsning til.';
+
+// Fejl fra sprogmodellens server: assistenten kan ikke svare lige nu.
+const SERVER_ERRORS = ['server_unavailable', 'timeout', 'model_missing', 'server_error'];
+
+const timeFormat = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit' });
+const root = document.querySelector('[data-assistant]');
+
+if (root) {
+  start(root);
+}
+
+function start(root) {
+  const log = root.querySelector('[data-chat-log]');
+  const welcome = root.querySelector('[data-welcome]');
+  const form = root.querySelector('[data-composer]');
+
+  // Svar, der allerede står på siden, vises som renset Markdown.
+  for (const element of root.querySelectorAll('[data-markdown]')) {
+    element.innerHTML = renderMarkdown(element.textContent);
+  }
+
+  if (!form) return; // Ingen sprogmodel: siden viser kun den tomme tilstand.
+
+  const input = form.querySelector('[data-chat-input]');
+  const sendButton = form.querySelector('[data-send]');
+  const stopButton = form.querySelector('[data-stop]');
+  const newButton = root.querySelector('[data-new-conversation]');
+  const chip = root.querySelector('[data-chat-state]');
+  const cookieName = root.dataset.conversationCookie;
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  const attachButton = form.querySelector('[data-attach]');
+  const attachInput = form.querySelector('[data-attach-input]');
+  const attachmentList = form.querySelector('[data-attachments]');
+  const documentUrl = root.dataset.documentUrl; // /Documents/File, som filens id sættes efter
+  let attachments = []; // filer, der er vedhæftet næste besked: { id, name, path, element }
+  let uploading = 0;
+
+  let conversationId = root.dataset.conversationId || null;
+  // En samtale, der er åbnet fra siden Samtaler (/Assistant/Index/{id}), huskes, så den også vises næste gang. Adressen bliver
+  // /Assistant igen, så en genindlæsning efter Ny samtale ikke viser den gamle samtale.
+  if (conversationId) rememberConversation(conversationId);
+  if (/^\/assistant\/index\//i.test(location.pathname)) history.replaceState(null, '', '/Assistant');
+  // En ny samtale, der startes fra projektsiden (/Assistant?projectId=…): projektets id sendes med beskederne, til samtalen er oprettet.
+  let projectId = root.dataset.projectId || null;
+  let idle = root.dataset.state === 'server_inactive' ? 'server_inactive' : 'connecting'; // tilstanden, når assistenten ikke svarer
+  let answer = null; // svaret, der skrives: { id, text, element, activity, content, meta, frame, stopping, calls }
+  const pending = new Set(); // kald, der venter på brugerens godkendelse
+
+  // Tale: den håndfri tilstand, hvad den er i gang med, og svaret, der læses op.
+  const voiceButton = form.querySelector('[data-voice]');
+  const voiceError = form.querySelector('[data-voice-error]');
+  const voicePanel = root.querySelector('[data-voice-panel]');
+  const voiceText = voicePanel?.querySelector('[data-voice-text]');
+  const voiceHint = voicePanel?.querySelector('[data-voice-hint]');
+  const speakerButton = voicePanel?.querySelector('[data-speaker]');
+  const keyboardButton = voicePanel?.querySelector('[data-keyboard]');
+  const voiceAllowed = voiceSupported() && readSetting(VOICE_KEYS.enabled, 'on') !== 'off';
+  let voiceMode = false;
+  let voicePhase = 'listening'; // listening, hearing eller transcribing, når assistenten ikke svarer
+  let voiceNote = ''; // en besked i panelet, fx at oplæsningen ikke er sat op
+  let speakerOn = readSetting(VOICE_KEYS.speaker, 'on') !== 'off';
+  let speakingId = null; // det seneste svar, der må læses op
+  let audioFor = null; // svaret, hvis lyd afspilles lige nu
+  let audioRate = 22050;
+  const ignoreDone = new Set(); // svar, der er afsluttet her, før serverens assistant_done kom ('' = et svar uden id)
+  let errorTimer = 0;
+
+  const voice = createVoice({
+    onSpeechStart: speechStarted,
+    onAudioFrame: (frame) => channel.sendAudio(frame),
+    onSpeechEnd: speechEnded,
+    onSpeechCancel: speechCancelled,
+    onPlaybackEnd() {
+      // Svaret er læst helt op: næste ytring afbryder ikke noget.
+      if (audioFor !== null && audioFor === speakingId) speakingId = null;
+      audioFor = null;
+      update();
+    }
+  });
+
+  const channel = connectRealtime({
+    onOpen() {
+      // Modellen varmes op, så første svar ikke venter på, at den bliver indlæst. I den håndfri tilstand også tale ind og tale ud.
+      idle = 'loading';
+      channel.send({ type: voiceMode ? 'voice_start' : 'warmup' });
+      update();
+    },
+    onClose() {
+      stopSpeaking();
+      if (answer) failAnswer({ message: 'Forbindelsen til serveren blev afbrudt.' });
+      idle = 'offline';
+      update();
+    },
+    onMessage(message) {
+      handle(message);
+      update();
+    },
+    onAudio(buffer) {
+      if (audioFor !== null) voice.playAudio(buffer);
+    }
+  });
+
+  if (log.childElementCount > 0) scrollToEnd(true);
+  update();
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    const files = attachments.filter((x) => x.id);
+    if (!text || answer || uploading > 0) return;
+    const speak = voiceMode && speakerOn;
+    if (!channel.send({ type: 'user_message', text, conversationId, projectId: newProjectId(), attachmentIds: files.map((x) => x.id), speak })) return;
+    welcome.hidden = true;
+    appendUserMessage(text, files);
+    clearAttachments();
+    answer = createAnswer();
+    input.value = '';
+    update();
+    scrollToEnd(true);
+  });
+
+  // Enter sender, Shift+Enter giver en ny linje. På touch-skærme giver Enter en ny linje, og knappen sender.
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !touch) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  input.addEventListener('input', update);
+
+  // Vedhæft fil: filen uploades med det samme til Dokumenthotel/Vedhæftninger og sendes med næste besked.
+  attachButton?.addEventListener('click', () => attachInput.click());
+  attachInput?.addEventListener('change', async () => {
+    const files = [...attachInput.files];
+    attachInput.value = '';
+    for (const file of files) await attach(file);
+  });
+
+  stopButton.addEventListener('click', () => {
+    stopSpeaking();
+    speakingId = null;
+    if (answer && channel.send({ type: 'cancel' })) {
+      answer.stopping = true;
+      update();
+    }
+  });
+
+  // Den håndfri tilstand: mikrofonknappen starter og stopper den, tastaturet går tilbage til at skrive, og højttaleren slår
+  // oplæsningen fra og til (huskes på enheden).
+  voiceButton?.addEventListener('click', () => (voiceMode ? stopVoice() : startVoice()));
+  keyboardButton?.addEventListener('click', async () => {
+    await stopVoice();
+    input.focus();
+  });
+  speakerButton?.addEventListener('click', () => {
+    speakerOn = !speakerOn;
+    writeSetting(VOICE_KEYS.speaker, speakerOn ? 'on' : 'off');
+    if (!speakerOn) stopSpeaking();
+    update();
+  });
+
+  newButton?.addEventListener('click', () => {
+    if (answer) return;
+    conversationId = null;
+    forgetConversation();
+    leaveProject();
+    log.replaceChildren();
+    welcome.hidden = false;
+    update();
+    window.scrollTo({ top: 0 });
+    input.focus();
+  });
+
+  for (const card of root.querySelectorAll('[data-prompt]')) {
+    card.addEventListener('click', () => {
+      input.value = card.dataset.prompt;
+      update();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+
+  function handle(message) {
+    switch (message.type) {
+      case 'status':
+        idle = message.state in STATE_TEXT ? message.state : 'ready';
+        break;
+      case 'assistant_start':
+        if (!answer) return;
+        answer.id = message.messageId;
+        speakingId = message.messageId;
+        conversationId = message.conversationId;
+        rememberConversation(conversationId);
+        // Den nye samtale hører nu til projektet. Adressen bliver /Assistant, så en genindlæsning viser samtalen og ikke en ny.
+        if (projectId && message.newConversation) {
+          projectId = null;
+          if (location.search) history.replaceState(null, '', '/Assistant');
+        }
+        addTime(answer.meta, new Date(message.createdAt));
+        if (message.droppedMessages > 0) {
+          addText(answer.meta, 'Ældre beskeder er ikke med i svaret, fordi samtalen er lang.');
+        }
+        break;
+      case 'assistant_delta':
+        if (answer && message.messageId === answer.id) {
+          answer.text += message.text;
+          scheduleRender();
+        }
+        break;
+      case 'sources':
+        if (answer && message.messageId === answer.id) showSources(answer.sources, message.sources);
+        break;
+      case 'tool_call':
+        if (answer && message.messageId === answer.id) startToolCall(answer, message);
+        break;
+      case 'confirmation_request':
+        if (answer && message.messageId === answer.id) askConfirmation(answer, message);
+        break;
+      case 'tool_result':
+        if (answer && message.messageId === answer.id) finishToolCall(answer, message);
+        break;
+      case 'assistant_done':
+        if (ignoreDone.delete(message.messageId ?? '')) break;
+        if (message.status === 'complete') idle = 'ready';
+        finishAnswer(message.status);
+        break;
+      case 'voice_status':
+        voiceStatus(message);
+        break;
+      case 'transcript_final':
+        transcript(message);
+        break;
+      case 'audio_start':
+        // Svaret læses op, når den håndfri tilstand og højttaleren er slået til, og brugeren ikke har afbrudt det.
+        if (voiceMode && speakerOn && message.messageId === speakingId) {
+          audioFor = message.messageId;
+          audioRate = message.sampleRate;
+          voice.startPlayback(message.sampleRate);
+        }
+        break;
+      case 'audio_end':
+        if (audioFor !== null && message.messageId === audioFor) voice.endPlayback();
+        else if (message.messageId === speakingId) speakingId = null; // intet blev afspillet (fx højttaleren er slået fra)
+        break;
+      case 'audio_error':
+        voiceNote = message.message;
+        if (audioFor === null && message.messageId === speakingId) speakingId = null;
+        break;
+      case 'error':
+        handleError(message);
+        break;
+    }
+  }
+
+  function handleError(message) {
+    if (message.code === 'speech_unavailable') {
+      stopVoice(message.message);
+      return;
+    }
+
+    // Samtalen eller projektet findes ikke længere: næste besked starter en ny samtale uden projekt.
+    if (message.code === 'not_found' && (message.replyTo === 'user_message' || message.replyTo === 'speech_end')) {
+      conversationId = null;
+      forgetConversation();
+      leaveProject();
+    }
+
+    // Fejl i tale ind eller i opvarmningen af tale vises i panelet, og assistenten lytter videre.
+    if (message.replyTo === 'speech_end' || message.replyTo === 'voice_start') {
+      voicePhase = 'listening';
+      voiceNote = message.message;
+      return;
+    }
+
+    if (message.replyTo === 'warmup') {
+      if (SERVER_ERRORS.includes(message.code)) idle = 'server_error';
+      else if (idle === 'loading') idle = 'ready';
+      return;
+    }
+
+    // Kun fejl på en besked fra brugeren vises i samtalen. "busy" kan ikke ske herfra, fordi Send er slået fra under et svar.
+    if (message.replyTo !== 'user_message' || message.code === 'busy') return;
+
+    if (message.code === 'no_model' || message.code === 'server_inactive') idle = message.code;
+    else if (SERVER_ERRORS.includes(message.code)) idle = 'server_error';
+    if (answer) failAnswer(message);
+  }
+
+  function finishAnswer(status) {
+    if (!answer) return;
+    const current = answer;
+    answer = null;
+    closeAllConfirmations(current, 'Stoppet');
+    cancelAnimationFrame(current.frame);
+    current.element.classList.remove('msg-streaming');
+    if (current.text) {
+      current.content.innerHTML = renderMarkdown(current.text);
+    } else {
+      current.content.textContent = status === 'cancelled' ? 'Stoppet, før svaret begyndte.' : 'Intet svar.';
+      current.content.className = 'msg-note';
+    }
+
+    if (status === 'cancelled') addStatus(current.meta, 'Stoppet');
+    if (status === 'failed') {
+      current.element.classList.add('msg-failed');
+      addStatus(current.meta, 'Svaret fejlede');
+    }
+
+    if (!touch) input.focus();
+  }
+
+  // Svaret fejlede: det, der nåede at komme, bliver stående, og fejlen vises under det.
+  function failAnswer(error) {
+    const current = answer;
+    answer = null;
+    closeAllConfirmations(current, 'Stoppet');
+    cancelAnimationFrame(current.frame);
+    current.element.classList.remove('msg-streaming');
+    current.element.classList.add('msg-failed');
+    if (current.text) {
+      current.content.innerHTML = renderMarkdown(current.text);
+    } else {
+      current.content.replaceChildren();
+      if (current.calls.size === 0) current.element.classList.add('msg-error');
+    }
+
+    const text = document.createElement('p');
+    text.className = 'msg-error-text';
+    text.textContent = error.message;
+    if (error.detail) {
+      const detail = document.createElement('span');
+      detail.className = 'msg-detail';
+      detail.textContent = error.detail;
+      text.append(detail);
+    }
+
+    current.content.append(text);
+    scrollToEnd(false);
+  }
+
+  // Et værktøjskald: "Bruger: Lommeregner" med input, der kan foldes ud, til resultatet kommer.
+  function startToolCall(current, message) {
+    current.activity.hidden = false;
+    const element = document.createElement('details');
+    element.className = 'tool-call tool-running';
+    element.dataset.callId = message.callId;
+    element.innerHTML =
+      `<summary><svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#wrench"></use></svg>` +
+      '<span class="tool-call-name"></span><span class="tool-call-status"><span class="spinner" aria-hidden="true"></span>Kører …</span></summary>' +
+      '<div class="tool-call-body"><div class="tool-call-label">Input</div><pre></pre></div>';
+    element.querySelector('.tool-call-name').textContent = `Bruger: ${message.displayName}`;
+    element.querySelector('pre').textContent = pretty(message.arguments);
+    current.activity.append(element);
+    current.calls.set(message.callId, { element, displayName: message.displayName });
+    scrollToEnd(false);
+  }
+
+  function finishToolCall(current, message) {
+    const call = current.calls.get(message.callId);
+    if (!call) return;
+    const { element } = call;
+    element.classList.remove('tool-running');
+    element.classList.add(message.ok ? 'tool-ok' : 'tool-failed');
+    element.querySelector('.tool-call-name').textContent = `Brugte: ${call.displayName}`;
+    element.querySelector('.tool-call-status').textContent = message.ok ? 'OK' : message.approved === false ? 'Afvist' : 'Fejlede';
+    const body = element.querySelector('.tool-call-body');
+    if (message.result) {
+      body.append(label('Resultat'), block('pre', prettyText(message.result)));
+    }
+
+    if (message.error) {
+      body.append(label('Fejl'), block('p', message.error, 'tool-call-error'));
+    }
+
+    closeConfirmation(current, message.callId, message.approved === false ? 'Afvist' : 'Godkendt');
+  }
+
+  // Bekræftelseskortet: hvad værktøjet vil gøre, detaljerne og Godkend og Afvis (tools.md regel 10).
+  function askConfirmation(current, message) {
+    const card = document.createElement('div');
+    card.className = 'confirm-card';
+    card.dataset.confirmId = message.callId;
+    card.setAttribute('role', 'group');
+    card.innerHTML =
+      `<div class="confirm-title"><svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#shield-alert"></use></svg><span></span></div>` +
+      '<p class="confirm-text"></p>' +
+      '<details class="confirm-details"><summary>Vis detaljer</summary><pre></pre></details>' +
+      '<div class="actions confirm-actions"><button type="button" class="btn btn-primary btn-s" data-approve>Godkend</button>' +
+      '<button type="button" class="btn btn-secondary btn-s" data-reject>Afvis</button></div>';
+    card.setAttribute('aria-label', `Godkend ${message.displayName}`);
+    card.querySelector('.confirm-title span').textContent = `${message.displayName} skal godkendes`;
+    card.querySelector('.confirm-text').textContent = message.description;
+    card.querySelector('.confirm-details pre').textContent = pretty(message.arguments);
+    const respond = (approved) => {
+      if (channel.send({ type: 'confirmation_response', callId: message.callId, approved })) {
+        closeConfirmation(current, message.callId, approved ? 'Godkendt' : 'Afvist');
+        update();
+      }
+    };
+    card.querySelector('[data-approve]').addEventListener('click', () => respond(true));
+    card.querySelector('[data-reject]').addEventListener('click', () => respond(false));
+
+    current.activity.hidden = false;
+    const call = current.calls.get(message.callId);
+    if (call) call.element.after(card);
+    else current.activity.append(card);
+    pending.add(message.callId);
+    scrollToEnd(true);
+  }
+
+  function closeConfirmation(current, callId, text) {
+    const card = [...current.activity.querySelectorAll('.confirm-card')].find((x) => x.dataset.confirmId === callId);
+    pending.delete(callId);
+    if (!card || card.dataset.closed) return;
+    card.dataset.closed = 'true';
+    card.querySelector('.confirm-actions').replaceChildren(block('span', text, 'confirm-result'));
+  }
+
+  function closeAllConfirmations(current, text) {
+    for (const callId of [...pending]) closeConfirmation(current, callId, text);
+  }
+
+  // Den håndfri tilstand starter: mikrofonen åbnes (browseren spørger om lov første gang), og tale og samtale varmes op.
+  async function startVoice() {
+    if (voiceMode || !voiceAllowed) return;
+    hideVoiceError();
+    try {
+      await voice.start(readSetting(VOICE_KEYS.device, ''));
+    } catch (error) {
+      showVoiceError(microphoneError(error));
+      return;
+    }
+
+    voiceMode = true;
+    voicePhase = 'listening';
+    voiceNote = 'Gør tale klar …';
+    channel.send({ type: 'voice_start' });
+    update();
+  }
+
+  async function stopVoice(reason = '') {
+    if (!voiceMode) return;
+    voiceMode = false;
+    stopSpeaking();
+    await voice.stop();
+    channel.send({ type: 'voice_stop' });
+    voiceNote = '';
+    if (reason) showVoiceError(reason);
+    update();
+  }
+
+  function stopSpeaking() {
+    voice.stopPlayback(false);
+    audioFor = null;
+  }
+
+  // Brugeren begynder at tale. Taler assistenten, stopper afspilningen med det samme i browseren, og svaret stoppes på serveren
+  // (afbrydelse). Venter et kald på godkendelse, er det svaret på det: spørgsmålet stopper, men resten af svaret læses stadig op.
+  function speechStarted() {
+    if (!voiceMode) return;
+    if (pending.size > 0) {
+      const current = audioFor;
+      voice.stopPlayback(false);
+      if (current !== null) voice.startPlayback(audioRate);
+    } else {
+      const talking = audioFor !== null || speakingId !== null;
+      stopSpeaking();
+      if ((answer && !answer.stopping) || talking) {
+        channel.send({ type: 'interrupt' });
+        if (answer) answer.stopping = true;
+      }
+
+      speakingId = null;
+    }
+
+    channel.send({ type: 'speech_start', conversationId, projectId: newProjectId() });
+    voicePhase = 'hearing';
+    voiceNote = '';
+    update();
+  }
+
+  function speechEnded() {
+    if (!voiceMode) return;
+    channel.send({ type: 'speech_end', conversationId, projectId: newProjectId() });
+    voicePhase = 'transcribing';
+    update();
+  }
+
+  // Ytringen var baggrundslyd (fx musik uden pauser), eller den håndfri tilstand stoppede midt i den: api glemmer lyden.
+  function speechCancelled() {
+    channel.send({ type: 'speech_cancel' });
+    if (!voiceMode) return;
+    voicePhase = 'listening';
+    update();
+  }
+
+  // Svar på voice_start: samtalens tilstand og om tale ind og tale ud er klar.
+  function voiceStatus(message) {
+    const chat = message.chat?.state;
+    idle = chat === 'no_model' || chat === 'server_inactive' ? chat : chat === 'failed' ? 'server_error' : 'ready';
+    if (!voiceMode) return;
+    const speechIn = message.speechIn?.state;
+    if (speechIn === 'no_model' || speechIn === 'server_inactive') {
+      stopVoice(speechIn === 'no_model'
+        ? 'Tale ind er ikke sat op. En administrator skal vælge en model til rollen Tale ind under Indstillinger → Modelroller.'
+        : 'Serveren til Tale ind er slået fra. En administrator kan slå den til under Indstillinger → AI-servere.');
+      return;
+    }
+
+    voiceNote = speechIn === 'failed' ? 'Tale ind svarer ikke lige nu. Prøv igen om lidt.'
+      : message.speechOut?.state !== 'ready' ? 'Svarene læses ikke op, fordi rollen Tale ud ikke er klar.'
+        : '';
+  }
+
+  // Det, brugeren sagde. Var det svaret på en godkendelse, lukkes kortet. Ellers bliver det en besked, og svaret begynder.
+  function transcript(message) {
+    // Ytringen er skrevet ned: assistenten lytter igen, også når den var svaret på en godkendelse.
+    voicePhase = 'listening';
+    if (message.forConfirmation) {
+      if (answer && typeof message.confirmation === 'boolean') {
+        for (const callId of [...pending]) closeConfirmation(answer, callId, message.confirmation ? 'Godkendt' : 'Afvist');
+        voiceNote = '';
+      } else {
+        voiceNote = message.text ? `Jeg hørte "${message.text}". Sig ja eller nej, eller brug knapperne.` : '';
+      }
+
+      return;
+    }
+
+    if (!message.text) return; // Ingen ord: assistenten lytter videre.
+    if (answer) {
+      // Det afbrudte svar er ikke meldt færdigt endnu: det afsluttes her, og serverens assistant_done ignoreres.
+      ignoreDone.add(answer.id ?? '');
+      finishAnswer('cancelled');
+    }
+
+    welcome.hidden = true;
+    appendUserMessage(message.text, [], true);
+    answer = createAnswer();
+    scrollToEnd(true);
+  }
+
+  function showVoiceError(text) {
+    if (!voiceError) return;
+    clearTimeout(errorTimer);
+    voiceError.textContent = text;
+    voiceError.hidden = false;
+    errorTimer = setTimeout(hideVoiceError, 12000);
+  }
+
+  function hideVoiceError() {
+    if (voiceError) voiceError.hidden = true;
+  }
+
+  function updateVoice(busy, blocked, open) {
+    if (voiceButton) {
+      voiceButton.hidden = !voiceAllowed;
+      voiceButton.disabled = !voiceMode && (!open || blocked);
+      voiceButton.setAttribute('aria-pressed', String(voiceMode));
+      voiceButton.classList.toggle('btn-recording', voiceMode);
+      const label = voiceMode ? 'Stop den håndfri samtale' : `Tal med ${root.dataset.assistantName}`;
+      voiceButton.setAttribute('aria-label', label);
+      voiceButton.title = label;
+    }
+
+    if (!voicePanel) return;
+    voicePanel.hidden = !voiceMode;
+    const phase = pending.size > 0 ? 'confirming' : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
+    voicePanel.dataset.phase = phase;
+    const [title, hint] = VOICE_TEXT[phase] ?? VOICE_TEXT.listening;
+    voiceText.textContent = title;
+    // Er oplæsningen slået fra, står det i panelet, så det ikke ligner en fejl, at svaret ikke høres.
+    const silent = !speakerOn && (phase === 'listening' || phase === 'answering') ? SPEAKER_OFF_TEXT : '';
+    voiceHint.textContent = voiceNote || silent || hint;
+    speakerButton.setAttribute('aria-pressed', String(speakerOn));
+    speakerButton.title = speakerOn ? 'Læs ikke svarene op' : 'Læs svarene op';
+    speakerButton.setAttribute('aria-label', speakerButton.title);
+    speakerButton.querySelector('use').setAttribute('href', `${ICONS}#${speakerOn ? 'volume-2' : 'volume-x'}`);
+  }
+
+  function update() {
+    const busy = answer !== null;
+    const blocked = idle === 'no_model' || idle === 'server_inactive';
+    const open = channel.isOpen;
+    const listening = voiceMode && !busy && audioFor === null && idle !== 'offline' && idle !== 'connecting';
+    const state = pending.size > 0 ? 'confirming' : audioFor !== null ? 'speaking' : busy ? 'answering' : listening ? voicePhase : idle;
+    chip.dataset.state = state;
+    chip.querySelector('[data-chat-state-text]').textContent = STATE_TEXT[state] ?? STATE_TEXT.ready;
+    updateVoice(busy, blocked, open);
+    input.disabled = !open || blocked;
+    sendButton.hidden = busy;
+    sendButton.disabled = !open || blocked || input.value.trim() === '' || uploading > 0;
+    if (attachButton) attachButton.disabled = !open || blocked || attachments.length >= MAX_ATTACHMENTS;
+    stopButton.hidden = !busy;
+    stopButton.disabled = !busy || answer.stopping;
+    if (newButton) {
+      newButton.hidden = log.childElementCount === 0;
+      newButton.disabled = busy;
+    }
+  }
+
+  // Markdown vises igen højst én gang pr. skærmbillede, mens svaret streames.
+  function scheduleRender() {
+    if (!answer || answer.frame) return;
+    const current = answer;
+    current.frame = requestAnimationFrame(() => {
+      current.frame = 0;
+      const stick = nearBottom();
+      current.content.innerHTML = renderMarkdown(current.text);
+      if (stick) scrollToEnd(true);
+    });
+  }
+
+  function appendUserMessage(text, files, spoken = false) {
+    const { element, bubble, meta } = createMessage('user');
+    bubble.classList.add('msg-text');
+    bubble.textContent = text;
+    if (files.length > 0) bubble.after(attachmentLinks(files));
+    addTime(meta, new Date());
+    if (spoken) meta.append(spokenMark());
+    log.append(element);
+  }
+
+  // "Sagt" ved en besked fra tale ind, som i views/Assistant/_Message.cshtml.
+  function spokenMark() {
+    const mark = block('span', 'Sagt', 'msg-source');
+    mark.prepend(icon('mic'));
+    return mark;
+  }
+
+  // Vedhæftede filer som links til filerne under Dokumenter, som i views/Assistant/_Message.cshtml.
+  function attachmentLinks(files) {
+    const list = document.createElement('ul');
+    list.className = 'msg-attachments';
+    for (const file of files) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.className = 'chip chip-file';
+      link.href = `${documentUrl}/${encodeURIComponent(file.id)}`;
+      link.title = file.path;
+      link.append(icon('paperclip'), document.createTextNode(file.name));
+      item.append(link);
+      list.append(item);
+    }
+
+    return list;
+  }
+
+  async function attach(file) {
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      showAttachment({ name: file.name, error: `Du kan højst vedhæfte ${MAX_ATTACHMENTS} filer til en besked.` });
+      return;
+    }
+
+    const entry = showAttachment({ name: file.name, uploading: true });
+    attachments.push(entry);
+    uploading++;
+    update();
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const response = await fetch(form.dataset.attachUrl, {
+        method: 'POST',
+        body,
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', RequestVerificationToken: requestToken() }
+      });
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.id) {
+        Object.assign(entry, { id: data.id, name: data.name, path: data.path });
+        renderAttachment(entry);
+      } else {
+        failAttachment(entry, data?.error ?? 'Filen kunne ikke vedhæftes.');
+      }
+    } catch {
+      failAttachment(entry, 'Ingen forbindelse til serveren. Prøv igen.');
+    } finally {
+      uploading--;
+      update();
+    }
+  }
+
+  // En vedhæftning over tekstfeltet: navnet, "uploader …" eller fejlen, og en knap, der fjerner den.
+  function showAttachment(entry) {
+    entry.element = document.createElement('li');
+    entry.element.className = 'chip chip-file';
+    attachmentList.append(entry.element);
+    attachmentList.hidden = false;
+    renderAttachment(entry);
+    if (entry.error) failAttachment(entry, entry.error);
+    return entry;
+  }
+
+  function renderAttachment(entry) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'chip-remove';
+    remove.setAttribute('aria-label', `Fjern ${entry.name}`);
+    remove.append(icon('x'));
+    remove.addEventListener('click', () => {
+      attachments = attachments.filter((x) => x !== entry);
+      entry.element.remove();
+      attachmentList.hidden = attachmentList.childElementCount === 0;
+      update();
+    });
+    const name = document.createElement('span');
+    name.textContent = entry.uploading && !entry.id ? `${entry.name} (uploader …)` : entry.name;
+    entry.element.dataset.state = entry.id ? 'ready' : 'uploading';
+    entry.element.replaceChildren(icon('paperclip'), name, remove);
+  }
+
+  function failAttachment(entry, message) {
+    attachments = attachments.filter((x) => x !== entry);
+    entry.element.dataset.state = 'failed';
+    entry.element.replaceChildren(icon('circle-alert'), document.createTextNode(`${entry.name}: ${message}`));
+    setTimeout(() => {
+      entry.element.remove();
+      attachmentList.hidden = attachmentList.childElementCount === 0;
+    }, 8000);
+  }
+
+  function clearAttachments() {
+    attachments = [];
+    attachmentList.replaceChildren();
+    attachmentList.hidden = true;
+  }
+
+  // Kilderne fra dokumenterne under svaret: nummeret, som svaret henviser til, og et link til afsnittet i filen.
+  function showSources(container, sources) {
+    if (!sources?.length) return;
+    const title = document.createElement('span');
+    title.className = 'msg-sources-title';
+    title.textContent = 'Kilder';
+    const list = document.createElement('ol');
+    for (const source of sources) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = `${documentUrl}/${encodeURIComponent(source.fileId)}?afsnit=${source.ordinal}`;
+      link.title = source.excerpt;
+      const number = document.createElement('span');
+      number.className = 'source-number';
+      number.textContent = `[${source.number}]`;
+      link.append(number, document.createTextNode(` ${source.path}`));
+      item.append(link);
+      if (source.heading) {
+        const heading = document.createElement('span');
+        heading.className = 'muted';
+        heading.textContent = ` · ${source.heading}`;
+        item.append(heading);
+      }
+
+      list.append(item);
+    }
+
+    container.replaceChildren(title, list);
+    container.hidden = false;
+  }
+
+  // Svaret har værktøjskaldene først (skjult, til der kommer et) og så teksten, som i views/Assistant/_Message.cshtml.
+  function createAnswer() {
+    const { element, bubble, meta } = createMessage('assistant');
+    element.classList.add('msg-streaming');
+    bubble.innerHTML =
+      '<div class="tool-activity" hidden></div>' +
+      '<div class="markdown"><span class="typing" role="img" aria-label="Assistenten skriver"><span></span><span></span><span></span></span></div>' +
+      '<div class="msg-sources" hidden></div>';
+    log.append(element);
+    return {
+      id: null,
+      text: '',
+      element,
+      activity: bubble.querySelector('.tool-activity'),
+      content: bubble.querySelector('.markdown'),
+      sources: bubble.querySelector('.msg-sources'),
+      meta,
+      frame: 0,
+      stopping: false,
+      calls: new Map()
+    };
+  }
+
+  function createMessage(role) {
+    const element = document.createElement('article');
+    element.className = `msg msg-${role}`;
+    element.innerHTML =
+      `<span class="msg-avatar" aria-hidden="true"${role === 'user' ? '' : ' data-assistant-avatar'}><svg class="icon icon-s"><use href="${ICONS}#${role === 'user' ? 'user' : 'audio-lines'}"></use></svg></span>` +
+      '<div class="msg-body"><div class="msg-bubble"></div><div class="msg-meta"></div></div>';
+    if (role !== 'user') setAvatar(element.querySelector('.msg-avatar'), currentAvatarUrl());
+    return { element, bubble: element.querySelector('.msg-bubble'), meta: element.querySelector('.msg-meta') };
+  }
+
+  function rememberConversation(id) {
+    document.cookie = `${cookieName}=${encodeURIComponent(id)}; path=/; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+  }
+
+  function forgetConversation() {
+    document.cookie = `${cookieName}=; path=/; max-age=0; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+  }
+
+  // Projektet sendes kun, mens samtalen er ny. Bagefter hører samtalen til projektet i api.
+  function newProjectId() {
+    return conversationId ? null : projectId;
+  }
+
+  // Ny samtale uden projekt: projektet skjules, og adressen bliver /Assistant.
+  function leaveProject() {
+    projectId = null;
+    for (const element of root.querySelectorAll('[data-project]')) element.hidden = true;
+    if (location.search) history.replaceState(null, '', '/Assistant');
+  }
+}
+
+function addTime(meta, date) {
+  const time = document.createElement('time');
+  time.dateTime = date.toISOString();
+  time.textContent = timeFormat.format(date);
+  meta.prepend(time);
+}
+
+function addStatus(meta, text) {
+  meta.append(block('span', text, 'msg-status'));
+}
+
+function addText(meta, text) {
+  meta.append(block('span', text));
+}
+
+function label(text) {
+  return block('div', text, 'tool-call-label');
+}
+
+function block(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function pretty(value) {
+  return JSON.stringify(value ?? {}, null, 2);
+}
+
+// Et resultat er JSON, men kan være afkortet. Så vises teksten, som den er.
+function prettyText(text) {
+  try {
+    return pretty(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
+
+function nearBottom() {
+  return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
+}
+
+function scrollToEnd(force) {
+  if (force || nearBottom()) window.scrollTo({ top: document.documentElement.scrollHeight });
+}
+
+// Et ikon fra lib/lucide/icons.svg som SVG-element (ingen innerHTML med tekst fra serveren).
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon icon-s');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `${ICONS}#${name}`);
+  svg.append(use);
+  return svg;
+}

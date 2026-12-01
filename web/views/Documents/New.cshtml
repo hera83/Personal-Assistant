@@ -1,0 +1,38 @@
+@model web.ViewModels.Documents.NewDocumentsViewModel
+@{
+    ViewData["Title"] = "Ny fil";
+}
+<partial name="_Header" model='"Folders"' />
+<a class="back-link" asp-action="Index" asp-route-id="@Model.FolderId">
+    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.FolderPath
+</a>
+<form asp-action="New" method="post" class="form">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="FolderId" />
+    <input type="hidden" asp-for="FolderPath" />
+    <section class="card">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-plus"></use></svg>
+            <h2>Ny fil i @Model.FolderPath</h2>
+        </div>
+        <div class="field">
+            <label asp-for="Name"></label>
+            <input asp-for="Name" autocomplete="off" maxlength="200" />
+            <span class="field-hint">Slut navnet med .md (Markdown), .txt (tekst) eller .csv (CSV).</span>
+            <span asp-validation-for="Name"></span>
+        </div>
+        <label for="Content" class="sr-only">Indhold</label>
+        <partial name="_Editor" model='("markdown", "Content", Model.Content)' />
+        <span asp-validation-for="Content"></span>
+    </section>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-action="Index" asp-route-id="@Model.FolderId">Annullér</a>
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Opret fil
+        </button>
+    </div>
+</form>
+
+@section Scripts {
+    <script type="module" src="~/js/documents.js" asp-append-version="true"></script>
+}

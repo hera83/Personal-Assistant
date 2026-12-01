@@ -1,0 +1,47 @@
+@model web.ViewModels.Projects.DetailsProjectsViewModel
+@* Fanen Noter: noterne kommer med i projektets samtaler. *@
+<section class="card" aria-labelledby="notes-title">
+    <div class="card-header">
+        <div>
+            <h2 id="notes-title">Noter</h2>
+            <p class="muted small">Assistenten får noterne med i projektets samtaler, de nyeste først.</p>
+        </div>
+    </div>
+    <form asp-action="AddNote" asp-route-id="@Model.Id" method="post" class="form project-note-form">
+        <div class="field">
+            <label asp-for="NewNote.Text"></label>
+            <textarea asp-for="NewNote.Text" rows="3" maxlength="4000" placeholder="Fx Kunden vil have login med MitID i første version."></textarea>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Gem note
+            </button>
+        </div>
+    </form>
+    @if (Model.Notes.Count == 0)
+    {
+        <p class="muted">Ingen noter endnu.</p>
+    }
+    else
+    {
+        <ul class="project-notes">
+            @foreach (var note in Model.Notes)
+            {
+                <li class="project-note">
+                    <p class="project-note-text">@note.Text</p>
+                    <span class="project-meta">@note.WhenText</span>
+                    <span class="project-note-actions">
+                        <a class="btn btn-ghost btn-icon" asp-action="EditNote" asp-route-id="@Model.Id" asp-route-noteId="@note.Id" aria-label="Ret noten" title="Ret">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                        <form asp-action="DeleteNote" asp-route-id="@Model.Id" asp-route-noteId="@note.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet noten" title="Slet" data-confirm="Slet noten?">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</section>

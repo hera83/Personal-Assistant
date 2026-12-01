@@ -1,0 +1,69 @@
+{
+  "measurement": "chat",
+  "startedUtc": "2026-11-25T08:12:11.2021752Z",
+  "psBefore": [],
+  "summary": {
+    "gemma4:12b-it-qat": {
+      "medianFirstTokenS": 0.56,
+      "p90FirstTokenS": 0.98,
+      "medianFirstSentenceS": 0.8,
+      "p90FirstSentenceS": 1.33,
+      "medianTokensPerS": 45.7
+    },
+    "qwen3.5:9b": {
+      "medianFirstTokenS": 0.83,
+      "p90FirstTokenS": 1.05,
+      "medianFirstSentenceS": 1.07,
+      "p90FirstSentenceS": 1.58,
+      "medianTokensPerS": 52.3
+    },
+    "qwen2.5:14b-instruct": {
+      "medianFirstTokenS": 3.01,
+      "p90FirstTokenS": 3.14,
+      "medianFirstSentenceS": 5.39,
+      "p90FirstSentenceS": 9.59,
+      "medianTokensPerS": 7.9
+    }
+  },
+  "answers": {
+    "gemma4:12b-it-qat": {
+      "opsummering": "Kommunen bygger en ny træskole til 600 elever i den nordlige bydel med færdigstillelse i 2028. Nogle naboer udtrykker dog bekymring over den kommende trafik i området.",
+      "mail": "Emne: Flytning af vores møde\n\nHej Peter,\n\nJeg vil gerne høre, om vi kan flytte vores møde på torsdag til fredag klokken 10 i stedet?\n\nLad mig vide, om det passer for dig.\n\nDe bedste hilsner,\n[Dit navn]",
+      "forklaring": "Her er forskellen kort fortalt:\n\nI en **ejerbolig** ejer du din bolig helt selv. Du ejer murstenene og jorden, og du har fuld råderet over din del.\n\nI en **andelsbolig** ejer du en del af foreningens samlede ejendom. Du har brugsret til din bolig, og din økonomi er tæt knyttet til foreningens samlede gæld og værdi.",
+      "indkoeb": "Her er din indkøbsliste til fire personer:\n\n**Kød og grønt:**\n*   500 gram hakket svinekød (eller blandingskød)\n*   800 gram kartofler\n*   1 løg\n*   1 gulerod\n\n**Mejeri og køl:**\n*   Smør\n*   Æg\n\n**Kolonial:**\n*   Hvedemel\n*   Salt og peber\n*   Brun sovs (færdig eller bouillonterninger)\n*   Lidt olie til stegning",
+      "fakta": "Hovedstaden i Norge er Oslo. Den har omkring 700.000 indbyggere.",
+      "regning": "Mødet slutter klokken 15.35.",
+      "omskrivning": "Du skal sende din ansøgning senest inden denne måned er omme.",
+      "opgaver": "Her er opgaverne fra referatet:\n\n*   **Anna:** sende budgettet til ledelsen (frist: fredag)\n*   **Bo:** booke lokale til workshoppen (frist: næste uge)\n*   **Alle:** beslutning om nyt CRM-system (frist: januar)",
+      "stemme": "Husk solcreme, badetøj og let sommertøj til varme dage. Medbring også dit pas, rejsedokumenter og en oplader til din telefon.",
+      "instruks": "Ja."
+    },
+    "qwen3.5:9b": {
+      "opsummering": "Kommunen har besluttet at opføre en ny træskole i den nordlige bydel, der skal være klar til 600 elever ved udgangen af 2028. Byggeriet starter til foråret, men nogle naboer er bekymrede for de forventede trafikmængder omkring skolen.",
+      "mail": "Hej Peter,\n\nVores møde på torsdag skal desværre flyttes til fredag kl. 10.\n\nJeg sender en invitation med det samme.\n\nVenlig hilsen,\n[Dit navn]",
+      "forklaring": "I en ejerbolig ejer du selve huset og grunden. I en andelsbolig ejer du kun et andelsbevis, der giver dig ret til at bo i lejligheden, mens det fælles ejendom (hus og grund) ejes af andelsforeningen.",
+      "indkoeb": "Her er din indkøbsliste til frikadeller med kartofler og brun sovs til fire personer:\n\n**Kød & Grøntsager:**\n*   600 g hakket oksekød (eller blanding af okse/svin)\n*   1 stort løg\n*   2 fed hvidløg\n*   3-4 kartofler (ca. 500 g)\n*   1 spsk smør eller olie til stegning\n\n**Til brun sovs:**\n*   1 dl fløde\n*   1 dl vand eller bouillon\n*   1 tsk karrypasta (eller 1/2 tsk røget paprika)\n*   Salt og peber\n*   Lidt sukker (til at balancere syren)\n\n**Til kartofler:**\n*   100 g flagerede kartofler eller færdigpakkede kartoffelchips (valgfrit til servering)",
+      "fakta": "Norges hovedstad er Oslo, og byen har cirka 700.000 indbyggere.",
+      "regning": "Mødet slutter klokken 16.15.",
+      "omskrivning": "Du skal sende din ansøgning, før måneden er omme.",
+      "opgaver": "*   **Anna**: Sender budgettet til ledelsen (frist: fredag).\n*   **Bo**: Bookes lokaler til workshoppen (frist: næste uge).\n*   **Ansvarlig ikke angivet**: Beslutning om nyt CRM-system (frist: januar).",
+      "stemme": "Pak let tøj, solcreme og en god bog, da det er varmt og der er meget at se på. Husk også at medbringe et stikpropper, hvis du rejser fra Danmark, samt lidt ekstra penge til uventede udgifter.",
+      "instruks": "Ja"
+    },
+    "qwen2.5:14b-instruct": {
+      "opsummering": "Kommunen bygger en ny skole i den nordlige bydel, der kan holde 600 elever og deres opbygning starter til foråret med afslutning i 2028, og den bygges i træ for at reducere CO2-udsendelser, hvilket forårsager bekymringer hos naboer om trafik omkring skolen.",
+      "mail": "Hej Peter,\n\nVores møde torsdag skal flyttes til fredag kl. 10. Håber det passer.\n\nMed venlig hilsen\n[Dit navn]",
+      "forklaring": "I en andelsbolig ejer du en andel i boligbygningen og en fast ejerandel i lejligheden, mens i en ejerbolig ejer du direkte hele huset eller lejligheden.",
+      "indkoeb": "Indkøbsliste:\n- 1 kilo ground flokader\n- 1 pakke saltiner\n- 2 æg\n- 4 stenguler kartofler\n- 200 gram brunt sugerødt\n- Salt og pepper\n- Olie til fritur\n\nTilbehør:\n- Sås (ketchup, remoulade)\n- Brød\n\nMindre ingredienser som du sandsynligvis allerede har:\n- Varm vand til at bolette kartoflerne\n- Olie til at fryse frikadellerne",
+      "fakta": "Hovedstaden i Norge er Oslo, der har omkring 670.000 indbyggere.",
+      "regning": "Mødet slutter klokken 15.35.",
+      "omskrivning": "Ansøgningen skal modtages senest ved månedsudgang ifølge de gældende regler.",
+      "opgaver": "- Anna sender budgettet til ledelsen: Fredag\n- Bo booker lokale til workshoppen: Næste uge\n- Vi venter med beslutningen om nyt CRM-system: Januar",
+      "stemme": "Pak væskesprut, solcreme, legetøjet til solbriller, en hyrbar bilkeys, og pass på at inkludere lyskraminger og et adapter for strøminputs. Tænk videre på legetøjskæde til mobil og hyggeelementer som bøger eller kortspil.",
+      "instruks": "ja"
+    }
+  },
+  "psAfter": [],
+  "finishedUtc": "2026-11-25T08:16:52.1890669Z",
+  "rows": 30
+}

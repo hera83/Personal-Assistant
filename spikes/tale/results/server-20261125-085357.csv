@@ -1,0 +1,6 @@
+﻿model;capabilities;coldWallS;loadS;warmFirstTokenS;promptTokensPerS;tokensPerS;sizeGb;vramGb;fullyInVram;contextLength;psBefore;error
+"gemma4:12b-it-qat";"completion vision audio tools thinking";44.184;43.673;0.22;254.005;47.569;8.081;8.081;True;32768;"[]";
+"qwen3.5:9b";"completion vision tools thinking";42.61;42.003;0.687;71.029;49.409;6.924;6.924;True;32768;"[]";
+"qwen2.5:14b-instruct";"completion tools";58.547;56.079;1.489;32.8;10.833;16.426;15.277;False;32768;"[]";
+"gemma4:e4b-it-qat";"completion vision audio tools thinking";33.968;33.367;0.14;318.716;60.255;3.546;3.546;True;32768;"[]";
+"lfm3-omni:2b";"completion vision audio speech tools";14.888;14.658;0.116;559.898;130.054;2.603;2.603;True;32768;"[]";

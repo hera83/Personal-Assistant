@@ -1,0 +1,17 @@
+@model web.ViewModels.Notifications.OpenNotificationsViewModel
+@{
+    ViewData["Title"] = "Åbner notifikationen";
+}
+@* En push åbner siden. js/notification-open.js sender formularen med det samme, så notifikationen markeres som læst (POST). *@
+<div class="page-header">
+    <div>
+        <h1>Åbner notifikationen …</h1>
+        <p>Et øjeblik.</p>
+    </div>
+</div>
+<form asp-action="Open" asp-route-id="@Model.Id" method="post" data-auto-submit>
+    <button type="submit" class="btn btn-primary">Åbn notifikationen</button>
+</form>
+@section Scripts {
+    <script type="module" src="~/js/notification-open.js" asp-append-version="true"></script>
+}

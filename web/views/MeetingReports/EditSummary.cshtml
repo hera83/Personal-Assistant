@@ -1,0 +1,31 @@
+@model web.ViewModels.MeetingReports.EditSummaryMeetingReportsViewModel
+@{
+    ViewData["Title"] = "Ret referatet";
+}
+<a class="back-link" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.MeetingTitle</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Resuméet og hovedpunkterne i referatet af <strong>@Model.MeetingTitle</strong>.</p>
+    </div>
+</div>
+<form asp-action="EditSummary" asp-route-id="@Model.MeetingId" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Summary"></label>
+        <textarea asp-for="Summary" class="input" rows="8"></textarea>
+        <span asp-validation-for="Summary"></span>
+    </div>
+    <div class="field">
+        <label asp-for="KeyPoints"></label>
+        <textarea asp-for="KeyPoints" class="input" rows="6" aria-describedby="keypoints-hint"></textarea>
+        <span class="field-hint" id="keypoints-hint">Skriv hvert punkt på sin egen linje.</span>
+        <span asp-validation-for="KeyPoints"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+        </button>
+        <a class="btn btn-ghost" asp-controller="Meetings" asp-action="Details" asp-route-id="@Model.MeetingId">Annuller</a>
+    </div>
+</form>

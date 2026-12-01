@@ -1,0 +1,70 @@
+@model web.ViewModels.Mail.ReadMailViewModel
+@{
+    ViewData["Title"] = Model.Subject;
+}
+<div class="page-header">
+    <div>
+        <p><a asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Mail</a></p>
+        <h1 class="mail-heading" id="mail-subject">@Model.Subject</h1>
+    </div>
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="inline-form">
+        <button type="submit" class="btn btn-ghost" data-confirm="Flyt mailen til papirkurven i postkassen?">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+        </button>
+    </form>
+</div>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+<article class="card mail-read" aria-labelledby="mail-subject">
+    <dl class="mail-meta">
+        <dt>Fra</dt><dd>@Model.From</dd>
+        @if (Model.ReplyTo is not null)
+        {
+            <dt>Svar til</dt><dd>@Model.ReplyTo</dd>
+        }
+        <dt>Til</dt><dd>@Model.To</dd>
+        @if (Model.Cc is not null)
+        {
+            <dt>Cc</dt><dd>@Model.Cc</dd>
+        }
+        <dt>Dato</dt><dd>@Model.TimeText</dd>
+    </dl>
+    @if (Model.Attachments.Count > 0)
+    {
+        <ul class="mail-attachments" aria-label="Vedhæftninger">
+            @foreach (var attachment in Model.Attachments)
+            {
+                <li>
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#paperclip"></use></svg>
+                    <span class="mail-attachment-name">@attachment.FileName</span>
+                    <span class="muted small">@attachment.SizeText</span>
+                    <a class="btn btn-ghost btn-s" asp-action="Attachment" asp-route-id="@Model.Id" asp-route-attachmentId="@attachment.Id">
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>Hent
+                    </a>
+                    @if (attachment.CanSave)
+                    {
+                        <form asp-action="SaveAttachment" asp-route-id="@Model.Id" asp-route-attachmentId="@attachment.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-s">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-input"></use></svg>Gem i Dokumenter
+                            </button>
+                        </form>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.IsPartial)
+    {
+        <p class="muted small">Mailen er for stor til at blive hentet. Åbn den i postkassen hos udbyderen.</p>
+    }
+    @if (Model.HtmlBody is not null)
+    {
+        @* Afsenderens HTML står som tekst i en template (Razor encoder den) og vises renset af js/mail.js uden billeder, styles og scripts. *@
+        <template data-mail-html>@Model.HtmlBody</template>
+        <div class="mail-html" data-mail-body hidden></div>
+        <p class="muted small" data-mail-images hidden>Billeder fra afsenderen vises ikke, så afsenderen ikke kan se, at mailen er åbnet.</p>
+    }
+    <div class="mail-text-body" data-mail-text>@Model.TextBody</div>
+</article>
+@section Scripts {
+    <script type="module" src="~/js/mail.js" asp-append-version="true"></script>
+}

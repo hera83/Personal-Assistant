@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using System.Text.Json;
+using api.Data.Models;
+using api.Infrastructure.AiAdapters.Dtos;
+using api.Infrastructure.Logging;
+using api.Managers.Conversations.Dtos;
+using api.Repositories.UserSettings.Dtos;
+using api.Tools;
+using Microsoft.Extensions.AI;
+
+namespace api.Managers.Conversations;
+
+/// <summary>Værktøjskaldene i et svar (tools.md regel 8-15): tilladelser, bekræftelse, timeout, fejl og adgangslog.</summary>
+public partial class ConversationManager
+{
+    /// <summary>Så meget af et resultat gemmes og vises i samtalen. Modellen får op til Tools:MaxResultChars.</summary>
+    private const int DisplayResultChars = 2000;
+
+    /// <summary>Et værktøjs funktion, som brugeren har adgang til, og tilladelsen, der gælder.</summary>
+    private sealed record AvailableTool(ITool Tool, AIFunction Function, ToolPermissionMode Mode);
+
+    /// <summary>Det, værktøjskaldene i ét svar deler. HasExternalContent kan blive sat undervejs.</summary>
+    private sealed class ToolCallState(Guid userId, Guid conversationId, Guid messageId, bool hasExternalContent, List<AvailableTool> tools,
+        Func<ToolConfirmationDto, CancellationToken, Task<bool>>? confirmAsync, ToolSettings settings, Guid? meetingId = null)
+    {
+        /// <summary>Mødet, når assistenten svarer i et møde (ConversationId er så Guid.Empty).</summary>
+        public Guid? MeetingId { get; } = meetingId;
+
+        public Guid UserId { get; } = userId;
+        public Guid ConversationId { get; } = conversationId;
+        public Guid MessageId { get; } = messageId;
+        public bool HasExternalContent { get; set; } = hasExternalContent;
+        public List<AvailableTool> Tools { get; } = tools;
+        public Func<ToolConfirmationDto, CancellationToken, Task<bool>>? ConfirmAsync { get; } = confirmAsync;
+        public ToolSettings Settings { get; } = settings;
+    }
+
+    /// <summary>
+    /// Funktionerne i de værktøjer, brugeren ikke har slået fra (og som ikke er slået fra for alle). Hukommelsens værktøjer følger
+    /// brugerens indstillinger (ConversationManager.Memory.cs).
+    /// </summary>
+    private async Task<List<AvailableTool>> AvailableToolsAsync(Guid userId, UserSettingDto settings, CancellationToken cancellationToken)
+    {
+        var mine = (await toolPermissions.GetForUserAsync(userId, cancellationToken)).ToDictionary(x => x.ToolName, x => x.Mode);
+        var disabled = (await toolPermissions.GetDisabledForAllAsync(cancellationToken)).ToHashSet();
+        var hidden = HiddenTools(settings);
+        var available = new List<AvailableTool>();
+        foreach (var tool in await tools.GetAllAsync(cancellationToken))
+        {
+            var mode = ToolPermissionRules.Effective(tool.DefaultMode, mine.TryGetValue(tool.Name, out var userMode) ? userMode : null, disabled.Contains(tool.Name),
+                tool.AlwaysConfirm);
+            if (hidden.Contains(tool.Name) || mode == ToolPermissionMode.Off || !await tool.IsAvailableAsync(userId, cancellationToken))
+            {
+                continue;
+            }
+
+            available.AddRange(tool.Functions.Select(function => new AvailableTool(tool, function, mode)));
+        }
+
+        return available;
+    }
+
+    private async Task<ToolCallRecordDto> NewRecordAsync(AiToolCallDto toolCall, CancellationToken cancellationToken)
+    {
+        var found = await tools.FindFunctionAsync(toolCall.Name, cancellationToken);
+        return new ToolCallRecordDto
+        {
+            CallId = toolCall.Id,
+            Name = toolCall.Name,
+            ToolName = found?.Tool.Name ?? string.Empty,
+            DisplayName = found?.Tool.DisplayName ?? toolCall.Name,
+            Effect = found?.Tool.Effect,
+            Arguments = toolCall.Arguments
+        };
+    }
+
+    /// <summary>
+    /// Kører ét kald og returnerer resultatet til modellen. Bevidst undtagelse (tools.md regel 14): fejl i værktøjet fanges, logges og
+    /// gives til modellen som resultat, så svaret kan fortsætte. Kun Stop (annullering af svaret) går videre.
+    /// </summary>
+    private async Task<string> ExecuteToolCallAsync(ToolCallState state, AiToolCallDto toolCall, ToolCallRecordDto record, CancellationToken cancellationToken)
+    {
+        var available = state.Tools.FirstOrDefault(x => x.Function.Name == toolCall.Name);
+        if (available is null)
+        {
+            return Refuse(record, await tools.FindFunctionAsync(toolCall.Name, cancellationToken) is null
+                ? $"Funktionen {toolCall.Name} findes ikke."
+                : "Værktøjet er slået fra.");
+        }
+
+        var tool = available.Tool;
+        record.RequiresConfirmation = ToolPermissionRules.RequiresConfirmation(tool.Effect, available.Mode, state.HasExternalContent);
+        if (record.RequiresConfirmation)
+        {
+            var approved = state.ConfirmAsync is not null && await state.ConfirmAsync(new ToolConfirmationDto
+            {
+                MessageId = state.MessageId,
+                CallId = record.CallId,
+                Name = record.Name,
+                DisplayName = record.DisplayName,
+                Description = await tool.DescribeCallAsync(toolCall.Name, toolCall.Arguments,
+                    new ToolContext(state.UserId, state.ConversationId, state.HasExternalContent, state.MeetingId), cancellationToken) ?? record.DisplayName,
+                Arguments = toolCall.Arguments
+            }, cancellationToken);
+            record.Approved = approved;
+            if (!approved)
+            {
+                return Refuse(record, "Brugeren afviste handlingen.");
+            }
+        }
+
+        if (tool.Effect == ToolEffect.Change)
+        {
+            logger.LogAudit("ToolCall", $"Tool:{tool.Name}", state.UserId.ToString());
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            var arguments = ToArguments(toolCall.Arguments);
+            arguments.Context = new Dictionary<object, object?>
+            {
+                [typeof(ToolContext)] = new ToolContext(state.UserId, state.ConversationId, state.HasExternalContent, state.MeetingId)
+            };
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(state.Settings.Timeout);
+            var result = ToJson(await available.Function.InvokeAsync(arguments, timeout.Token));
+            record.Ok = true;
+            record.Result = Truncate(result, DisplayResultChars);
+            if (tool.ReturnsExternalContent && !state.HasExternalContent)
+            {
+                state.HasExternalContent = true;
+                if (state.ConversationId != Guid.Empty)
+                {
+                    await conversations.MarkExternalContentAsync(state.UserId, state.ConversationId, CancellationToken.None);
+                }
+            }
+
+            return Truncate(result, state.Settings.MaxResultChars);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("Tool {Function} did not answer within {Seconds} seconds", record.Name, state.Settings.Timeout.TotalSeconds);
+            return Refuse(record, $"Værktøjet svarede ikke inden for {state.Settings.Timeout.TotalSeconds:0} sekunder.");
+        }
+        catch (ToolException ex)
+        {
+            logger.LogWarning("Tool {Function} failed: {Message}", record.Name, ex.Message);
+            return Refuse(record, ex.Message);
+        }
+        catch (Exception ex) when (ex is ArgumentException or JsonException)
+        {
+            logger.LogWarning("Tool {Function} got invalid arguments: {Message}", record.Name, ex.Message);
+            return Refuse(record, $"Ugyldige argumenter: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Tool {Function} failed", record.Name);
+            return Refuse(record, "Værktøjet fejlede.");
+        }
+        finally
+        {
+            record.DurationMs = (int)stopwatch.ElapsedMilliseconds;
+        }
+    }
+
+    /// <summary>Et kald, der ikke blev kørt eller fejlede: modellen får fejlen som resultat.</summary>
+    private static string Refuse(ToolCallRecordDto record, string message)
+    {
+        record.Ok = false;
+        record.Error = message;
+        return JsonSerializer.Serialize(new { error = message }, ToolJson);
+    }
+
+    private static AIFunctionArguments ToArguments(JsonElement arguments)
+    {
+        if (arguments.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            return new AIFunctionArguments();
+        }
+
+        if (arguments.ValueKind != JsonValueKind.Object)
+        {
+            throw new ToolException("Ugyldige argumenter: forventede et JSON-objekt.");
+        }
+
+        return new AIFunctionArguments(arguments.EnumerateObject().ToDictionary(x => x.Name, x => (object?)x.Value.Clone()));
+    }
+
+    private static string ToJson(object? result) => result switch
+    {
+        null => "null",
+        JsonElement element => element.GetRawText(),
+        string text => text,
+        _ => JsonSerializer.Serialize(result, ToolJson)
+    };
+
+    private static string Truncate(string text, int length) => text.Length <= length ? text : text[..length] + " … (afkortet)";
+}

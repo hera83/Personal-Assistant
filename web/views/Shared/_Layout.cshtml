@@ -1,0 +1,176 @@
+@{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    // Notifikationer og Påmindelser er én side med to faner. Indstillingerne for notifikationer hører til Indstillinger (step 19).
+    var notificationsActive = controller is "Reminders" || (controller == "Notifications" && action != "Settings");
+    var settingsActive = controller is "Settings" or "Functions" or "AiServers" or "ModelRoles" or "WebSearch" or "McpServers" or "Mailbox"
+                         || (controller == "Notifications" && action == "Settings");
+    var displayName = User.FindFirst(UserClaimTypes.DisplayName)?.Value ?? User.Identity?.Name ?? string.Empty;
+    var initial = string.IsNullOrEmpty(displayName) ? "?" : displayName[..1].ToUpperInvariant();
+    string? Active(string name) => controller == name ? "active" : null;
+    // Det aktive menupunkt får aria-current="page", så skærmlæsere siger, at det er den side, man er på (step 24).
+    string? Current(bool active) => active ? "page" : null;
+}
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <partial name="_Head" />
+</head>
+<body>
+@if (isAuthenticated)
+{
+    @* Tastatur og skærmlæsere kan springe menuen over (step 24). *@
+    <a class="skip-link" href="#main">Gå til indhold</a>
+    <div class="app-shell">
+        <aside class="sidebar" id="sidebar" aria-label="Navigation">
+            @* Assistentens navn og billede fra Indstillinger sættes af js/appearance.js (views.md regel 3: layoutet kalder ikke api). *@
+            <a class="brand" asp-controller="Assistant" asp-action="Index">
+                <span class="brand-avatar" data-assistant-avatar="brand">
+                    <svg class="brand-mark" aria-hidden="true"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg>
+                </span>
+                <span class="brand-text">
+                    <span class="brand-name" data-assistant-label>Personlig assistent</span>
+                    <span class="brand-tagline" data-brand-tagline hidden>Personlig assistent</span>
+                </span>
+            </a>
+            <nav aria-label="Hovedmenu">
+                @* Et menupunkt vises først, når siden findes (step 03, Beslutninger). *@
+                <ul class="nav">
+                    <li>
+                        <a class="nav-item @Active("Assistant")" aria-current="@Current(controller == "Assistant")" asp-controller="Assistant" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-circle"></use></svg>Assistent
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Overview")" aria-current="@Current(controller == "Overview")" asp-controller="Overview" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#house"></use></svg>Overblik
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Calendar")" aria-current="@Current(controller == "Calendar")" asp-controller="Calendar" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar-days"></use></svg>Kalender
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @(notificationsActive ? "active" : null)" aria-current="@Current(notificationsActive)" asp-controller="Notifications" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Notifikationer
+                            <span class="nav-badge" data-notification-badge hidden></span>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Mail")" aria-current="@Current(controller == "Mail")" asp-controller="Mail" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mail"></use></svg>Mail
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Projects")" aria-current="@Current(controller == "Projects")" asp-controller="Projects" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>Projekter
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Conversations")" aria-current="@Current(controller == "Conversations")" asp-controller="Conversations" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#messages-square"></use></svg>Samtaler
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Meetings")" aria-current="@Current(controller == "Meetings")" asp-controller="Meetings" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#calendar"></use></svg>Møder
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Documents")" aria-current="@Current(controller == "Documents")" asp-controller="Documents" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder"></use></svg>Dokumenter
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-item @Active("Memory")" aria-current="@Current(controller == "Memory")" asp-controller="Memory" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#brain"></use></svg>Hukommelse
+                        </a>
+                    </li>
+                    @* Indstillinger: Generelt, Soul, Privatliv og Funktioner for alle, AI-servere og Modelroller kun for administratorer. *@
+                    <li>
+                        <a class="nav-item @(settingsActive ? "active" : null)" aria-current="@Current(settingsActive)" asp-controller="Settings" asp-action="Index">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#settings"></use></svg>Indstillinger
+                        </a>
+                    </li>
+                    @if (User.IsInRole(UserClaimTypes.AdminRole))
+                    {
+                        <li class="nav-section">Administration</li>
+                        <li>
+                            <a class="nav-item @Active("Users")" aria-current="@Current(controller == "Users")" asp-controller="Users" asp-action="Index">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg>Brugere
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="status" data-status data-state="checking" role="status" aria-live="polite">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span class="status-lines">
+                        <span class="status-text" data-status-text>Forbinder …</span>
+                        <span class="status-detail" data-status-detail hidden></span>
+                    </span>
+                </div>
+                <details class="user-menu">
+                    <summary>
+                        <span class="avatar" aria-hidden="true">@initial</span>
+                        <span class="user-menu-name">@displayName</span>
+                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#chevron-down"></use></svg>
+                    </summary>
+                    <div class="user-menu-panel">
+                        <a class="menu-item" asp-controller="Home" asp-action="Install">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#download"></use></svg>Installér som app
+                        </a>
+                        <a class="menu-item" asp-controller="Account" asp-action="ChangePassword">
+                            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#key-round"></use></svg>Skift adgangskode
+                        </a>
+                        <form asp-controller="Account" asp-action="Logout" method="post">
+                            <button type="submit" class="menu-item">
+                                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#log-out"></use></svg>Log ud
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </aside>
+        <div class="nav-backdrop" data-nav-close></div>
+        <main class="main" id="main" tabindex="-1">
+            <div class="page">
+                @RenderBody()
+            </div>
+        </main>
+        <nav class="bottom-nav" aria-label="Hovedmenu på mobil">
+            <a class="bottom-nav-item @Active("Assistant")" aria-current="@Current(controller == "Assistant")" asp-controller="Assistant" asp-action="Index">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#message-circle"></use></svg>Assistent
+            </a>
+            <a class="bottom-nav-item @Active("Documents")" aria-current="@Current(controller == "Documents")" asp-controller="Documents" asp-action="Index">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder"></use></svg>Dokumenter
+            </a>
+            <a class="bottom-nav-item @(notificationsActive ? "active" : null)" aria-current="@Current(notificationsActive)" asp-controller="Notifications" asp-action="Index">
+                <span class="bottom-nav-icon">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>
+                    <span class="nav-badge" data-notification-badge hidden></span>
+                </span>
+                <span class="bottom-nav-label">Notifikationer</span>
+            </a>
+            <button type="button" class="bottom-nav-item" data-nav-open aria-controls="sidebar" aria-expanded="false">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#ellipsis"></use></svg>Mere
+            </button>
+        </nav>
+        @* Nye notifikationer vises kort nederst på siden (js/notifications.js). *@
+        <div class="toasts" data-toasts aria-live="polite"></div>
+    </div>
+    <script type="module" src="~/js/notifications.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/share.js" asp-append-version="true"></script>
+}
+else
+{
+    <main class="center-page">
+        @RenderBody()
+    </main>
+}
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
