@@ -108,6 +108,19 @@ public static class PcmAudioHelper
         return result;
     }
 
+    /// <summary>Det højeste udslag i PCM16 mono i dBFS (0 er fuldt udslag). -120 for stilhed og tom lyd.</summary>
+    public static double PeakDbfs(ReadOnlySpan<byte> pcm16)
+    {
+        var count = pcm16.Length / 2;
+        var peak = 0;
+        for (var i = 0; i < count; i++)
+        {
+            peak = Math.Max(peak, Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(pcm16[(i * 2)..])));
+        }
+
+        return peak == 0 ? -120 : 20 * Math.Log10(peak / 32768.0);
+    }
+
     /// <summary>Varigheden af PCM16 mono i millisekunder.</summary>
     public static int DurationMs(int pcm16Bytes, int sampleRate) => sampleRate <= 0 ? 0 : (int)((long)pcm16Bytes / 2 * 1000 / sampleRate);
 }

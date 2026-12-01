@@ -1,18 +1,40 @@
 // Afspilningskøen til oplæsningen (step 12): audio_start åbner køen, lyden (PCM16 mono) planlægges i forlængelse af hinanden, og
 // audio_end lukker den. stop() stopper alt med det samme (spiket: 113 ms fra tale til stilhed). Bruges af den håndfri samtale
 // (js/voice.js) og svarene i møder (js/meeting.js).
+//
+// Step 27: pause() sætter oplæsningen på pause, når brugeren begynder at tale, og resume() fortsætter, hvor den slap, hvis ytringen viste
+// sig at være ekko eller støj. Det, der ikke er spillet, gemmes (også lyd, der kommer under pausen), og stop() kasserer det.
 export function createPlayback(ensureContext, onEnd) {
   let context = null;
-  let nodes = [];
+  let entries = []; // { node, audio, at }: det, der er planlagt, og hvornår det begynder
+  let queued = []; // AudioBuffer: det, der venter på resume()
   let nextTime = 0;
   let sampleRate = 22050;
   let open = false;
+  let paused = false;
+  let active = false; // start() er kaldt, og onEnd er ikke meldt endnu
 
   function start(rate) {
     context = ensureContext();
     stop(false);
     sampleRate = rate || 22050;
     open = true;
+    active = true;
+  }
+
+  function schedule(audio) {
+    const node = context.createBufferSource();
+    node.buffer = audio;
+    node.connect(context.destination);
+    const at = Math.max(context.currentTime + 0.03, nextTime);
+    node.start(at);
+    nextTime = at + audio.duration;
+    const entry = { node, audio, at };
+    entries.push(entry);
+    node.onended = () => {
+      entries = entries.filter((x) => x !== entry);
+      finishIfDone();
+    };
   }
 
   function play(buffer) {
@@ -22,40 +44,85 @@ export function createPlayback(ensureContext, onEnd) {
     const audio = context.createBuffer(1, pcm.length, sampleRate);
     const data = audio.getChannelData(0);
     for (let i = 0; i < pcm.length; i++) data[i] = pcm[i] / 32768;
-    const node = context.createBufferSource();
-    node.buffer = audio;
-    node.connect(context.destination);
-    const at = Math.max(context.currentTime + 0.03, nextTime);
-    node.start(at);
-    nextTime = at + audio.duration;
-    nodes.push(node);
-    node.onended = () => {
-      nodes = nodes.filter((x) => x !== node);
-      if (!open && nodes.length === 0) onEnd?.();
-    };
+    if (paused) queued.push(audio);
+    else schedule(audio);
   }
 
-  // Der kommer ikke mere lyd. Køen spilles færdig.
+  // Der kommer ikke mere lyd. Køen spilles færdig (efter en pause, når den genoptages).
   function end() {
     open = false;
-    if (nodes.length === 0) onEnd?.();
+    finishIfDone();
+  }
+
+  function finishIfDone() {
+    if (!active || open || paused || entries.length > 0 || queued.length > 0) return;
+    active = false;
+    onEnd?.();
   }
 
   function stop(notify = true) {
-    const wasPlaying = open || nodes.length > 0;
+    const wasPlaying = open || entries.length > 0 || queued.length > 0;
     open = false;
-    for (const node of nodes) {
-      node.onended = null;
+    paused = false;
+    active = false;
+    for (const entry of entries) {
+      entry.node.onended = null;
       try {
-        node.stop();
+        entry.node.stop();
       } catch {
         // Allerede stoppet.
       }
     }
 
-    nodes = [];
+    entries = [];
+    queued = [];
     nextTime = 0;
     if (notify && wasPlaying) onEnd?.();
+  }
+
+  // Stopper lyden her og nu, men husker resten (også det, der er halvt spillet), så resume() kan fortsætte. Har køen ikke begyndt, er
+  // pausen husket til lyden kommer, så et svar, der begynder, mens brugeren taler, ikke høres.
+  function pause() {
+    if (paused) return;
+    paused = true;
+    if (!context) return;
+    const now = context.currentTime;
+    const rest = [];
+    for (const entry of entries) {
+      entry.node.onended = null;
+      try {
+        entry.node.stop();
+      } catch {
+        // Allerede stoppet.
+      }
+
+      const end = entry.at + entry.audio.duration;
+      if (end <= now) continue; // Var færdig
+      const played = Math.max(0, Math.floor((now - entry.at) * entry.audio.sampleRate));
+      if (played === 0) {
+        rest.push(entry.audio);
+        continue;
+      }
+
+      const left = entry.audio.length - played;
+      if (left <= 0) continue;
+      const tail = context.createBuffer(1, left, entry.audio.sampleRate);
+      tail.getChannelData(0).set(entry.audio.getChannelData(0).subarray(played));
+      rest.push(tail);
+    }
+
+    entries = [];
+    queued = [...rest, ...queued];
+    nextTime = 0;
+  }
+
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    const rest = queued;
+    queued = [];
+    for (const audio of rest) schedule(audio);
+    finishIfDone();
   }
 
   return {
@@ -63,8 +130,15 @@ export function createPlayback(ensureContext, onEnd) {
     play,
     end,
     stop,
+    pause,
+    resume,
+    get paused() {
+      return paused;
+    },
+    // Der er lyd i højttaleren nu (en pause tæller ikke): køen er åben, eller noget er planlagt.
     get playing() {
-      return open || nodes.length > 0 || (context !== null && context.currentTime < nextTime);
+      if (paused) return false;
+      return open || entries.length > 0 || (context !== null && context.currentTime < nextTime);
     }
   };
 }

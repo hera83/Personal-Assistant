@@ -34,8 +34,11 @@ public interface IConversationManager
     /// Tale ind: én ytring som PCM16 i 16 kHz mono bliver til tekst med rollen Tale ind. Lyden gemmes ikke.
     /// Er teksten et ja eller et nej, står svaret også i ConfirmationAnswer, så en bekræftelse kan besvares med stemmen. Med answer
     /// er ytringen svaret på en bekræftelse, og modellen får at vide, at den hører et kort svar.
+    /// Teksten kontrolleres (step 27): ingen ord, tekst på et andet sprog, en tekst der gentager sig og tekstning giver Empty eller
+    /// Filtered uden tekst. Med assistantSaid, det assistenten har sagt lige før, er en ytring, der kun gentager det, ekko (Filtered).
     /// </summary>
-    Task<TranscriptionResultDto> TranscribeAsync(Guid userId, ReadOnlyMemory<byte> pcm16, bool answer = false, CancellationToken cancellationToken = default);
+    Task<TranscriptionResultDto> TranscribeAsync(Guid userId, ReadOnlyMemory<byte> pcm16, bool answer = false, string? assistantSaid = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gemmer brugerens besked, streamer svaret fra rollen Samtale og gemmer det. Uden conversationId startes en ny samtale.

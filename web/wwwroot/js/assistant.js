@@ -113,10 +113,22 @@ function start(root) {
   let audioRate = 22050;
   const ignoreDone = new Set(); // svar, der er afsluttet her, før serverens assistant_done kom ('' = et svar uden id)
   let errorTimer = 0;
+  // Step 27: lytter først, når tale ind er klar (voice_status), så ytringer ikke venter bag en model, der indlæses. En ytring er åben fra
+  // speech_start til speech_end. Barge er fra brugeren begynder at tale, til api har skrevet ytringen ned: oplæsningen er på pause, og
+  // først en gyldig tekst stopper den, så ekko og støj ikke afbryder assistenten.
+  let voiceReady = false;
+  let utteranceOpen = false;
+  let utterancePlayback = false; // assistentens stemme var hørbar, da ytringen begyndte
+  let barge = false;
+  let bargeTimer = 0;
+  const BARGE_TIMEOUT_MS = 20000;
+  const NO_WORDS_REASONS = ['echo', 'not_danish', 'repeats', 'credit', 'no_speech'];
 
   const voice = createVoice({
     onSpeechStart: speechStarted,
-    onAudioFrame: (frame) => channel.sendAudio(frame),
+    onAudioFrame: (frame) => {
+      if (utteranceOpen) channel.sendAudio(frame);
+    },
     onSpeechEnd: speechEnded,
     onSpeechCancel: speechCancelled,
     onPlaybackEnd() {
@@ -131,10 +143,13 @@ function start(root) {
     onOpen() {
       // Modellen varmes op, så første svar ikke venter på, at den bliver indlæst. I den håndfri tilstand også tale ind og tale ud.
       idle = 'loading';
+      voiceReady = false;
       channel.send({ type: voiceMode ? 'voice_start' : 'warmup' });
       update();
     },
     onClose() {
+      utteranceOpen = false;
+      endBarge(false);
       stopSpeaking();
       if (answer) failAnswer({ message: 'Forbindelsen til serveren blev afbrudt.' });
       idle = 'offline';
@@ -285,6 +300,9 @@ function start(root) {
           audioFor = message.messageId;
           audioRate = message.sampleRate;
           voice.startPlayback(message.sampleRate);
+
+          // Brugeren taler eller venter på at blive skrevet ned: lyden gemmes, til det er afgjort, om svaret skal stoppes.
+          if (barge) voice.pausePlayback();
         }
         break;
       case 'audio_end':
@@ -302,6 +320,7 @@ function start(root) {
   }
 
   function handleError(message) {
+    endBarge(true);
     if (message.code === 'speech_unavailable') {
       stopVoice(message.message);
       return;
@@ -481,6 +500,7 @@ function start(root) {
     }
 
     voiceMode = true;
+    voiceReady = false;
     voicePhase = 'listening';
     voiceNote = 'Gør tale klar …';
     channel.send({ type: 'voice_start' });
@@ -490,6 +510,9 @@ function start(root) {
   async function stopVoice(reason = '') {
     if (!voiceMode) return;
     voiceMode = false;
+    voiceReady = false;
+    utteranceOpen = false;
+    endBarge(false);
     stopSpeaking();
     await voice.stop();
     channel.send({ type: 'voice_stop' });
@@ -503,33 +526,35 @@ function start(root) {
     audioFor = null;
   }
 
-  // Brugeren begynder at tale. Taler assistenten, stopper afspilningen med det samme i browseren, og svaret stoppes på serveren
-  // (afbrydelse). Venter et kald på godkendelse, er det svaret på det: spørgsmålet stopper, men resten af svaret læses stadig op.
+  // Brugeren begynder at tale. Taler assistenten, sættes oplæsningen på pause med det samme i browseren. Den stoppes først (og svaret
+  // på serveren), når api har skrevet ytringen ned, og den er en besked (transcript). Er den ekko eller støj, fortsætter oplæsningen, hvor
+  // den slap (step 27). Venter et kald på godkendelse, er ytringen svaret på det: spørgsmålet stopper, men resten af svaret læses op.
   function speechStarted() {
-    if (!voiceMode) return;
+    if (!voiceMode || !voiceReady) return;
+    utteranceOpen = true;
+
+    // Var assistentens stemme hørbar, da ytringen begyndte? Så sammenligner api teksten med det, assistenten har sagt (ekko).
+    utterancePlayback = voice.playing;
     if (pending.size > 0) {
       const current = audioFor;
       voice.stopPlayback(false);
       if (current !== null) voice.startPlayback(audioRate);
     } else {
-      const talking = audioFor !== null || speakingId !== null;
-      stopSpeaking();
-      if ((answer && !answer.stopping) || talking) {
-        channel.send({ type: 'interrupt' });
-        if (answer) answer.stopping = true;
-      }
-
-      speakingId = null;
+      barge = true;
+      voice.pausePlayback();
+      clearTimeout(bargeTimer);
+      bargeTimer = setTimeout(() => endBarge(true), BARGE_TIMEOUT_MS);
     }
 
-    channel.send({ type: 'speech_start', conversationId, projectId: newProjectId() });
+    channel.send({ type: 'speech_start', conversationId, projectId: newProjectId(), playback: utterancePlayback });
     voicePhase = 'hearing';
     voiceNote = '';
     update();
   }
 
   function speechEnded() {
-    if (!voiceMode) return;
+    if (!voiceMode || !utteranceOpen) return;
+    utteranceOpen = false;
     channel.send({ type: 'speech_end', conversationId, projectId: newProjectId() });
     voicePhase = 'transcribing';
     update();
@@ -537,10 +562,26 @@ function start(root) {
 
   // Ytringen var baggrundslyd (fx musik uden pauser), eller den håndfri tilstand stoppede midt i den: api glemmer lyden.
   function speechCancelled() {
-    channel.send({ type: 'speech_cancel' });
+    if (utteranceOpen) channel.send({ type: 'speech_cancel' });
+    utteranceOpen = false;
+    endBarge(true);
     if (!voiceMode) return;
     voicePhase = 'listening';
     update();
+  }
+
+  // Brugerens ytring er afgjort. resume: det var ekko eller støj, så oplæsningen fortsætter, hvor den slap. Ellers sagde brugeren noget,
+  // og oplæsningen stoppes (api stopper svaret, når teksten er gyldig).
+  function endBarge(resume) {
+    clearTimeout(bargeTimer);
+    if (!barge) return;
+    barge = false;
+    if (resume) {
+      voice.resumePlayback();
+    } else {
+      stopSpeaking();
+      speakingId = null;
+    }
   }
 
   // Svar på voice_start: samtalens tilstand og om tale ind og tale ud er klar.
@@ -549,6 +590,7 @@ function start(root) {
     idle = chat === 'no_model' || chat === 'server_inactive' ? chat : chat === 'failed' ? 'server_error' : 'ready';
     if (!voiceMode) return;
     const speechIn = message.speechIn?.state;
+    voiceReady = true;
     if (speechIn === 'no_model' || speechIn === 'server_inactive') {
       stopVoice(speechIn === 'no_model'
         ? 'Tale ind er ikke sat op. En administrator skal vælge en model til rollen Tale ind under Indstillinger → Modelroller.'
@@ -576,7 +618,17 @@ function start(root) {
       return;
     }
 
-    if (!message.text) return; // Ingen ord: assistenten lytter videre.
+    if (!message.text) {
+      // Ingen ord, eller api fandt ud af, at det var ekko eller noget, modellen fandt på: assistenten lytter videre og fortsætter oplæsningen.
+      // Var det ekko, lærer taleregistreringen, hvor højt det er, så det ikke afbryder igen.
+      if (utterancePlayback && NO_WORDS_REASONS.includes(message.reason)) voice.markEcho();
+
+      // Taler brugeren allerede igen, fortsætter oplæsningen først, når den ytring også er afgjort.
+      if (!utteranceOpen) endBarge(true);
+      return;
+    }
+
+    endBarge(false);
     if (answer) {
       // Det afbrudte svar er ikke meldt færdigt endnu: det afsluttes her, og serverens assistant_done ignoreres.
       ignoreDone.add(answer.id ?? '');
@@ -614,7 +666,7 @@ function start(root) {
 
     if (!voicePanel) return;
     voicePanel.hidden = !voiceMode;
-    const phase = pending.size > 0 ? 'confirming' : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
+    const phase = pending.size > 0 ? 'confirming' : barge ? voicePhase : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
     voicePanel.dataset.phase = phase;
     const [title, hint] = VOICE_TEXT[phase] ?? VOICE_TEXT.listening;
     voiceText.textContent = title;
@@ -631,8 +683,9 @@ function start(root) {
     const busy = answer !== null;
     const blocked = idle === 'no_model' || idle === 'server_inactive';
     const open = channel.isOpen;
-    const listening = voiceMode && !busy && audioFor === null && idle !== 'offline' && idle !== 'connecting';
-    const state = pending.size > 0 ? 'confirming' : audioFor !== null ? 'speaking' : busy ? 'answering' : listening ? voicePhase : idle;
+    const speaking = audioFor !== null && !barge;
+    const listening = voiceMode && !busy && !speaking && idle !== 'offline' && idle !== 'connecting';
+    const state = pending.size > 0 ? 'confirming' : barge ? voicePhase : speaking ? 'speaking' : busy ? 'answering' : listening ? voicePhase : idle;
     chip.dataset.state = state;
     chip.querySelector('[data-chat-state-text]').textContent = STATE_TEXT[state] ?? STATE_TEXT.ready;
     updateVoice(busy, blocked, open);

@@ -8,6 +8,12 @@ public enum TranscriptionOutcome
     /// <summary>Lyden var for kort, eller modellen hørte ingen ord.</summary>
     Empty,
 
+    /// <summary>
+    /// Modellen skrev noget, men det er ikke en besked fra brugeren: ekko af assistentens egen stemme, tekst på et andet sprog,
+    /// en tekst, der gentager sig, eller tekstning (Reason). Klienten lytter videre, som ved Empty.
+    /// </summary>
+    Filtered,
+
     /// <summary>Rollen Tale ind er ikke sat.</summary>
     NoModel,
 

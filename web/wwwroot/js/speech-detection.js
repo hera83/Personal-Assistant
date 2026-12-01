@@ -10,7 +10,11 @@
 //   der taler det meste af tiden, sætter det niveau, mens brugeren kun taler engang imellem. Det bryder kæden, hvor hver replik fra
 //   et fjernsyn, der tændes undervejs (eller er i en pause, da mikrofonen starter), blev hørt som tale og aldrig lærte baggrunden.
 // - -50 dB (-35 dB, indtil baggrunden er kendt, så et fjernsyn ikke er en ytring, lige når mikrofonen starter).
-// Mens assistenten læser op, skal talen være 8 dB højere, så højttaleren ikke afbryder den.
+// Mens assistenten læser op, skal talen være 8 dB højere, så højttaleren ikke afbryder den. Browserens ekkodæmpning fjerner ikke alt, så
+// tærsklen lærer også, hvor højt ekkoet er (step 27): den er mindst 6 dB over det niveau, 75 % af lyden de seneste 2 sekunders oplæsning
+// ligger under, og det huskes til næste oplæsning. Siger api, at en ytring var ekko (markEcho), er tærsklen under oplæsning 4 dB over den
+// ytrings højeste niveau, så det samme ekko ikke kommer igen. De første 400 ms af en oplæsning er ekkodæmperen ikke tilpasset, så der skal
+// talen være 10 dB højere endnu.
 //
 // Efter 60 ms over tærsklen (100 ms, mens assistenten læser op) er lyden en mulig ytring. Den bliver først en ytring, når der har
 // været 160 ms tale, og den et sted har været 9 dB over tærsklen. Så sendes den med lyden fra 200 ms før, og først da afbryder den
@@ -42,6 +46,15 @@ const STARTUP_MARGIN_DB = 18;
 const STARTUP_MIN_THRESHOLD_DB = -35;
 const MIN_THRESHOLD_DB = -50;
 const PLAYBACK_EXTRA_DB = 8;
+const ECHO_FRAMES = 100; // 2 s af oplæsningen
+const ECHO_READY_FRAMES = 25; // 0,5 s, før ekkoets niveau kendes
+const ECHO_PERCENTILE = 0.75;
+const ECHO_MARGIN_DB = 6;
+const PLAYBACK_GRACE_FRAMES = 20; // 400 ms
+const PLAYBACK_GRACE_DB = 10;
+const PLAYBACK_GAP_FRAMES = 50; // 1 s uden oplæsning: den næste oplæsning begynder forfra
+const ECHO_FEEDBACK_DECAY_DB = 0.005; // pr. ramme med oplæsning, dvs. 0,25 dB i sekundet
+const ECHO_FEEDBACK_BELOW_PEAK_DB = 2;
 const SPEECH_FRAMES = 8; // 160 ms tale, før det er en ytring
 const CLEAR_DB = 9; // og et sted 9 dB over tærsklen (over 60 ms)
 const CANDIDATE_FRAMES = 100; // 2 s: en mulig ytring, der ikke er blevet en ytring, glemmes
@@ -67,6 +80,12 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
   let room = []; // alt, der er hørt de seneste 30 s, også ytringer og oplæsning
   let roomLevel = -Infinity;
   let roomCountdown = 0;
+  let echo = []; // niveauerne (dB) under oplæsningen, de nyeste sidst
+  let echoLevel = -Infinity; // ekkoets niveau, husket fra den seneste oplæsning
+  let echoFeedback = -Infinity; // niveauet, api har sagt var ekko (markEcho)
+  let lastPeak = -Infinity; // det højeste niveau i den seneste ytring, der blev sendt
+  let playFrames = 0; // rammer med oplæsning i træk, til opstartsmargenen
+  let gapFrames = 0; // rammer uden oplæsning i træk
   let preRoll = []; // { pcm, db, playing }
   let loudFrames = 0;
   // Den mulige ytring eller ytringen: rammerne (indtil den er en ytring), niveauerne, niveauerne uden oplæsning (room), antallet
@@ -81,6 +100,12 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
     room = [];
     roomLevel = -Infinity;
     roomCountdown = 0;
+    echo = [];
+    echoLevel = -Infinity;
+    echoFeedback = -Infinity;
+    lastPeak = -Infinity;
+    playFrames = 0;
+    gapFrames = 0;
     preRoll = [];
     loudFrames = 0;
     current = null;
@@ -93,7 +118,10 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
       ? percentile(background, BACKGROUND_PERCENTILE) + BACKGROUND_MARGIN_DB
       : percentile(heard, 0.5) + STARTUP_MARGIN_DB;
     const minimum = ready ? MIN_THRESHOLD_DB : STARTUP_MIN_THRESHOLD_DB;
-    return Math.max(floor + FLOOR_MARGIN_DB, quiet, roomLevel + ROOM_MARGIN_DB, minimum) + (playing ? PLAYBACK_EXTRA_DB : 0);
+    const base = Math.max(floor + FLOOR_MARGIN_DB, quiet, roomLevel + ROOM_MARGIN_DB, minimum);
+    if (!playing) return base;
+    const grace = playFrames < PLAYBACK_GRACE_FRAMES ? PLAYBACK_GRACE_DB : 0;
+    return Math.max(base + PLAYBACK_EXTRA_DB, Math.max(echoLevel, echoFeedback) + ECHO_MARGIN_DB) + grace;
   }
 
   /**
@@ -102,6 +130,22 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
    */
   function push(pcm, db, playing = false) {
     floor = db < floor ? db : floor + FLOOR_RISE_DB;
+
+    // Oplæsningen: hvor længe den har varet, og hvor højt ekkoet er. En bekræftet ytring tæller ikke, for det er brugeren, der taler.
+    // En mulig ytring tæller med: vedvarende højt ekko er også en mulig ytring, og ellers lærte tærsklen det aldrig.
+    if (playing) {
+      gapFrames = 0;
+      playFrames++;
+      echoFeedback -= ECHO_FEEDBACK_DECAY_DB; // glemmer langsomt, så en forkert dom ikke bliver hængende
+      if (!confirmed) {
+        remember(echo, db, ECHO_FRAMES);
+        if (echo.length >= ECHO_READY_FRAMES) echoLevel = percentile(echo, ECHO_PERCENTILE);
+      }
+    } else if (++gapFrames >= PLAYBACK_GAP_FRAMES) {
+      playFrames = 0;
+      echo = [];
+    }
+
     if (!playing && !current && background.length < BACKGROUND_READY_FRAMES) remember(heard, db);
     // Rummets typiske niveau tæller alt med, også ytringer, der blev sendt. Et fjernsyn, der taler det meste af tiden, bliver derfor
     // en del af det, selv om dets replikker først blev hørt som tale, mens brugeren kun taler engang imellem.
@@ -170,8 +214,9 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
 
     if (current.quiet >= END_FRAMES) {
       // Pausen er kommet: ytringen skal skrives ned, og pausen efter den er baggrund.
-      const room = end().room;
-      for (const db of room.slice(-END_FRAMES)) remember(background, db);
+      const ended = end();
+      lastPeak = ended.peak;
+      for (const db of ended.room.slice(-END_FRAMES)) remember(background, db);
       onEnd?.();
     } else if (current.levels.length >= BACKGROUND_SOUND_FRAMES) {
       // 20 s uden en pause: lyden er den nye baggrund.
@@ -199,6 +244,13 @@ export function createSpeechDetector({ onStart, onAudio, onEnd, onCancel, onDisc
   return {
     push,
     reset,
+    /**
+     * api har sagt, at den seneste ytring, der blev sendt, var ekko af assistentens egen stemme: tærsklen under oplæsning er så over den
+     * ytrings højeste niveau, og det samme ekko afbryder ikke igen.
+     */
+    markEcho() {
+      if (lastPeak > -Infinity) echoFeedback = Math.max(echoFeedback, lastPeak - ECHO_FEEDBACK_BELOW_PEAK_DB);
+    },
     /** Om en ytring er i gang (en mulig ytring tæller ikke). */
     get speaking() {
       return confirmed;

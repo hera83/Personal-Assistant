@@ -68,11 +68,17 @@ public partial class RealtimeController(
         // Baggrundsjob kan sende til brugerens åbne forbindelser, fx forslagene under et møde (step 17).
         using var registration = realtimeConnections.Register(userId, channel);
 
-        var answer = Task.CompletedTask;
         var warmUp = Task.CompletedTask;
         var voiceWarmUp = Task.CompletedTask;
         var confirmationTurns = new List<Task>();
-        CancellationTokenSource? answerCancellation = null;
+
+        // Alle svar og ytringer i gang (step 27): Stop stopper alle, og en ny ytring stopper de ældre, når dens tekst er gyldig.
+        using var turns = new AnswerTurns();
+
+        // Det, assistenten har læst op, til ekko-filteret (step 27), og hvornår den seneste ytrings transskription er færdig. Ytringerne
+        // transskriberes i rækkefølge, og en ny ytring annullerer ikke en transskription, der er i gang.
+        var assistantSpeech = new AssistantSpeech();
+        var lastTranscribed = Task.CompletedTask;
 
         // Bekræftelser, svaret venter på (tools.md regel 10). Nøglen er kaldets id.
         var confirmations = new ConcurrentDictionary<string, TaskCompletionSource<bool>>();
@@ -84,6 +90,7 @@ public partial class RealtimeController(
         MemoryStream? utterance = null;
         Guid? utteranceConversationId = null;
         Guid? utteranceProjectId = null;
+        var utterancePlayback = false;
         IDisposable? voiceSession = null;
 
         // Bevidst afvigelse (api/.claude/CLAUDE.md): en WebSocket kan ikke svare via GlobalExceptionHandler,
@@ -147,18 +154,18 @@ public partial class RealtimeController(
                     case RealtimeMessageTypes.Echo:
                         await channel.SendJsonAsync(RealtimeMapper.ToEchoMessageDto(message.Text ?? string.Empty), cancellationToken);
                         break;
-                    case RealtimeMessageTypes.UserMessage when !answer.IsCompleted:
+                    case RealtimeMessageTypes.UserMessage when turns.IsBusy:
                         await channel.SendJsonAsync(RealtimeMapper.ToBusyErrorMessageDto(), cancellationToken);
                         break;
                     case RealtimeMessageTypes.UserMessage:
-                        answerCancellation?.Dispose();
-                        answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                        answer = AnswerAsync(channel, userId, isAdmin, message.ConversationId, message.Text ?? string.Empty, message.AttachmentIds,
-                            new VoiceOptionsDto { Speak = message.Speak == true }, message.ProjectId, confirmations, answerCancellation.Token, cancellationToken);
+                        var typed = turns.Begin(cancellationToken);
+                        turns.Attach(typed, AnswerAsync(channel, userId, isAdmin, message.ConversationId, message.Text ?? string.Empty, message.AttachmentIds,
+                            new VoiceOptionsDto { Speak = message.Speak == true }, message.ProjectId, confirmations, assistantSpeech, typed.Token,
+                            cancellationToken));
                         break;
                     case RealtimeMessageTypes.Cancel:
                     case RealtimeMessageTypes.Interrupt:
-                        answerCancellation?.Cancel();
+                        turns.CancelAll();
                         break;
                     case RealtimeMessageTypes.ConfirmationResponse:
                         if (message.CallId is { } callId && confirmations.TryRemove(callId, out var pending))
@@ -237,6 +244,7 @@ public partial class RealtimeController(
                         utterance = new MemoryStream();
                         utteranceConversationId = message.ConversationId;
                         utteranceProjectId = message.ProjectId;
+                        utterancePlayback = message.Playback == true;
                         break;
                     case RealtimeMessageTypes.SpeechEnd:
                         if (utterance is not null)
@@ -278,18 +286,20 @@ public partial class RealtimeController(
 
             utterance?.Dispose();
             voiceSession?.Dispose();
-            answerCancellation?.Cancel();
-            await Task.WhenAll([answer, warmUp, voiceWarmUp, .. confirmationTurns]);
-            answerCancellation?.Dispose();
+            turns.CancelAll();
+            await Task.WhenAll([warmUp, voiceWarmUp, .. confirmationTurns, .. turns.Pending()]);
         }
 
         // Ytringen er slut og transskriberes i baggrunden. Venter en bekræftelse, er ytringen svaret på den. Ellers bliver den
-        // en ny besked, og et svar, der stadig kører, stoppes først, fordi brugeren afbrød det ved at tale.
+        // en ny besked, hvis teksten er gyldig, og så stoppes et svar, der stadig kører, fordi brugeren afbrød det ved at tale (step 27:
+        // først efter transskriptionen, så støj og ekko ikke stopper svaret).
         void EndUtterance(Guid? conversationId, Guid? projectId)
         {
             var pcm = utterance!.ToArray();
+            var playback = utterancePlayback;
             utterance.Dispose();
             utterance = null;
+            utterancePlayback = false;
             if (!confirmations.IsEmpty)
             {
                 confirmationTurns.RemoveAll(x => x.IsCompleted);
@@ -297,19 +307,19 @@ public partial class RealtimeController(
                 return;
             }
 
-            var previousCancellation = answerCancellation;
-            previousCancellation?.Cancel();
-            var previous = answer;
-            answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            answer = SpeechTurnAsync(channel, userId, isAdmin, pcm, conversationId, projectId, previous, previousCancellation, confirmations,
-                answerCancellation.Token, cancellationToken);
+            var previousTranscribed = lastTranscribed;
+            var transcribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lastTranscribed = transcribed.Task;
+            var turn = turns.Begin(cancellationToken);
+            turns.Attach(turn, SpeechTurnAsync(channel, userId, isAdmin, pcm, playback, conversationId, projectId, turn, turns, previousTranscribed,
+                transcribed, confirmations, assistantSpeech, cancellationToken));
         }
     }
 
     /// <summary>Streamer svaret på en besked. Kaster aldrig: fejl sendes som error (afvigelsen i api/.claude/CLAUDE.md).</summary>
     private async Task AnswerAsync(RealtimeChannel channel, Guid userId, bool isAdmin, Guid? conversationId, string text, IReadOnlyList<Guid>? attachmentIds,
-        VoiceOptionsDto voice, Guid? projectId, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, CancellationToken answerToken,
-        CancellationToken connectionToken)
+        VoiceOptionsDto voice, Guid? projectId, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech,
+        CancellationToken answerToken, CancellationToken connectionToken)
     {
         Guid? messageId = null;
         var timeout = ToolSettings.From(configuration).ConfirmationTimeout;
@@ -324,6 +334,12 @@ public partial class RealtimeController(
                 messageId = conversationEvent.AssistantMessageId ?? messageId;
                 if (conversationEvent.Kind == ConversationEventKind.Audio)
                 {
+                    // Sætningen, der læses op, huskes til ekko-filteret (step 27).
+                    if (conversationEvent.Text is { Length: > 0 } spoken)
+                    {
+                        assistantSpeech.Add(spoken);
+                    }
+
                     // Oplæsningen som binære rammer med PCM16 mono i sampleraten fra audio_start.
                     await channel.SendAsync(conversationEvent.Audio, WebSocketMessageType.Binary, connectionToken);
                     continue;
@@ -348,19 +364,33 @@ public partial class RealtimeController(
     }
 
     /// <summary>
-    /// En ytring, der bliver til en ny besked: tale ind, transcript_final og så svaret, som læses op. Det svar, ytringen afbrød,
-    /// gemmes først. En ny ytring eller lukning af forbindelsen stopper den. Kaster aldrig.
+    /// En ytring, der bliver til en ny besked: tale ind, transcript_final og så svaret, som læses op. Ytringerne transskriberes i
+    /// rækkefølge (previousTranscribed), og en ny ytring annullerer ikke en transskription, der er i gang. De ældre svar stoppes først,
+    /// når teksten er gyldig: en ytring, der er støj, ekko eller tekst på et andet sprog, rører dem ikke (step 27). Så gemmes de
+    /// afbrudte svar, så den nye besked kommer efter dem i samtalen. Stop (annullering) og lukning af forbindelsen stopper også
+    /// transskriptionen. Kaster aldrig.
     /// </summary>
-    private async Task SpeechTurnAsync(RealtimeChannel channel, Guid userId, bool isAdmin, byte[] pcm, Guid? conversationId, Guid? projectId, Task previous,
-        CancellationTokenSource? previousCancellation, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations,
-        CancellationToken answerToken, CancellationToken connectionToken)
+    private async Task SpeechTurnAsync(RealtimeChannel channel, Guid userId, bool isAdmin, byte[] pcm, bool playback, Guid? conversationId, Guid? projectId,
+        AnswerTurn turn, AnswerTurns turns, Task previousTranscribed, TaskCompletionSource transcribed,
+        ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech, CancellationToken connectionToken)
     {
+        var answerToken = turn.Token;
         TranscriptionResultDto transcript;
         try
         {
-            await using (var scope = scopeFactory.CreateAsyncScope())
+            try
             {
-                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm, cancellationToken: answerToken);
+                await previousTranscribed.WaitAsync(answerToken);
+                await using var scope = scopeFactory.CreateAsyncScope();
+
+                // Det, assistenten har sagt, sammenlignes kun, når den talte, da ytringen begyndte (klientens playback).
+                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm,
+                    assistantSaid: playback ? assistantSpeech.Recent() : null, cancellationToken: answerToken);
+            }
+            finally
+            {
+                // Næste ytring må gerne begynde at transskribere, uanset hvordan denne endte.
+                transcribed.TrySetResult();
             }
 
             if (transcript.Outcome is TranscriptionOutcome.NoModel or TranscriptionOutcome.ServerInactive)
@@ -370,26 +400,24 @@ public partial class RealtimeController(
             }
 
             await channel.SendJsonAsync(transcript.ToTranscriptFinalMessageDto(), connectionToken);
-            if (transcript.Outcome == TranscriptionOutcome.Empty)
+            if (transcript.Outcome is TranscriptionOutcome.Empty or TranscriptionOutcome.Filtered)
             {
                 return;
             }
 
-            // Det afbrudte svar gemmes først, så den nye besked kommer efter det i samtalen.
+            // Brugeren sagde noget: de svar, der kører, stoppes, og de gemmes først, så den nye besked kommer efter dem i samtalen.
             try
             {
-                await previous.WaitAsync(PreviousAnswerWait, answerToken);
+                await Task.WhenAll(turns.CancelOlder(turn)).WaitAsync(PreviousAnswerWait, answerToken);
             }
             catch (TimeoutException)
             {
                 logger.LogWarning("The previous answer was still running {Seconds} s after it was interrupted", PreviousAnswerWait.TotalSeconds);
             }
-
-            previousCancellation?.Dispose();
         }
         catch (OperationCanceledException) when (answerToken.IsCancellationRequested)
         {
-            // En ny ytring kom, eller forbindelsen lukkede, før ytringen var transskriberet.
+            // Stop eller en ny ytring med en gyldig tekst kom, eller forbindelsen lukkede, før ytringen var transskriberet.
             return;
         }
         catch (Exception ex) when (ex is WebSocketException || (ex is IOException && channel.State != WebSocketState.Open))
@@ -403,7 +431,7 @@ public partial class RealtimeController(
         }
 
         await AnswerAsync(channel, userId, isAdmin, conversationId, transcript.Text, null, new VoiceOptionsDto { Speak = true, Spoken = true },
-            projectId, confirmations, answerToken, connectionToken);
+            projectId, confirmations, assistantSpeech, answerToken, connectionToken);
     }
 
     /// <summary>
@@ -418,7 +446,8 @@ public partial class RealtimeController(
             TranscriptionResultDto transcript;
             await using (var scope = scopeFactory.CreateAsyncScope())
             {
-                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm, answer: true, connectionToken);
+                transcript = await scope.ServiceProvider.GetRequiredService<IConversationManager>().TranscribeAsync(userId, pcm, answer: true,
+                    cancellationToken: connectionToken);
             }
 
             if (transcript.Outcome is TranscriptionOutcome.NoModel or TranscriptionOutcome.ServerInactive)

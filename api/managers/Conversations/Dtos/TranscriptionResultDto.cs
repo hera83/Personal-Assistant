@@ -18,4 +18,10 @@ public class TranscriptionResultDto
 
     /// <summary>Svaret på en bekræftelse, når teksten er et ja eller et nej (SpeechConfirmation). null ellers.</summary>
     public bool? ConfirmationAnswer { get; set; }
+
+    /// <summary>Hvorfor ytringen ikke blev en besked, når Outcome er Empty eller Filtered: <see cref="TranscriptionReasons"/>. null ved Ok.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>Det højeste udslag i lyden i dBFS (0 er fuldt udslag), før lyden jævnes ud. Kun til loggen.</summary>
+    public double PeakDbfs { get; set; }
 }

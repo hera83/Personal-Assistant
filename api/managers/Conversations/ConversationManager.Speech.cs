@@ -29,7 +29,7 @@ public partial class ConversationManager
     /// <summary>Lyden gives videre i bidder på 100 ms (spiket).</summary>
     private const int AudioChunkMs = 100;
 
-    public async Task<TranscriptionResultDto> TranscribeAsync(Guid userId, ReadOnlyMemory<byte> pcm16, bool answer = false,
+    public async Task<TranscriptionResultDto> TranscribeAsync(Guid userId, ReadOnlyMemory<byte> pcm16, bool answer = false, string? assistantSaid = null,
         CancellationToken cancellationToken = default)
     {
         var maxBytes = MaxUtteranceMs / 1000 * PcmAudioHelper.SpeechInSampleRate * 2;
@@ -41,8 +41,10 @@ public partial class ConversationManager
         var audioMs = PcmAudioHelper.DurationMs(pcm16.Length, PcmAudioHelper.SpeechInSampleRate);
         if (audioMs < MinUtteranceMs)
         {
-            return new TranscriptionResultDto { Outcome = TranscriptionOutcome.Empty, AudioMs = audioMs };
+            return new TranscriptionResultDto { Outcome = TranscriptionOutcome.Empty, Reason = TranscriptionReasons.TooShort, AudioMs = audioMs };
         }
+
+        var peakDbfs = PcmAudioHelper.PeakDbfs(pcm16.Span);
 
         var selection = await modelRoles.GetSelectionAsync(AiModelRoles.SpeechIn, cancellationToken);
         if (selection is null || !selection.ServerIsActive)
@@ -75,17 +77,57 @@ public partial class ConversationManager
         var text = SpeechText.CleanTranscript(result.Text);
         var durationMs = (int)stopwatch.ElapsedMilliseconds;
 
-        // Kun længder og tider i loggen, aldrig det, brugeren sagde (logging.md regel 5).
-        logger.LogInformation("Speech in: {AudioMs} ms of audio transcribed in {DurationMs} ms with {Model}", audioMs, durationMs, selection.ModelName);
+        // Modellen finder på tekst til støj og ekko (step 27): sprog, gentagelser og tekstning, og assistentens egen stemme.
+        var (outcome, reason) = Judge(text, answer, assistantSaid);
+        if (outcome != TranscriptionOutcome.Ok)
+        {
+            text = string.Empty;
+        }
+
+        // Kun længder, tider, niveau og udfald i loggen, aldrig det, brugeren sagde (logging.md regel 5).
+        logger.LogInformation("Speech in: {AudioMs} ms of audio transcribed in {DurationMs} ms with {Model} (peak {PeakDbfs:0} dBFS, {Outcome} {Reason})",
+            audioMs, durationMs, selection.ModelName, peakDbfs, outcome, reason ?? "-");
         return new TranscriptionResultDto
         {
-            Outcome = text.Length == 0 ? TranscriptionOutcome.Empty : TranscriptionOutcome.Ok,
+            Outcome = outcome,
+            Reason = reason,
             Text = text,
             AudioMs = audioMs,
             DurationMs = durationMs,
             ModelName = selection.ModelName,
+            PeakDbfs = peakDbfs,
             ConfirmationAnswer = text.Length == 0 ? null : SpeechConfirmation.Parse(text)
         };
+    }
+
+    /// <summary>
+    /// Er teksten en besked fra brugeren? Ekko sammenlignes kun, når ytringen begyndte, mens assistenten talte (assistantSaid er sat),
+    /// og ikke, når den er svaret på en bekræftelse (et kort "ja" eller "nej").
+    /// </summary>
+    private static (TranscriptionOutcome Outcome, string? Reason) Judge(string text, bool answer, string? assistantSaid)
+    {
+        if (text.Length == 0)
+        {
+            return (TranscriptionOutcome.Empty, TranscriptionReasons.NoSpeech);
+        }
+
+        var verdict = TranscriptGuard.Check(text);
+        if (verdict != TranscriptVerdict.Ok)
+        {
+            return (TranscriptionOutcome.Filtered, verdict switch
+            {
+                TranscriptVerdict.NotDanish => TranscriptionReasons.NotDanish,
+                TranscriptVerdict.Repeats => TranscriptionReasons.Repeats,
+                _ => TranscriptionReasons.Credit
+            });
+        }
+
+        if (!answer && !string.IsNullOrWhiteSpace(assistantSaid) && SpeechEcho.IsEcho(text, assistantSaid))
+        {
+            return (TranscriptionOutcome.Filtered, TranscriptionReasons.Echo);
+        }
+
+        return (TranscriptionOutcome.Ok, null);
     }
 
     public async Task<VoiceWarmUpResultDto> WarmUpVoiceAsync(CancellationToken cancellationToken = default) => new()
@@ -238,7 +280,10 @@ public partial class ConversationManager
                         {
                             Kind = ConversationEventKind.Audio,
                             AssistantMessageId = messageId,
-                            Audio = audio.Pcm16.AsMemory(offset, Math.Min(chunkBytes, audio.Pcm16.Length - offset))
+                            Audio = audio.Pcm16.AsMemory(offset, Math.Min(chunkBytes, audio.Pcm16.Length - offset)),
+
+                            // Det, der læses op: realtidskanalen husker det til ekko-filteret (step 27).
+                            Text = offset == 0 ? spoken : null
                         }, CancellationToken.None);
                     }
                 }

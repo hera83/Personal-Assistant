@@ -23,6 +23,12 @@ public class IncomingMessageDto
     /// <summary>user_message, speech_start og speech_end uden conversationId: projektet, den nye samtale startes i (step 18).</summary>
     public Guid? ProjectId { get; set; }
 
+    /// <summary>
+    /// speech_start: true, når assistentens stemme var hørbar i browseren, da ytringen begyndte (eller lige før). Så sammenlignes
+    /// teksten med det, assistenten har sagt, og ekko bliver ingen besked (step 27). Uden feltet sammenlignes intet.
+    /// </summary>
+    public bool? Playback { get; set; }
+
     /// <summary>confirmation_response: kaldet, svaret gælder.</summary>
     public string? CallId { get; set; }
 

@@ -17,7 +17,7 @@ public class ConversationEventDto
     /// <summary>Started: antal ældre beskeder, der ikke er med i prompten, fordi de ikke kan være i kontekstvinduet.</summary>
     public int DroppedMessages { get; set; }
 
-    /// <summary>Delta: teksten.</summary>
+    /// <summary>Delta: teksten. Audio: sætningen, der læses op, på det første stykke lyd af sætningen (til ekko-filteret, step 27).</summary>
     public string? Text { get; set; }
 
     /// <summary>Done: Complete, Cancelled eller Failed.</summary>

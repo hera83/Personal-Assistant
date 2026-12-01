@@ -103,7 +103,8 @@ public static class RealtimeMapper
         AudioMs = result.AudioMs,
         DurationMs = result.DurationMs,
         ForConfirmation = forConfirmation,
-        Confirmation = forConfirmation ? result.ConfirmationAnswer : null
+        Confirmation = forConfirmation ? result.ConfirmationAnswer : null,
+        Reason = result.Outcome is TranscriptionOutcome.Empty or TranscriptionOutcome.Filtered ? result.Reason : null
     };
 
     /// <summary>Tale ind kan ikke bruges: rollen er ikke sat, eller dens server er slået fra.</summary>

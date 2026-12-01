@@ -55,9 +55,14 @@ export function microphoneError(error) {
 // onSpeechStart: brugeren taler (en ytring begynder). onAudioFrame: lyden i ytringen. onSpeechEnd: ytringen er slut og skal skrives
 // ned. onSpeechCancel: ytringen var baggrundslyd (fx musik) og skal glemmes. onLevel(db, speech, threshold): niveauet hver 20. ms,
 // om det er tale, og tærsklen for tale.
+// Så længe efter oplæsningen mikrofonen stadig kan høre den: rummets efterklang og højttalerens forsinkelse (browserens lydkø), og de 200 ms
+// lyd fra før en ytring, der sendes med. Taleregistreringen og `playback` i speech_start regner det som oplæsning (step 27).
+const PLAYBACK_TAIL_MS = 600;
+
 export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeechCancel, onLevel, onPlaybackEnd } = {}) {
   let context = null;
   let microphone = null;
+  let tailUntil = 0;
 
   // Siden holder skærmen tændt i den håndfri tilstand og beder om det igen, når den bliver synlig.
   const wakeLock = createWakeLock();
@@ -75,7 +80,13 @@ export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeech
     return context;
   }
 
-  const playback = createPlayback(ensureContext, () => onPlaybackEnd?.());
+  const playback = createPlayback(ensureContext, () => {
+    tailUntil = performance.now() + PLAYBACK_TAIL_MS;
+    onPlaybackEnd?.();
+  });
+
+  // Assistentens stemme kan høres i rummet: der er lyd i højttaleren nu, eller den er lige holdt op.
+  const isPlaying = () => playback.playing || performance.now() < tailUntil;
 
   async function start(deviceId) {
     if (microphone) return;
@@ -98,7 +109,7 @@ export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeech
 
   function onFrame({ pcm, rms }) {
     const db = 20 * Math.log10(rms + 1e-9);
-    const { speech, threshold } = detector.push(pcm, db, playback.playing);
+    const { speech, threshold } = detector.push(pcm, db, isPlaying());
     onLevel?.(db, speech, threshold);
   }
 
@@ -113,11 +124,18 @@ export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeech
     endPlayback: () => playback.end(),
     // Afbrydelse: alt, der er planlagt, stoppes med det samme.
     stopPlayback: (notify = true) => playback.stop(notify),
+    // Pause, mens brugeren taler: oplæsningen stopper med det samme, men resten gemmes, og resumePlayback fortsætter, hvor den slap
+    // (step 27). Svaret stoppes først, når api har skrevet ytringen ned, og den er en besked.
+    pausePlayback: () => playback.pause(),
+    resumePlayback: () => playback.resume(),
+    // api sagde, at den seneste ytring var ekko: tærsklen under oplæsning hæves over den.
+    markEcho: () => detector.markEcho(),
     get listening() {
       return microphone !== null;
     },
+    // Der er (var lige) lyd i højttaleren. Til taleregistreringen og til playback i speech_start.
     get playing() {
-      return playback.playing;
+      return isPlaying();
     }
   };
 }
