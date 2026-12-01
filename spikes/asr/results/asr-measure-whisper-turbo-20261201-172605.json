@@ -1,0 +1,44 @@
+{
+  "model": "whisper-turbo",
+  "kind": "whisper",
+  "language": "da",
+  "threads": 2,
+  "sizeBytes": 1036613791,
+  "loadS": 5.19,
+  "peakRamMbAfterLoad": 1383,
+  "measuredAt": "2026-12-01T17:26:10",
+  "firstCallS": 15.12,
+  "sets": {
+    "fleurs": {
+      "clips": 40,
+      "errors": 210,
+      "words": 875,
+      "wer": 0.24,
+      "meanClipWer": 0.2434,
+      "medianS": 24.9,
+      "p90S": 37.18,
+      "minS": 11.33,
+      "maxS": 58.47,
+      "medianRtf": 2.434,
+      "totalRtf": 2.367,
+      "audioSeconds": 453.5,
+      "decodeSeconds": 1073.5
+    },
+    "helle": {
+      "clips": 10,
+      "errors": 13,
+      "words": 128,
+      "wer": 0.1016,
+      "meanClipWer": 0.1076,
+      "medianS": 15.74,
+      "p90S": 19.55,
+      "minS": 10.44,
+      "maxS": 19.9,
+      "medianRtf": 2.83,
+      "totalRtf": 2.747,
+      "audioSeconds": 56.5,
+      "decodeSeconds": 155.2
+    }
+  },
+  "peakRamMbEnd": 2250
+}

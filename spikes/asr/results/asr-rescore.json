@@ -1,0 +1,103 @@
+{
+  "omnilingual-asr-300m-ctc-v2-int8": {
+    "fleurs": {
+      "wer": 0.3931,
+      "werWithoutLoops": 0.3931,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.3516,
+      "werWithoutLoops": 0.3516,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "parakeet-tdt-0.6b-v3-int8": {
+    "fleurs": {
+      "wer": 0.2846,
+      "werWithoutLoops": 0.2846,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.1641,
+      "werWithoutLoops": 0.1641,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "qwen3-asr-0.6b-int8": {
+    "fleurs": {
+      "wer": 0.6354,
+      "werWithoutLoops": 0.6354,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.7344,
+      "werWithoutLoops": 0.7344,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "whisper-large-v3": {
+    "fleurs": {
+      "wer": 0.1429,
+      "werWithoutLoops": 0.1429,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.0938,
+      "werWithoutLoops": 0.0938,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "whisper-medium": {
+    "fleurs": {
+      "wer": 0.2251,
+      "werWithoutLoops": 0.2251,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.1406,
+      "werWithoutLoops": 0.1406,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "whisper-small": {
+    "fleurs": {
+      "wer": 0.3634,
+      "werWithoutLoops": 0.3634,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    },
+    "helle": {
+      "wer": 0.2891,
+      "werWithoutLoops": 0.2891,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  },
+  "whisper-turbo": {
+    "fleurs": {
+      "wer": 0.24,
+      "werWithoutLoops": 0.2286,
+      "clipsWithLoops": 2,
+      "loopClips": [
+        "1842",
+        "1774"
+      ]
+    },
+    "helle": {
+      "wer": 0.1016,
+      "werWithoutLoops": 0.1016,
+      "clipsWithLoops": 0,
+      "loopClips": []
+    }
+  }
+}

@@ -7,7 +7,7 @@
 
 <section class="card card-narrow">
     <h2>@ViewData["Title"]</h2>
-    <p class="muted">Skriv serverens adresse, og klik <strong>Find automatisk</strong>. Så finder appen selv servertypen. Til oplæsning uden en server vælger du servertypen <strong>Indbygget tale (Piper)</strong>, som ingen adresse har.</p>
+    <p class="muted">Skriv serverens adresse, og klik <strong>Find automatisk</strong>. Så finder appen selv servertypen. Til tale uden en server vælger du servertypen <strong>Indbygget tale (Piper)</strong> (oplæsning) eller <strong>Indbygget talegenkendelse (sherpa-onnx)</strong> (tale ind), som ingen adresse har.</p>
     <form asp-action="Create" method="post" class="form" data-server-form data-addressless-types="@Model.AddresslessTypes">
         <div asp-validation-summary="ModelOnly"></div>
 
@@ -87,7 +87,7 @@
             <select asp-for="ServerType" asp-items="Model.ServerTypes">
                 <option value="">Vælg servertype</option>
             </select>
-            <span class="field-hint">Vælg serverens egen type, så dens muligheder kommer med. <strong>Find automatisk</strong> foreslår typen. Brug OpenAI-kompatibel til servere uden egen type, fx Jan. Adressen skal så slutte med /v1. De andre typer gemmes med serverens adresse uden /v1. <strong>Indbygget tale (Piper)</strong> kører i appen og har ingen adresse.</span>
+            <span class="field-hint">Vælg serverens egen type, så dens muligheder kommer med. <strong>Find automatisk</strong> foreslår typen. Brug OpenAI-kompatibel til servere uden egen type, fx Jan. Adressen skal så slutte med /v1. De andre typer gemmes med serverens adresse uden /v1. <strong>Indbygget tale (Piper)</strong> og <strong>Indbygget talegenkendelse (sherpa-onnx)</strong> kører i appen og har ingen adresse.</span>
             <span asp-validation-for="ServerType"></span>
         </div>
 

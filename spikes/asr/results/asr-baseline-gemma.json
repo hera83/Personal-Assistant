@@ -1,0 +1,24 @@
+{
+  "model": "gemma4:e4b-it-qat|chat",
+  "source": "spikes/tale/results (2026-11-25)",
+  "sets": {
+    "fleurs": {
+      "clips": 40,
+      "errors": 174,
+      "words": 875,
+      "wer": 0.1989,
+      "medianS": 1.02,
+      "p90S": 1.47,
+      "medianRtf": 0.103
+    },
+    "helle": {
+      "clips": 10,
+      "errors": 14,
+      "words": 128,
+      "wer": 0.1094,
+      "medianS": 0.74,
+      "p90S": 0.86,
+      "medianRtf": 0.132
+    }
+  }
+}

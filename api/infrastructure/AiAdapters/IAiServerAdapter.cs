@@ -20,6 +20,12 @@ public interface IAiServerAdapter
     /// <summary>Om servertypen har en adresse. En indbygget server (fx Piper i api) har ingen, og adressen gemmes tom.</summary>
     bool RequiresAddress => true;
 
+    /// <summary>
+    /// Om modellerne har et kontekstvindue (tokens), som en rolle skal sætte. En model, der kører uden for en sprogmodel (den indbyggede
+    /// talegenkendelse), har intet, og så gemmes rollen med 0 og får ingen advarsler om kontekst (step 28).
+    /// </summary>
+    bool UsesContextWindow => true;
+
     /// <summary>Find automatisk: svarer adressen som denne servertype? null, hvis ikke.</summary>
     Task<AiServerProbeDto?> ProbeAsync(AiServerConnection connection, CancellationToken cancellationToken = default);
 

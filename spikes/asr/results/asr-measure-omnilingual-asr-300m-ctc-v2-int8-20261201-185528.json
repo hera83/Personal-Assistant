@@ -1,0 +1,44 @@
+{
+  "model": "omnilingual-asr-300m-ctc-v2-int8",
+  "kind": "omnilingual",
+  "language": "da",
+  "threads": 2,
+  "sizeBytes": 365946592,
+  "loadS": 2.53,
+  "peakRamMbAfterLoad": 461,
+  "measuredAt": "2026-12-01T18:55:30",
+  "firstCallS": 2.6,
+  "sets": {
+    "fleurs": {
+      "clips": 40,
+      "errors": 344,
+      "words": 875,
+      "wer": 0.3931,
+      "meanClipWer": 0.4064,
+      "medianS": 4.07,
+      "p90S": 6.46,
+      "minS": 1.08,
+      "maxS": 10.12,
+      "medianRtf": 0.341,
+      "totalRtf": 0.377,
+      "audioSeconds": 453.5,
+      "decodeSeconds": 171.1
+    },
+    "helle": {
+      "clips": 10,
+      "errors": 45,
+      "words": 128,
+      "wer": 0.3516,
+      "meanClipWer": 0.3587,
+      "medianS": 1.92,
+      "p90S": 2.67,
+      "minS": 1.46,
+      "maxS": 3.53,
+      "medianRtf": 0.395,
+      "totalRtf": 0.375,
+      "audioSeconds": 56.5,
+      "decodeSeconds": 21.2
+    }
+  },
+  "peakRamMbEnd": 1044
+}

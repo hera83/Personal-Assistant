@@ -108,6 +108,60 @@ public static class PcmAudioHelper
         return result;
     }
 
+    /// <summary>
+    /// PCM16 mono og samplerate fra en WAV-fil (RIFF): den modsatte vej af <see cref="ToWav"/>. Kun PCM16 mono understøttes.
+    /// Kaster InvalidDataException for noget andet, så en fejlagtig fil bliver en fejl og ikke stilhed.
+    /// </summary>
+    public static (byte[] Pcm16, int SampleRate) ReadWav(ReadOnlySpan<byte> wav)
+    {
+        if (wav.Length < 12 || !wav[..4].SequenceEqual("RIFF"u8) || !wav[8..12].SequenceEqual("WAVE"u8))
+        {
+            throw new InvalidDataException("Lyden er ikke en WAV-fil.");
+        }
+
+        int? sampleRate = null;
+        var position = 12;
+        while (position + 8 <= wav.Length)
+        {
+            var size = BinaryPrimitives.ReadInt32LittleEndian(wav[(position + 4)..]);
+            var body = position + 8;
+            if (wav[position..(position + 4)].SequenceEqual("fmt "u8) && size >= 16 && body + 16 <= wav.Length)
+            {
+                var format = BinaryPrimitives.ReadInt16LittleEndian(wav[body..]);
+                var channels = BinaryPrimitives.ReadInt16LittleEndian(wav[(body + 2)..]);
+                var bits = BinaryPrimitives.ReadInt16LittleEndian(wav[(body + 14)..]);
+                if (format != 1 || channels != 1 || bits != 16)
+                {
+                    throw new InvalidDataException("Lyden skal være PCM16 mono.");
+                }
+
+                sampleRate = BinaryPrimitives.ReadInt32LittleEndian(wav[(body + 4)..]);
+            }
+            else if (wav[position..(position + 4)].SequenceEqual("data"u8))
+            {
+                var length = size < 0 || body + size > wav.Length ? wav.Length - body : size;
+                length -= length % 2;
+                return (wav.Slice(body, length).ToArray(), sampleRate ?? SpeechInSampleRate);
+            }
+
+            position = body + size + (size & 1);
+        }
+
+        throw new InvalidDataException("WAV-filen har ingen lyd.");
+    }
+
+    /// <summary>PCM16 som samples i [-1, 1].</summary>
+    public static float[] ToFloat(ReadOnlySpan<byte> pcm16)
+    {
+        var samples = new float[pcm16.Length / 2];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm16[(i * 2)..]) / 32768f;
+        }
+
+        return samples;
+    }
+
     /// <summary>Det højeste udslag i PCM16 mono i dBFS (0 er fuldt udslag). -120 for stilhed og tom lyd.</summary>
     public static double PeakDbfs(ReadOnlySpan<byte> pcm16)
     {

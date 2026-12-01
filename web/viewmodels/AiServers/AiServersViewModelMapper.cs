@@ -373,6 +373,8 @@ public static class AiServersViewModelMapper
             "Et repository på Hugging Face, evt. med branchen efter kolon. TabbyAPI melder ingen fremdrift, så operationen står som i gang, til downloaden er færdig."),
         "Piper" => ("fx da_DK-talesyntese-medium",
             "Stemmens navn fra Pipers liste over stemmer: sprog, navn og kvalitet (x_low, low, medium eller high). Stemmen hentes fra sherpa-onnx på GitHub og pakkes ud i appen. Fremdriften vises herunder."),
+        "SherpaAsr" => ("fx sherpa-onnx-whisper-turbo",
+            "Modellens navn i sherpa-onnx' udgivelse asr-models, uden .tar.bz2, fx sherpa-onnx-whisper-turbo (hurtig nok til en samtale på en server med mange kerner), sherpa-onnx-whisper-large-v3 (mest præcis, til mødernes Transskription) eller sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 (hurtig, også på en svag processor). Modellen hentes fra GitHub (flere hundrede MB) og pakkes ud i appen sammen med Silero VAD. Fremdriften vises herunder."),
         _ => ("Modellens navn", "Navnet, som serveren kender modellen under. Fremdriften vises herunder.")
     };
 

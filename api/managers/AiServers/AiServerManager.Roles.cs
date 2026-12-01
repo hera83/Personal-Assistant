@@ -117,13 +117,14 @@ public partial class AiServerManager
                 }
             }
 
-            // Roller uden kontekstvindue (Tale ud) gemmes med 0.
-            var contextLength = info.UsesContextWindow ? role.ContextLength : 0;
-            if (info.UsesContextWindow && role.ContextLength < MinRoleContextLength)
+            // Roller uden kontekstvindue (Tale ud) og modeller uden (den indbyggede talegenkendelse, step 28) gemmes med 0.
+            var usesContext = info.UsesContextWindow && UsesContextWindow(data, model);
+            var contextLength = usesContext ? role.ContextLength : 0;
+            if (usesContext && role.ContextLength < MinRoleContextLength)
             {
                 Error(role.Role, $"Kontekstvinduet skal være mindst {MinRoleContextLength} tokens.");
             }
-            else if (info.UsesContextWindow && model.ContextLength is { } max && role.ContextLength > max)
+            else if (usesContext && model.ContextLength is { } max && role.ContextLength > max)
             {
                 Error(role.Role, $"Kontekstvinduet er større end modellens maksimum på {max} tokens.");
             }
@@ -494,6 +495,10 @@ public partial class AiServerManager
         return budget;
     }
 
+    /// <summary>Har modellens server et kontekstvindue, som rollen skal sætte? Ikke den indbyggede talegenkendelse, der kører på processoren.</summary>
+    private bool UsesContextWindow(RoleData data, AiServerModelDto model) =>
+        !data.Servers.TryGetValue(model.AiServerId, out var server) || (adapters.Find(server.ServerType)?.UsesContextWindow ?? true);
+
     private RoleStatusDto BuildRoleStatus(AiModelRole role, List<SetModelRoleDto> assigned, RoleData data, List<ServerBudgetDto> budgets)
     {
         var status = new RoleStatusDto
@@ -523,6 +528,7 @@ public partial class AiServerManager
         status.KeepAlive = assignment.KeepAlive;
         status.ModelMaxContextLength = model.ContextLength;
         status.FixedContext = !capabilities.HasFlag(AiServerCapabilities.ContextInfo);
+        status.UsesContextWindow = role.UsesContextWindow && UsesContextWindow(data, model);
 
         if (server is { IsActive: false })
         {
@@ -556,8 +562,8 @@ public partial class AiServerManager
         var item = budget?.Items.FirstOrDefault(x => x.AiServerModelId == model.Id);
         if (budget is null || !budget.HasGpuProfile || item is null)
         {
-            // En rolle uden kontekstvindue (Tale ud med Piper, der kører på processoren) har intet at beregne.
-            if (role.UsesContextWindow)
+            // En rolle uden kontekstvindue (Tale ud med Piper, Tale ind med den indbyggede talegenkendelse, der kører på processoren) har intet at beregne.
+            if (status.UsesContextWindow)
             {
                 status.Warnings.Add("Skriv serverens GPU'er ind under fanen GPU på serveren for at beregne VRAM og kontekstvindue.");
             }

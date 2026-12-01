@@ -115,6 +115,7 @@ using api.Services.Mcp.Interfaces;
 using api.Services.Ollama;
 using api.Services.OpenAiCompatible;
 using api.Services.Piper;
+using api.Services.SherpaAsr;
 using api.Services.SearXng;
 using api.Services.SearXng.Interfaces;
 using api.Services.Sglang;
@@ -392,6 +393,11 @@ builder.Services.AddScoped<IAiServerAdapter, XinferenceService>();
 builder.Services.AddHttpClient(PiperService.DownloadClientName, client => client.Timeout = TimeSpan.FromMinutes(15));
 builder.Services.AddSingleton<PiperVoiceStore>();
 builder.Services.AddScoped<IAiServerAdapter, PiperService>();
+// Den indbyggede talegenkendelse (services/SherpaAsr/) til tale ind, ligesom Piper uden adresse. Modellerne hentes fra sherpa-onnx' udgivelse
+// asr-models (SherpaAsr:ModelDownloadUrl), som omdirigerer til GitHubs filserver. Navnet er tjekket mod et mønster, før det kommer i adressen.
+builder.Services.AddHttpClient(SherpaAsrService.DownloadClientName, client => client.Timeout = TimeSpan.FromMinutes(30));
+builder.Services.AddSingleton<SherpaAsrModelStore>();
+builder.Services.AddScoped<IAiServerAdapter, SherpaAsrService>();
 builder.Services.AddScoped<IAiServerAdapter, OpenAiCompatibleService>();
 builder.Services.AddScoped<AiAdapterFactory>();
 

@@ -21,4 +21,7 @@ public static class AiServerTypes
 
     /// <summary>Den indbyggede Piper til tale ud, som kører i api og ikke har nogen adresse (services/Piper/).</summary>
     public const string Piper = "Piper";
+
+    /// <summary>Den indbyggede talegenkendelse til tale ind, der kører i api og ikke har nogen adresse (services/SherpaAsr/, step 28).</summary>
+    public const string SherpaAsr = "SherpaAsr";
 }

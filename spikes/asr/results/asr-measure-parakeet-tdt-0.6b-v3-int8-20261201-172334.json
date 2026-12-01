@@ -1,0 +1,44 @@
+{
+  "model": "parakeet-tdt-0.6b-v3-int8",
+  "kind": "transducer",
+  "language": "da",
+  "threads": 2,
+  "sizeBytes": 670581689,
+  "loadS": 7.6,
+  "peakRamMbAfterLoad": 767,
+  "measuredAt": "2026-12-01T17:23:41",
+  "firstCallS": 1.98,
+  "sets": {
+    "fleurs": {
+      "clips": 40,
+      "errors": 249,
+      "words": 875,
+      "wer": 0.2846,
+      "meanClipWer": 0.3063,
+      "medianS": 2.83,
+      "p90S": 5.51,
+      "minS": 0.83,
+      "maxS": 8.11,
+      "medianRtf": 0.248,
+      "totalRtf": 0.272,
+      "audioSeconds": 453.5,
+      "decodeSeconds": 123.4
+    },
+    "helle": {
+      "clips": 10,
+      "errors": 21,
+      "words": 128,
+      "wer": 0.1641,
+      "meanClipWer": 0.1584,
+      "medianS": 1.52,
+      "p90S": 2.33,
+      "minS": 1.11,
+      "maxS": 2.87,
+      "medianRtf": 0.291,
+      "totalRtf": 0.304,
+      "audioSeconds": 56.5,
+      "decodeSeconds": 17.2
+    }
+  },
+  "peakRamMbEnd": 1275
+}

@@ -1,0 +1,44 @@
+{
+  "model": "qwen3-asr-0.6b-int8",
+  "kind": "qwen3",
+  "language": "da",
+  "threads": 2,
+  "sizeBytes": 987015675,
+  "loadS": 6.84,
+  "peakRamMbAfterLoad": 1233,
+  "measuredAt": "2026-12-01T18:50:14",
+  "firstCallS": 3.76,
+  "sets": {
+    "fleurs": {
+      "clips": 40,
+      "errors": 556,
+      "words": 875,
+      "wer": 0.6354,
+      "meanClipWer": 0.6328,
+      "medianS": 6.24,
+      "p90S": 12.92,
+      "minS": 1.98,
+      "maxS": 15.18,
+      "medianRtf": 0.591,
+      "totalRtf": 0.614,
+      "audioSeconds": 453.5,
+      "decodeSeconds": 278.6
+    },
+    "helle": {
+      "clips": 10,
+      "errors": 94,
+      "words": 128,
+      "wer": 0.7344,
+      "meanClipWer": 0.7535,
+      "medianS": 3.01,
+      "p90S": 3.67,
+      "minS": 2.39,
+      "maxS": 4.28,
+      "medianRtf": 0.547,
+      "totalRtf": 0.542,
+      "audioSeconds": 56.5,
+      "decodeSeconds": 30.6
+    }
+  },
+  "peakRamMbEnd": 2765
+}

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ASR-spike (step 28, punkt 1). Måler talegenkendelse på CPU med sherpa-onnx.
+    Ligger uden for PersonalAssistant.slnx og bruges kun til målinger. Ingen reference til api eller web.
+    Almindelig Microsoft.NET.Sdk uden Windows-TFM.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>asr</RootNamespace>
+    <AssemblyName>asr</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Samme version som api (Piper). 1.x, ikke 2.x. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove=".data/**" />
+    <Compile Remove="results/**" />
+    <Content Remove=".data/**" />
+    <None Remove=".data/**" />
+    <None Remove="results/**" />
+  </ItemGroup>
+
+</Project>
