@@ -10,7 +10,7 @@
 
 <section class="card">
     <h2>Værktøjer</h2>
-    <p class="muted small">Aktivér de værktøjer, assistenten må bruge. Værktøjer, der ændrer noget, skal godkendes af brugeren som standard. Markér et værktøj som <strong>Kun læsning</strong>, hvis det kun læser, så brugerne kan tillade det automatisk. Beskrivelserne kommer fra serveren. Ændrer serveren et aktiveret værktøj, slås det fra, til du aktiverer det igen.</p>
+    <p class="muted small">Aktivér de værktøjer, assistenten må bruge. Et aktiveret værktøj kører uden godkendelse, også når det ændrer noget, så fravælg de værktøjer, du ikke vil have brugt. Hver bruger kan under <strong>Funktioner</strong> vælge <strong>Spørg altid</strong> eller <strong>Slået fra</strong> for et enkelt værktøj. Markér et værktøj som <strong>Kun læsning</strong>, hvis det kun læser: ændrende værktøjer skrives i adgangsloggen. Beskrivelserne kommer fra serveren. Ændrer serveren et aktiveret værktøj, slås det fra, til du aktiverer det igen.</p>
     @if (Model.Tools.Count == 0)
     {
         <div class="empty">

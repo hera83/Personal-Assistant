@@ -89,7 +89,7 @@ public partial class ConversationManager
         }
 
         var tool = available.Tool;
-        record.RequiresConfirmation = ToolPermissionRules.RequiresConfirmation(tool.Effect, available.Mode, state.HasExternalContent);
+        record.RequiresConfirmation = ToolPermissionRules.RequiresConfirmation(tool.Effect, available.Mode, state.HasExternalContent, tool.ConfirmAfterExternalContent);
         if (record.RequiresConfirmation)
         {
             var approved = state.ConfirmAsync is not null && await state.ConfirmAsync(new ToolConfirmationDto

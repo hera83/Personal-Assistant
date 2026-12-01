@@ -30,6 +30,12 @@ public interface ITool
     /// <summary>Henter værktøjet indhold udefra (mail, websider, dokumenter, eksterne MCP-servere)? Så kræver værktøjer med Effect = Change bekræftelse resten af samtalen.</summary>
     bool ReturnsExternalContent { get; }
 
+    /// <summary>
+    /// Kræver værktøjet bekræftelse, når samtalen har fået indhold udefra og Effect = Change (reglen mod prompt injection)? Standarden er ja.
+    /// Kun værktøjer, som en administrator selv har aktiveret enkeltvis (eksterne MCP-servere), er undtaget, og brugeren kan stadig vælge Spørg altid.
+    /// </summary>
+    bool ConfirmAfterExternalContent => true;
+
     /// <summary>Funktionerne, modellen kan kalde, med navn, beskrivelse og JSON-skema.</summary>
     IReadOnlyList<AIFunction> Functions { get; }
 

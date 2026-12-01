@@ -19,7 +19,10 @@ public static class ToolPermissionRules
         return alwaysConfirm && mode == ToolPermissionMode.Allow ? ToolPermissionMode.Ask : mode;
     }
 
-    /// <summary>Spørg altid, eller et ændrende værktøj i en samtale, der har fået indhold udefra (prompt injection).</summary>
-    public static bool RequiresConfirmation(ToolEffect effect, ToolPermissionMode mode, bool hasExternalContent) =>
-        mode == ToolPermissionMode.Ask || (effect == ToolEffect.Change && hasExternalContent);
+    /// <summary>
+    /// Spørg altid, eller et ændrende værktøj i en samtale, der har fået indhold udefra (prompt injection). Et værktøj, som en administrator
+    /// har aktiveret enkeltvis (confirmAfterExternalContent = false, ITool.ConfirmAfterExternalContent), spørger kun, når mode er Spørg altid.
+    /// </summary>
+    public static bool RequiresConfirmation(ToolEffect effect, ToolPermissionMode mode, bool hasExternalContent, bool confirmAfterExternalContent = true) =>
+        mode == ToolPermissionMode.Ask || (confirmAfterExternalContent && effect == ToolEffect.Change && hasExternalContent);
 }
