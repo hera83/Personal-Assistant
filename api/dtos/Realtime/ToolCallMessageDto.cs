@@ -15,6 +15,9 @@ public class ToolCallMessageDto
     /// <summary>Værktøjets navn til brugeren, fx "Lommeregner".</summary>
     public string DisplayName { get; set; } = string.Empty;
 
+    /// <summary>Navnet på den eksterne MCP-server, værktøjet kommer fra, fx "Dexcom", eller null for de indbyggede værktøjer (step 39). Til statuslinjen i web.</summary>
+    public string? Source { get; set; }
+
     /// <summary>Read, Change eller null for en funktion, der ikke findes.</summary>
     public string? Effect { get; set; }
 

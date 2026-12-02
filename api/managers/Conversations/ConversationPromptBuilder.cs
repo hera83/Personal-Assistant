@@ -175,7 +175,9 @@ public static class ConversationPromptBuilder
         "Du løser opgaver ved selv at kalde funktionerne, så mange gange og i den rækkefølge, der skal til. Skriv aldrig, at du vil eller kan bruge en funktion, " +
         "uden at kalde den i samme svar, og skriv aldrig selve kaldet som tekst. Spørg ikke om lov til at slå noget op eller læse: det må du altid " +
         "(ændringer godkender brugeren selv på et kort). Giver en funktion et id eller en værdi, du skal bruge i den næste, så kald den næste med det samme. " +
-        "Svar først, når du har det, du skal bruge, og sig aldrig, at du har fundet eller gjort noget, du ikke har kaldt en funktion for.";
+        "Svar først, når du har det, du skal bruge, og sig aldrig, at du har fundet eller gjort noget, du ikke har kaldt en funktion for. " +
+        // Step 39: arbejdet er stille. Brugeren ser kun det endelige svar, så alt andet er unødigt og får modellen til at undskylde.
+        "Det, brugeren ser, er kun dit endelige svar: skriv ingenting mellem kaldene, nævn ikke funktionerne, og undskyld ikke.";
 
     /// <summary>Overskriften over brugerens egne ord, når der står en kontekst før dem (BuildMessageContext).</summary>
     public const string UserMessageLabel = "Brugerens besked:";

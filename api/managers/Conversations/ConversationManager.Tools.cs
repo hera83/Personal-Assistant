@@ -70,6 +70,7 @@ public partial class ConversationManager
             Name = toolCall.Name,
             ToolName = found?.Tool.Name ?? string.Empty,
             DisplayName = found?.Tool.DisplayName ?? toolCall.Name,
+            Source = found?.Tool.Source,
             Effect = found?.Tool.Effect,
             Arguments = toolCall.Arguments
         };

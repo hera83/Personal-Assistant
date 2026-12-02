@@ -12,6 +12,7 @@ namespace api.Managers.Conversations;
 /// <summary>
 /// Modelløkken, som både et svar i en samtale (ConversationManager.Send.cs) og et svar i et møde (ConversationManager.Meetings.cs) bruger:
 /// modellen svarer eller kalder værktøjer, indtil den svarer uden kald (tools.md regel 12-13). Kalderen gemmer svaret og sender Done.
+/// Arbejdet er stille (step 39): kun den sidste runde, den uden kald, er svaret. Teksten i en runde med kald vises ikke og gemmes ikke.
 /// </summary>
 public partial class ConversationManager
 {
@@ -27,6 +28,7 @@ public partial class ConversationManager
         public List<AiChatMessageDto> Messages { get; } = messages;
         public Guid AnswerId { get; } = answerId;
 
+        /// <summary>Det endelige svar, som brugeren ser og som gemmes. Mellemtekst fra runder med værktøjskald kommer aldrig med.</summary>
         public StringBuilder Content { get; } = new();
         public List<ToolCallRecordDto> Records { get; } = [];
         public ConversationMessageStatus Status { get; set; } = ConversationMessageStatus.Failed;
@@ -42,6 +44,25 @@ public partial class ConversationManager
         Description = x.Function.Description,
         ParametersSchema = x.Function.JsonSchema
     }).ToList();
+
+    private static ConversationEventDto DeltaEvent(Guid answerId, string text) =>
+        new() { Kind = ConversationEventKind.Delta, AssistantMessageId = answerId, Text = text };
+
+    /// <summary>
+    /// En skjult instruktion til modellen (skub eller bed om det endelige svar). Den lægges til brugerens besked, hvis den er den sidste, så to
+    /// beskeder fra brugeren ikke kommer efter hinanden, ellers som en ny besked fra brugeren. Den gemmes og vises aldrig.
+    /// </summary>
+    private static void AddHiddenInstruction(List<AiChatMessageDto> messages, string instruction)
+    {
+        if (messages[^1].Role == ConversationRoles.User)
+        {
+            messages[^1].Content += "\n\n" + instruction;
+        }
+        else
+        {
+            messages.Add(new AiChatMessageDto { Role = ConversationRoles.User, Content = instruction });
+        }
+    }
 
     /// <summary>
     /// Streamer svaret som Delta, ToolCall og ToolResult. Stop er et forventet udfald (Cancelled). Fejl fra serveren går videre til
@@ -60,10 +81,14 @@ public partial class ConversationManager
         var offered = run.Available.Select(x => new ToolRoundGuard.Offered(x.Function.Name, x.Tool.DisplayName)).ToList();
         var nudges = 0;
 
-        // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har. Et skub koster en runde, men ikke et kald.
-        for (var round = 0; round <= settings.MaxCallsPerAnswer + settings.MaxNudgesPerAnswer; round++)
+        // Et sidste kald uden værktøjer (step 39), når modellen har brugt værktøjer, men ikke selv giver et svar efter skubbene.
+        var finalRound = false;
+
+        // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har. Et skub koster en runde, men ikke et kald, og det
+        // sidste kald uden værktøjer er den ene ekstra runde.
+        for (var round = 0; round <= settings.MaxCallsPerAnswer + settings.MaxNudgesPerAnswer + 1; round++)
         {
-            var offerTools = definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
+            var offerTools = !finalRound && definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
 
             // En server som Ollama beskærer en prompt, der er større end kontekstvinduet, uden at sige det. Modellen mister så værktøjerne, svarene
             // eller spørgsmålet og kalder det samme værktøj igen og igen (livetesten: 43 værktøjer er ca. 8.800 tokens og gik i ring med 8.192).
@@ -93,6 +118,9 @@ public partial class ConversationManager
                 Tools = offerTools ? definitions : []
             };
 
+            // Uden værktøjer kan en runde ikke indeholde et kald, så dens tekst er svaret og streames med det samme. Med værktøjer er en runde enten
+            // arbejde (kald, og teksten vises ikke) eller svaret, og det ved vi først, når runden er slut (step 39).
+            var streaming = !offerTools;
             var roundText = new StringBuilder();
             var requested = new List<AiToolCallDto>();
             var cancelled = false;
@@ -130,11 +158,12 @@ public partial class ConversationManager
 
                     if (!string.IsNullOrEmpty(chunk.Content))
                     {
-                        // Teksten fra en ny runde (efter et værktøj eller et skub) begynder i et nyt afsnit og klistres ikke til den forrige.
-                        var text = roundText.Length == 0 && run.Content.Length > 0 && run.Content[^1] != '\n' ? "\n\n" + chunk.Content : chunk.Content;
-                        run.Content.Append(text);
                         roundText.Append(chunk.Content);
-                        yield return new ConversationEventDto { Kind = ConversationEventKind.Delta, AssistantMessageId = run.AnswerId, Text = text };
+                        if (streaming)
+                        {
+                            run.Content.Append(chunk.Content);
+                            yield return DeltaEvent(run.AnswerId, chunk.Content);
+                        }
                     }
                 }
             }
@@ -145,50 +174,69 @@ public partial class ConversationManager
                 yield break;
             }
 
-            // Uden kald er svaret færdigt, med mindre modellen holdt op uden at have svaret (ToolRoundGuard). Kald, modellen finder på uden at have
+            // Uden kald er runden svaret, med mindre modellen holdt op uden at have svaret (ToolRoundGuard). Kald, modellen finder på uden at have
             // fået værktøjer, ignoreres.
             if (requested.Count == 0 || !offerTools)
             {
-                var calledNames = run.Records.Select(x => x.Name).ToList();
-                if (requested.Count == 0 && offerTools && nudges < settings.MaxNudgesPerAnswer &&
-                    ToolRoundGuard.Check(roundText.ToString(), offered, calledNames) is { } reason)
+                var text = roundText.ToString();
+                if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0)
                 {
-                    nudges++;
-                    logger.LogInformation("The model stopped without answering or calling a function ({Reason}), so it gets a hidden nudge ({Nudge} of {Max})",
-                        reason, nudges, settings.MaxNudgesPerAnswer);
-                    var nudge = ToolRoundGuard.NudgeFor(roundText.ToString(), run.Records.Count > 0, offered, calledNames)!;
-                    if (roundText.Length > 0)
+                    var calledNames = run.Records.Select(x => x.Name).ToList();
+                    if (ToolRoundGuard.Check(text, offered, calledNames) is { } reason)
                     {
-                        messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = roundText.ToString() });
-                    }
+                        if (nudges < settings.MaxNudgesPerAnswer)
+                        {
+                            nudges++;
+                            logger.LogInformation("The model stopped without answering or calling a function ({Reason}), so it gets a hidden nudge ({Nudge} of {Max})",
+                                reason, nudges, settings.MaxNudgesPerAnswer);
 
-                    // Rollerne skifter: efter spørgsmålet uden et svar lægges skubbet til det, i stedet for at to beskeder fra brugeren kommer efter hinanden.
-                    if (messages[^1].Role == ConversationRoles.User)
-                    {
-                        messages[^1].Content += "\n\n" + nudge;
-                    }
-                    else
-                    {
-                        messages.Add(new AiChatMessageDto { Role = ConversationRoles.User, Content = nudge });
-                    }
+                            // Teksten fra runden vises ikke og står ikke i prompten: modellen skal ikke se sin egen kommentar og gentage den.
+                            AddHiddenInstruction(messages, ToolRoundGuard.NudgeFor(text, run.Records.Count > 0, offered, calledNames)!);
+                            continue;
+                        }
 
-                    continue;
+                        // Skubbene er brugt. En tom runde og et kald skrevet som tekst er ikke et svar. Har modellen brugt værktøjer, får den et sidste
+                        // kald uden værktøjer, ellers får brugeren en ærlig tekst. En indledning, der ikke blev til et kald, vises som den er.
+                        if (reason is ToolRoundGuard.Reason.Empty or ToolRoundGuard.Reason.TextCall)
+                        {
+                            if (run.Records.Count > 0 && !finalRound)
+                            {
+                                finalRound = true;
+                                AddHiddenInstruction(messages, ToolRoundGuard.FinalAnswerMessage);
+                                continue;
+                            }
+
+                            text = string.Empty;
+                        }
+                    }
+                }
+
+                if (!streaming && !string.IsNullOrWhiteSpace(text))
+                {
+                    text = text.Trim();
+                    run.Content.Append(text);
+                    yield return DeltaEvent(run.AnswerId, text);
                 }
 
                 // Stadig tom: brugeren får at vide, at der ikke kom et svar, i stedet for et svar uden tekst.
-                if (requested.Count == 0 && string.IsNullOrWhiteSpace(roundText.ToString()) && (run.Records.Count > 0 || string.IsNullOrWhiteSpace(run.Content.ToString())))
+                if (string.IsNullOrWhiteSpace(run.Content.ToString()))
                 {
                     var note = run.Records.Count > 0 ? ToolRoundGuard.NoAnswerAfterToolsNote : ToolRoundGuard.NoAnswerNote;
-                    var text = run.Content.Length > 0 ? "\n\n" + note : note;
-                    run.Content.Append(text);
-                    yield return new ConversationEventDto { Kind = ConversationEventKind.Delta, AssistantMessageId = run.AnswerId, Text = text };
+                    run.Content.Append(note);
+                    yield return DeltaEvent(run.AnswerId, note);
                 }
 
                 run.Status = ConversationMessageStatus.Complete;
                 yield break;
             }
 
-            messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = roundText.ToString(), ToolCalls = requested });
+            // En runde med kald er arbejde: teksten foran kaldet (indledningen og kommentarerne) vises ikke og gemmes ikke, og modellen ser kun kaldet.
+            if (roundText.Length > 0)
+            {
+                logger.LogDebug("Dropped {Characters} characters of text written before {Calls} function calls", roundText.Length, requested.Count);
+            }
+
+            messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = string.Empty, ToolCalls = requested });
             foreach (var toolCall in requested)
             {
                 var record = await NewRecordAsync(toolCall, cancellationToken);

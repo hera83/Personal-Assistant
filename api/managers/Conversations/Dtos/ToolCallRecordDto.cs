@@ -17,6 +17,9 @@ public class ToolCallRecordDto
     /// <summary>Navnet, brugeren ser, fx "Lommeregner".</summary>
     public string DisplayName { get; set; } = string.Empty;
 
+    /// <summary>Hvor værktøjet kommer fra: navnet på den eksterne MCP-server, fx "Dexcom". null for de indbyggede værktøjer (step 39).</summary>
+    public string? Source { get; set; }
+
     public ToolEffect? Effect { get; set; }
     public JsonElement Arguments { get; set; }
     public bool RequiresConfirmation { get; set; }

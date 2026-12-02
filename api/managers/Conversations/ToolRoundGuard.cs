@@ -31,19 +31,26 @@ public static class ToolRoundGuard
         Announces
     }
 
+    // Skubbene (step 39) er instrukser og ikke irettesættelser. Grundlinjen i step 38 og brugerens samtale viste, at en lille model svarer på en
+    // irettesættelse ("Du har ikke …") med en undskyldning ("Jeg beklager igen. Jeg har forstået instruktionen …"). Arbejdet er stille nu, så
+    // teksten i en runde, der får et skub, vises ikke, men den neutrale tekst giver også et bedre svar i runden efter.
+
     /// <summary>Hvad modellen får at vide (skjult, rolle bruger), når den ikke har svaret, efter at den har fået resultater fra værktøjer.</summary>
     public const string AfterResultsMessage =
-        "Du har fået resultaterne fra værktøjerne, men du har ikke svaret brugeren. Brug resultaterne og svar nu med det, brugeren spurgte om. " +
-        "Mangler du noget, så kald den næste funktion med et rigtigt værktøjskald.";
+        "Fortsæt: brug resultaterne fra funktionerne, og skriv det endelige svar til brugeren. Mangler du noget, så kald den næste funktion med et rigtigt kald.";
 
     /// <summary>Hvad modellen får at vide, når den slet ikke svarede.</summary>
     public const string NoAnswerMessage =
-        "Du svarede ikke. Svar brugeren, eller kald en funktion med et rigtigt værktøjskald, hvis du har brug for en.";
+        "Fortsæt: skriv det endelige svar til brugeren, eller kald en funktion med et rigtigt kald, hvis du har brug for en.";
 
-    /// <summary>Hvad modellen får at vide, når den skrev, at den vil bruge en funktion, men ikke kaldte den.</summary>
+    /// <summary>Hvad modellen får at vide, når den skrev om en funktion, men ikke kaldte den.</summary>
     public const string NotCalledMessage =
-        "Du skrev, at du vil bruge en funktion, men du kaldte den ikke. Kald funktionen nu med et rigtigt værktøjskald, uden at skrive kaldet som tekst, " +
-        "og svar først, når du har resultatet. Skal du ikke bruge en funktion, så svar brugeren direkte og færdigt.";
+        "Fortsæt: kald funktionen nu med et rigtigt kald, uden at skrive om den og uden at skrive kaldet som tekst, og skriv først svaret, når du har resultatet. " +
+        "Skal du ikke bruge en funktion, så skriv det endelige svar direkte.";
+
+    /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
+    public const string FinalAnswerMessage =
+        "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";
 
     /// <summary>Det, brugeren ser, når modellen stadig er tom, efter at tilsynet har skubbet den.</summary>
     public const string NoAnswerNote = "Jeg fik ikke noget svar fra modellen. Prøv at spørge igen.";

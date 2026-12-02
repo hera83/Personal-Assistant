@@ -67,6 +67,7 @@ public static class RealtimeMapper
             CallId = conversationEvent.ToolCall!.CallId,
             Name = conversationEvent.ToolCall.Name,
             DisplayName = conversationEvent.ToolCall.DisplayName,
+            Source = conversationEvent.ToolCall.Source,
             Effect = conversationEvent.ToolCall.Effect?.ToString(),
             Arguments = conversationEvent.ToolCall.Arguments
         },
