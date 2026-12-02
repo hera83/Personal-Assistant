@@ -56,8 +56,12 @@ public partial class ConversationManager
         var contextLength = ContextLength(run.Adapter, run.Selection);
         var warnedAboutContext = false;
 
-        // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har.
-        for (var round = 0; round <= settings.MaxCallsPerAnswer; round++)
+        // Tilsynet (step 35): holder modellen op uden at have svaret, får den et skjult skub, højst MaxNudgesPerAnswer gange pr. svar.
+        var offered = run.Available.Select(x => new ToolRoundGuard.Offered(x.Function.Name, x.Tool.DisplayName)).ToList();
+        var nudges = 0;
+
+        // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har. Et skub koster en runde, men ikke et kald.
+        for (var round = 0; round <= settings.MaxCallsPerAnswer + settings.MaxNudgesPerAnswer; round++)
         {
             var offerTools = definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
 
@@ -126,9 +130,11 @@ public partial class ConversationManager
 
                     if (!string.IsNullOrEmpty(chunk.Content))
                     {
-                        run.Content.Append(chunk.Content);
+                        // Teksten fra en ny runde (efter et værktøj eller et skub) begynder i et nyt afsnit og klistres ikke til den forrige.
+                        var text = roundText.Length == 0 && run.Content.Length > 0 && run.Content[^1] != '\n' ? "\n\n" + chunk.Content : chunk.Content;
+                        run.Content.Append(text);
                         roundText.Append(chunk.Content);
-                        yield return new ConversationEventDto { Kind = ConversationEventKind.Delta, AssistantMessageId = run.AnswerId, Text = chunk.Content };
+                        yield return new ConversationEventDto { Kind = ConversationEventKind.Delta, AssistantMessageId = run.AnswerId, Text = text };
                     }
                 }
             }
@@ -139,9 +145,45 @@ public partial class ConversationManager
                 yield break;
             }
 
-            // Uden kald er svaret færdigt. Kald, modellen finder på uden at have fået værktøjer, ignoreres.
+            // Uden kald er svaret færdigt, med mindre modellen holdt op uden at have svaret (ToolRoundGuard). Kald, modellen finder på uden at have
+            // fået værktøjer, ignoreres.
             if (requested.Count == 0 || !offerTools)
             {
+                var calledNames = run.Records.Select(x => x.Name).ToList();
+                if (requested.Count == 0 && offerTools && nudges < settings.MaxNudgesPerAnswer &&
+                    ToolRoundGuard.Check(roundText.ToString(), offered, calledNames) is { } reason)
+                {
+                    nudges++;
+                    logger.LogInformation("The model stopped without answering or calling a function ({Reason}), so it gets a hidden nudge ({Nudge} of {Max})",
+                        reason, nudges, settings.MaxNudgesPerAnswer);
+                    var nudge = ToolRoundGuard.NudgeFor(roundText.ToString(), run.Records.Count > 0, offered, calledNames)!;
+                    if (roundText.Length > 0)
+                    {
+                        messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = roundText.ToString() });
+                    }
+
+                    // Rollerne skifter: efter spørgsmålet uden et svar lægges skubbet til det, i stedet for at to beskeder fra brugeren kommer efter hinanden.
+                    if (messages[^1].Role == ConversationRoles.User)
+                    {
+                        messages[^1].Content += "\n\n" + nudge;
+                    }
+                    else
+                    {
+                        messages.Add(new AiChatMessageDto { Role = ConversationRoles.User, Content = nudge });
+                    }
+
+                    continue;
+                }
+
+                // Stadig tom: brugeren får at vide, at der ikke kom et svar, i stedet for et svar uden tekst.
+                if (requested.Count == 0 && string.IsNullOrWhiteSpace(roundText.ToString()) && (run.Records.Count > 0 || string.IsNullOrWhiteSpace(run.Content.ToString())))
+                {
+                    var note = run.Records.Count > 0 ? ToolRoundGuard.NoAnswerAfterToolsNote : ToolRoundGuard.NoAnswerNote;
+                    var text = run.Content.Length > 0 ? "\n\n" + note : note;
+                    run.Content.Append(text);
+                    yield return new ConversationEventDto { Kind = ConversationEventKind.Delta, AssistantMessageId = run.AnswerId, Text = text };
+                }
+
                 run.Status = ConversationMessageStatus.Complete;
                 yield break;
             }

@@ -125,7 +125,7 @@ public static class ConversationPromptBuilder
 
         var toolText = tools.Count == 0
             ? "Du har ingen værktøjer"
-            : $"Du har disse værktøjer: {Join(tools)}. Brug dem, når de passer til opgaven, i stedet for at gætte eller regne selv, og kald dem ikke, når de ikke er nødvendige.{string.Concat(rules.Select(x => " " + x))}";
+            : $"Du har disse værktøjer: {Join(tools)}. Brug dem, når de passer til opgaven, i stedet for at gætte eller regne selv, og kald dem ikke, når de ikke er nødvendige. {ToolUseRule}{string.Concat(rules.Select(x => " " + x))}";
         List<string> cannot = tools.Contains(WebSearchTool.Title) ? [] : ["søge på nettet"];
         if (!tools.Contains(CalendarReadingTool.Title))
         {
@@ -165,6 +165,17 @@ public static class ConversationPromptBuilder
             """.ReplaceLineEndings("\n");
         return spoken ? prompt + "\n\n" + SpokenInstructions : prompt;
     }
+
+    /// <summary>
+    /// Den generelle regel om værktøjer (step 35), for alle værktøjer, også dem fra eksterne MCP-servere. Livetesten mod gemma4:e4b-it-qat: 16 af 30
+    /// svar kaldte aldrig et værktøj, men skrev, at det ville bruge det, spurgte om lov eller skrev selve kaldet som tekst. Teksten er den samme fra
+    /// besked til besked, så serveren kan genbruge begyndelsen af prompten (step 24).
+    /// </summary>
+    public const string ToolUseRule =
+        "Du løser opgaver ved selv at kalde funktionerne, så mange gange og i den rækkefølge, der skal til. Skriv aldrig, at du vil eller kan bruge en funktion, " +
+        "uden at kalde den i samme svar, og skriv aldrig selve kaldet som tekst. Spørg ikke om lov til at slå noget op eller læse: det må du altid " +
+        "(ændringer godkender brugeren selv på et kort). Giver en funktion et id eller en værdi, du skal bruge i den næste, så kald den næste med det samme. " +
+        "Svar først, når du har det, du skal bruge, og sig aldrig, at du har fundet eller gjort noget, du ikke har kaldt en funktion for.";
 
     /// <summary>Overskriften over brugerens egne ord, når der står en kontekst før dem (BuildMessageContext).</summary>
     public const string UserMessageLabel = "Brugerens besked:";
