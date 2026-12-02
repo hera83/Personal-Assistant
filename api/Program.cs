@@ -237,6 +237,9 @@ builder.Services.AddSingleton<VoiceActivity>();
 // De åbne forbindelser på realtidskanalen pr. bruger (infrastructure/Realtime/), så baggrundsjob kan sende til brugerens sider (step 17).
 builder.Services.AddSingleton<RealtimeConnections>();
 
+// Opdelingen af mødets lyd i ytringer (infrastructure/Meetings/, step 33): Silero VAD, når modelfilen er hentet, ellers opdeling efter lydniveau.
+builder.Services.AddSingleton<MeetingSegmenters>();
+
 // Mødeoptagelserne, der kører lige nu (infrastructure/Meetings/, step 15). De lever videre, når forbindelsen falder.
 builder.Services.AddSingleton<MeetingRecordings>();
 

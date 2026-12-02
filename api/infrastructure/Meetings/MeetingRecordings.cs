@@ -7,7 +7,7 @@ namespace api.Infrastructure.Meetings;
 /// browseren tager den op igen med meeting_start, til den stoppes, eller til MeetingRecordingWorker stopper den efter
 /// Meetings:ReconnectMinutes uden lyd. Genstartes api, er optagelserne væk, og managers/Meetings afslutter dem ved opstart.
 /// </summary>
-public sealed class MeetingRecordings : IDisposable
+public sealed class MeetingRecordings(MeetingSegmenters segmenters) : IDisposable
 {
     /// <summary>
     /// Når api lukker: filerne afsluttes, så lyden kan afspilles helt til enden. Møderne står stadig som optagende i databasen og afsluttes
@@ -42,7 +42,7 @@ public sealed class MeetingRecordings : IDisposable
                 return existing;
             }
 
-            var recording = new MeetingRecording(meetingId, userId, relativePath, new OggOpusRecorder(absolutePath, bitrate), new MeetingSegmenter(), now);
+            var recording = new MeetingRecording(meetingId, userId, relativePath, new OggOpusRecorder(absolutePath, bitrate), segmenters.Create(), now);
             _recordings[meetingId] = recording;
             return recording;
         }

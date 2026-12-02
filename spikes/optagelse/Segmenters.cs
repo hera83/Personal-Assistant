@@ -37,6 +37,22 @@ public sealed class BaselineSegmenter : ISegmenter
     }
 }
 
+/// <summary>Den rigtige SileroMeetingSegmenter fra api (kildefil, step 33), så målingen kan kontrollere, at den giver det samme som kandidaten ovenfor.</summary>
+public sealed class ProductionSegmenter : ISegmenter
+{
+    private readonly SileroMeetingSegmenter inner = new(Paths.SileroVad);
+
+    public string Name => "api-silero";
+
+    public long ProcessedMs => inner.ProcessedMs;
+
+    public List<MeetingAudioSegment> Add(ReadOnlySpan<byte> pcm16) => inner.Add(pcm16);
+
+    public List<MeetingAudioSegment> Flush() => inner.Flush() is { } last ? [last] : [];
+
+    public void Dispose() => inner.Dispose();
+}
+
 public enum FloorMode
 {
     /// <summary>Fraktilen af rammernes niveau i et vindue (som MeetingSegmenter).</summary>
@@ -557,13 +573,14 @@ public static class Candidates
     public static ISegmenter Create(string name) => name switch
     {
         "baseline" => new BaselineSegmenter(),
+        "api-silero" => new ProductionSegmenter(),
         _ when All.TryGetValue(name, out var factory) => factory(),
         _ => throw new ArgumentException($"Ukendt kandidat {name}. Brug 'list' for at se dem.")
     };
 
     private static readonly Dictionary<string, Func<ISegmenter>> All = Build();
 
-    public static IEnumerable<string> Names => ["baseline", .. All.Keys];
+    public static IEnumerable<string> Names => ["baseline", "api-silero", .. All.Keys];
 
     private static Dictionary<string, Func<ISegmenter>> Build()
     {

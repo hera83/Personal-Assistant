@@ -11,7 +11,7 @@ using api.Repositories.TranscriptSegments.Dtos;
 namespace api.Managers.MeetingReports;
 
 /// <summary>
-/// Transskribér igen (step 16): mødets lyd læses fra Optagelse.ogg, deles i ytringer som under mødet (MeetingSegmenter) og skrives ned med
+/// Transskribér igen (step 16): mødets lyd læses fra Optagelse.ogg, deles i ytringer som under mødet (MeetingSegmenters, step 33) og skrives ned med
 /// rollen Transskription, en mere præcis model end Tale ind. Deltagernes afsnit erstattes, når hele lyden er skrevet ned, og assistentens svar
 /// bliver. Transskription.md får en ny version. Referatet laves ikke igen af sig selv, medmindre det venter på transskriptionen.
 /// </summary>
@@ -47,7 +47,7 @@ public partial class MeetingReportManager
         var capabilities = adapter.CapabilitiesFor(selection.ServerCapabilities);
         var model = await aiServerModels.GetByIdAsync(selection.AiServerModelId, cancellationToken);
         var connection = new AiServerConnection(selection.BaseUrl, selection.ApiKey, selection.RequestTimeoutSeconds);
-        var segmenter = new MeetingSegmenter();
+        using var segmenter = segmenters.Create();
         var transcribed = new List<CreateTranscriptSegmentDto>();
 
         async Task TranscribeAsync(MeetingAudioSegment segment)

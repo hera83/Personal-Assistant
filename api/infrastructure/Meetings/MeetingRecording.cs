@@ -4,7 +4,7 @@ namespace api.Infrastructure.Meetings;
 /// Én optagelse i gang: lydfilen (Ogg/Opus) og opdelingen i ytringer. Trådsikker. Lever videre, når forbindelsen falder, så
 /// browseren kan sende den lyd, den har gemt imens, og optagelsen fortsætter i samme fil uden hul.
 /// </summary>
-public sealed class MeetingRecording(Guid meetingId, Guid userId, string relativePath, OggOpusRecorder writer, MeetingSegmenter segmenter, DateTime now)
+public sealed class MeetingRecording(Guid meetingId, Guid userId, string relativePath, OggOpusRecorder writer, IMeetingSegmenter segmenter, DateTime now)
     : IDisposable
 {
     private readonly object _lock = new();
@@ -131,6 +131,7 @@ public sealed class MeetingRecording(Guid meetingId, Guid userId, string relativ
         {
             _finished = true;
             writer.Dispose();
+            segmenter.Dispose();
         }
     }
 }

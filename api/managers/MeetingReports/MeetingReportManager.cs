@@ -1,6 +1,7 @@
 using api.Data.Models;
 using api.Extensions;
 using api.Infrastructure.AiAdapters;
+using api.Infrastructure.Meetings;
 using api.Managers.MeetingReports.Dtos;
 using api.Managers.MeetingReports.Interfaces;
 using api.Repositories.AiServerModels.Interfaces;
@@ -43,6 +44,7 @@ public partial class MeetingReportManager(
     IProjectRepository projects,
     INotificationRepository notifications,
     AiAdapterFactory adapters,
+    MeetingSegmenters segmenters,
     IConfiguration configuration,
     TimeProvider time,
     ILogger<MeetingReportManager> logger) : IMeetingReportManager

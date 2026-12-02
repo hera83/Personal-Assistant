@@ -6,8 +6,11 @@ namespace api.Infrastructure.Meetings;
 /// der fylder det meste af tiden, ikke bliver til gulv. En ytring starter over gulvet + ThresholdDb (mindst MinThresholdDbfs) med lyden fra
 /// PreRollMs før, slutter efter EndSilenceMs under tærsklen og skæres efter MaxSegmentMs (tale ind tager ca. 60 s, spiket).
 /// Ytringer med mindre end MinSpeechMs tale glemmes. Tidspunkterne er i forhold til al lyden, segmenteren har fået.
+/// Det er tilbagefaldet (step 33): SileroMeetingSegmenter bruges, når Silero VAD er hentet (MeetingSegmenters). Step 32 målte, at ingen opdeling
+/// efter lydniveau alene var robust nok til at afløse den: den finder kun 48 % af talen ved 20 dB signal/støj, fordi en ytring først starter
+/// 12 dB over gulvet, og klip under ca. 5 dB signal/støj derfor aldrig findes.
 /// </summary>
-public sealed class MeetingSegmenter
+public sealed class MeetingSegmenter : IMeetingSegmenter
 {
     public const int SampleRate = 16000;
     public const int FrameMs = 20;
@@ -184,5 +187,9 @@ public sealed class MeetingSegmenter
 
         var rms = Math.Sqrt(sum / (frame.Length / 2));
         return rms < 1 ? -100 : 20 * Math.Log10(rms / 32768);
+    }
+
+    public void Dispose()
+    {
     }
 }

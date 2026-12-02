@@ -29,6 +29,8 @@
     <Compile Include="..\..\api\extensions\PcmAudioHelper.cs" Link="Shared\PcmAudioHelper.cs" />
     <Compile Include="..\..\api\infrastructure\Meetings\MeetingSegmenter.cs" Link="Shared\MeetingSegmenter.cs" />
     <Compile Include="..\..\api\infrastructure\Meetings\MeetingAudioSegment.cs" Link="Shared\MeetingAudioSegment.cs" />
+    <Compile Include="..\..\api\infrastructure\Meetings\IMeetingSegmenter.cs" Link="Shared\IMeetingSegmenter.cs" />
+    <Compile Include="..\..\api\infrastructure\Meetings\SileroMeetingSegmenter.cs" Link="Shared\SileroMeetingSegmenter.cs" />
     <Compile Include="..\asr\audio\Wav.cs" Link="Shared\Wav.cs" />
     <Compile Include="..\asr\text\WordErrorRate.cs" Link="Shared\WordErrorRate.cs" />
   </ItemGroup>

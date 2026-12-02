@@ -1,0 +1,4 @@
+﻿candidate;ren;stoej;staerk-stoej;langt-vaek;objective;activeCoverage;falsePer10Min;eventSegments;delayMedianMs;rtf;g1;g2;g3;g4
+"api-silero";78.6376;84.4655;65.6458;29.2704;59.7939;78.8343;0;0;724.8125;0.0074;1;1;1;1
+"s-t0.35-p0.7-agm";78.6376;84.4655;65.6458;29.2704;59.7939;78.8343;0;0;724.8125;0.0076;1;1;1;1
+"baseline";75.9676;41.9555;17.8118;5.4374;21.7349;48.3242;0;0;3105.5;0.0003;1;1;1;1

@@ -1,0 +1,16 @@
+﻿candidate;track;seconds;segments;per10Min;gated;rtf
+"api-silero";"hum";600;0;0;1;0.0089
+"api-silero";"klik";300;0;0;1;0.0084
+"api-silero";"mumlen";300;8;16;0;0.0275
+"api-silero";"pink10";300;0;0;0;0.0067
+"api-silero";"pink20";600;0;0;1;0.0068
+"baseline";"hum";600;0;0;1;0.0002
+"baseline";"klik";300;0;0;1;0.0002
+"baseline";"mumlen";300;23;46;0;0.0002
+"baseline";"pink10";300;0;0;0;0.0002
+"baseline";"pink20";600;0;0;1;0.0002
+"s-t0.35-p0.7-agm";"hum";600;0;0;1;0.0067
+"s-t0.35-p0.7-agm";"klik";300;0;0;1;0.0066
+"s-t0.35-p0.7-agm";"mumlen";300;8;16;0;0.0224
+"s-t0.35-p0.7-agm";"pink10";300;0;0;0;0.0067
+"s-t0.35-p0.7-agm";"pink20";600;0;0;1;0.0067
