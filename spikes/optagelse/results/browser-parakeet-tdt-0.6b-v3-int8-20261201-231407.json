@@ -1,0 +1,138 @@
+{
+  "model": "parakeet-tdt-0.6b-v3-int8",
+  "clips": 20,
+  "results": [
+    {
+      "room": "ren",
+      "condition": "direkte (ingen browser)",
+      "errors": 118,
+      "words": 477,
+      "wer": 24.74,
+      "speechDbfs": -21.7,
+      "floorDbfs": -102.8,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "ren",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 122,
+      "words": 477,
+      "wer": 25.58,
+      "speechDbfs": -21.8,
+      "floorDbfs": -109.3,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"45e855bc64315192bd77d5138996190b357246d5479932dd1a78cf3f02a8ea39\",\"latency\":0.01,\"noiseSuppression\":false,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "ren",
+      "condition": "browser, støjdæmpning til",
+      "errors": 122,
+      "words": 477,
+      "wer": 25.58,
+      "speechDbfs": -21.7,
+      "floorDbfs": -120,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"b8c7fd0d0bc661686184b493eaed6ba076ad654f04e15991ff6df8ffa6a258a6\",\"latency\":0.01,\"noiseSuppression\":true,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "stoej",
+      "condition": "direkte (ingen browser)",
+      "errors": 286,
+      "words": 477,
+      "wer": 59.96,
+      "speechDbfs": -23.9,
+      "floorDbfs": -43.5,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "stoej",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 245,
+      "words": 477,
+      "wer": 51.36,
+      "speechDbfs": -24.2,
+      "floorDbfs": -45.4,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"5c528233ba533008fe4220740f7beedcca765b6f8e6a25b5facf41c4e203c320\",\"latency\":0.01,\"noiseSuppression\":false,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "stoej",
+      "condition": "browser, støjdæmpning til",
+      "errors": 291,
+      "words": 477,
+      "wer": 61.01,
+      "speechDbfs": -20.9,
+      "floorDbfs": -63.3,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"44f8b0eb184ed8dcebcb23f575ecea695ff58701d516a5079faf4781fe9770be\",\"latency\":0.01,\"noiseSuppression\":true,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "direkte (ingen browser)",
+      "errors": 407,
+      "words": 477,
+      "wer": 85.32,
+      "speechDbfs": -23.3,
+      "floorDbfs": -33.7,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 405,
+      "words": 477,
+      "wer": 84.91,
+      "speechDbfs": -23.9,
+      "floorDbfs": -35.6,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"b1a4c0b1b4b4afc9d609d8234be67b451c4fe9d9cd8ad8f91107d18320bc5d81\",\"latency\":0.01,\"noiseSuppression\":false,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "browser, støjdæmpning til",
+      "errors": 422,
+      "words": 477,
+      "wer": 88.47,
+      "speechDbfs": -22.3,
+      "floorDbfs": -53,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"81b48bebaf3ab47a9e076073593fcf9eac509d133aa4bb4ac56059d9806676a2\",\"latency\":0.01,\"noiseSuppression\":true,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "direkte (ingen browser)",
+      "errors": 430,
+      "words": 477,
+      "wer": 90.15,
+      "speechDbfs": -47.5,
+      "floorDbfs": -64.7,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 425,
+      "words": 477,
+      "wer": 89.1,
+      "speechDbfs": -47.6,
+      "floorDbfs": -66.7,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"7e6d17dbecbb8894c91544fe9d1b1c6ff3f40ce89cb682e8b01ce908cd5a293c\",\"latency\":0.01,\"noiseSuppression\":false,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "browser, støjdæmpning til",
+      "errors": 451,
+      "words": 477,
+      "wer": 94.55,
+      "speechDbfs": -47.7,
+      "floorDbfs": -86,
+      "trackSettings": "{\"autoGainControl\":false,\"channelCount\":1,\"deviceId\":\"default\",\"echoCancellation\":true,\"groupId\":\"c17a01b0ead1140d8f3512cf4224d98e59a2dc3bb0adcbd62a8a05a1e3a7adf7\",\"latency\":0.01,\"noiseSuppression\":true,\"sampleRate\":48000,\"sampleSize\":16,\"voiceIsolation\":false}",
+      "contextRate": 48000
+    }
+  ]
+}

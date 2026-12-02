@@ -1,0 +1,13 @@
+﻿room;source;segments;segmentSeconds;speechCoveredPct;medianLostStartMs;p90LostStartMs;medianLostEndMs;p90LostEndMs
+"ren";"direkte";24;205.7;83.362;580;1600;1240;2720
+"ren";"browser-støjdæmpning-fra";25;201.8;82.0103;720;1600;1260;2740
+"ren";"browser-støjdæmpning-til";25;200.32;81.4615;740;1620;1240;2720
+"stoej";"direkte";23;125.84;51.495;1280;11340;2760;13140
+"stoej";"browser-støjdæmpning-fra";26;141.32;57.8521;1260;8280;2740;8280
+"stoej";"browser-støjdæmpning-til";25;189.16;77.3163;760;1600;1820;2720
+"staerk-stoej";"direkte";20;69.42;28.4181;1940;19560;5420;19560
+"staerk-stoej";"browser-støjdæmpning-fra";19;66.72;27.0501;1540;19560;6360;19560
+"staerk-stoej";"browser-støjdæmpning-til";29;152.82;62.5625;1180;7980;2740;8220
+"langt-vaek";"direkte";9;38.04;15.5812;10980;20520;10980;20520
+"langt-vaek";"browser-støjdæmpning-fra";9;38.1;15.6058;10980;20520;10980;20520
+"langt-vaek";"browser-støjdæmpning-til";10;30.54;12.5092;10980;20520;10980;20520

@@ -1,0 +1,132 @@
+{
+  "model": "whisper-turbo",
+  "clips": 20,
+  "summary": [
+    {
+      "room": "ren",
+      "variant": "wav",
+      "clips": 20,
+      "words": 477,
+      "errors": 88,
+      "wer": 18.45,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "ren",
+      "variant": "voip-24",
+      "clips": 20,
+      "words": 477,
+      "errors": 102,
+      "wer": 21.38,
+      "mbPerHour": 10.1,
+      "deltaPp": 2.94,
+      "ci95Pp": 3.68
+    },
+    {
+      "room": "ren",
+      "variant": "voip-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 105,
+      "wer": 22.01,
+      "mbPerHour": 28.9,
+      "deltaPp": 3.56,
+      "ci95Pp": 4.63
+    },
+    {
+      "room": "ren",
+      "variant": "audio-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 91,
+      "wer": 19.08,
+      "mbPerHour": 28.9,
+      "deltaPp": 0.63,
+      "ci95Pp": 2.55
+    },
+    {
+      "room": "stoej",
+      "variant": "wav",
+      "clips": 20,
+      "words": 477,
+      "errors": 106,
+      "wer": 22.22,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-24",
+      "clips": 20,
+      "words": 477,
+      "errors": 103,
+      "wer": 21.59,
+      "mbPerHour": 10.9,
+      "deltaPp": -0.63,
+      "ci95Pp": 3.44
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 110,
+      "wer": 23.06,
+      "mbPerHour": 29.3,
+      "deltaPp": 0.84,
+      "ci95Pp": 2.43
+    },
+    {
+      "room": "stoej",
+      "variant": "audio-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 110,
+      "wer": 23.06,
+      "mbPerHour": 29.3,
+      "deltaPp": 0.84,
+      "ci95Pp": 2.96
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "wav",
+      "clips": 20,
+      "words": 477,
+      "errors": 157,
+      "wer": 32.91,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-24",
+      "clips": 20,
+      "words": 477,
+      "errors": 156,
+      "wer": 32.7,
+      "mbPerHour": 10.4,
+      "deltaPp": -0.21,
+      "ci95Pp": 4.56
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 146,
+      "wer": 30.61,
+      "mbPerHour": 29.3,
+      "deltaPp": -2.31,
+      "ci95Pp": 8.14
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "audio-64",
+      "clips": 20,
+      "words": 477,
+      "errors": 147,
+      "wer": 30.82,
+      "mbPerHour": 29.3,
+      "deltaPp": -2.1,
+      "ci95Pp": 5.73
+    }
+  ]
+}

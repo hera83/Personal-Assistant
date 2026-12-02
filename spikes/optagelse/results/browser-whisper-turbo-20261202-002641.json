@@ -1,0 +1,138 @@
+{
+  "model": "whisper-turbo",
+  "clips": 20,
+  "results": [
+    {
+      "room": "ren",
+      "condition": "direkte (ingen browser)",
+      "errors": 100,
+      "words": 477,
+      "wer": 20.96,
+      "speechDbfs": -21.7,
+      "floorDbfs": -102.8,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "ren",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 98,
+      "words": 477,
+      "wer": 20.55,
+      "speechDbfs": -21.8,
+      "floorDbfs": -109.3,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "ren",
+      "condition": "browser, støjdæmpning til",
+      "errors": 101,
+      "words": 477,
+      "wer": 21.17,
+      "speechDbfs": -21.7,
+      "floorDbfs": -120,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "stoej",
+      "condition": "direkte (ingen browser)",
+      "errors": 265,
+      "words": 477,
+      "wer": 55.56,
+      "speechDbfs": -23.9,
+      "floorDbfs": -43.5,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "stoej",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 238,
+      "words": 477,
+      "wer": 49.9,
+      "speechDbfs": -24.2,
+      "floorDbfs": -45.4,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "stoej",
+      "condition": "browser, støjdæmpning til",
+      "errors": 162,
+      "words": 477,
+      "wer": 33.96,
+      "speechDbfs": -20.9,
+      "floorDbfs": -63.3,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "direkte (ingen browser)",
+      "errors": 371,
+      "words": 477,
+      "wer": 77.78,
+      "speechDbfs": -23.3,
+      "floorDbfs": -33.7,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 372,
+      "words": 477,
+      "wer": 77.99,
+      "speechDbfs": -23.9,
+      "floorDbfs": -35.6,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "staerk-stoej",
+      "condition": "browser, støjdæmpning til",
+      "errors": 278,
+      "words": 477,
+      "wer": 58.28,
+      "speechDbfs": -22.3,
+      "floorDbfs": -53,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "direkte (ingen browser)",
+      "errors": 412,
+      "words": 477,
+      "wer": 86.37,
+      "speechDbfs": -47.5,
+      "floorDbfs": -64.7,
+      "trackSettings": "",
+      "contextRate": 16000
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "browser, støjdæmpning fra",
+      "errors": 409,
+      "words": 477,
+      "wer": 85.74,
+      "speechDbfs": -47.6,
+      "floorDbfs": -66.7,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    },
+    {
+      "room": "langt-vaek",
+      "condition": "browser, støjdæmpning til",
+      "errors": 416,
+      "words": 477,
+      "wer": 87.21,
+      "speechDbfs": -47.7,
+      "floorDbfs": -86,
+      "trackSettings": "(genbrugt optagelse)",
+      "contextRate": 0
+    }
+  ]
+}

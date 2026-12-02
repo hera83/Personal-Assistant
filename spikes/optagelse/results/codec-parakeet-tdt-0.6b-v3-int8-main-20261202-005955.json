@@ -1,0 +1,264 @@
+{
+  "model": "parakeet-tdt-0.6b-v3-int8",
+  "clips": 40,
+  "summary": [
+    {
+      "room": "ren",
+      "variant": "wav",
+      "clips": 40,
+      "words": 875,
+      "errors": 225,
+      "wer": 25.71,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "ren",
+      "variant": "voip-16",
+      "clips": 40,
+      "words": 875,
+      "errors": 251,
+      "wer": 28.69,
+      "mbPerHour": 6.8,
+      "deltaPp": 2.97,
+      "ci95Pp": 3.55
+    },
+    {
+      "room": "ren",
+      "variant": "voip-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 234,
+      "wer": 26.74,
+      "mbPerHour": 9.9,
+      "deltaPp": 1.03,
+      "ci95Pp": 2.21
+    },
+    {
+      "room": "ren",
+      "variant": "voip-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 228,
+      "wer": 26.06,
+      "mbPerHour": 19.2,
+      "deltaPp": 0.34,
+      "ci95Pp": 1.77
+    },
+    {
+      "room": "ren",
+      "variant": "voip-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 244,
+      "wer": 27.89,
+      "mbPerHour": 28.8,
+      "deltaPp": 2.17,
+      "ci95Pp": 2.08
+    },
+    {
+      "room": "ren",
+      "variant": "audio-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 224,
+      "wer": 25.6,
+      "mbPerHour": 11.1,
+      "deltaPp": -0.11,
+      "ci95Pp": 1.96
+    },
+    {
+      "room": "ren",
+      "variant": "audio-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 247,
+      "wer": 28.23,
+      "mbPerHour": 21.7,
+      "deltaPp": 2.51,
+      "ci95Pp": 2.61
+    },
+    {
+      "room": "ren",
+      "variant": "audio-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 236,
+      "wer": 26.97,
+      "mbPerHour": 28.8,
+      "deltaPp": 1.26,
+      "ci95Pp": 2.03
+    },
+    {
+      "room": "stoej",
+      "variant": "wav",
+      "clips": 40,
+      "words": 875,
+      "errors": 298,
+      "wer": 34.06,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-16",
+      "clips": 40,
+      "words": 875,
+      "errors": 359,
+      "wer": 41.03,
+      "mbPerHour": 7.2,
+      "deltaPp": 6.97,
+      "ci95Pp": 3.86
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 326,
+      "wer": 37.26,
+      "mbPerHour": 10.9,
+      "deltaPp": 3.2,
+      "ci95Pp": 2.27
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 291,
+      "wer": 33.26,
+      "mbPerHour": 21.9,
+      "deltaPp": -0.8,
+      "ci95Pp": 2.27
+    },
+    {
+      "room": "stoej",
+      "variant": "voip-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 298,
+      "wer": 34.06,
+      "mbPerHour": 29.3,
+      "deltaPp": 0,
+      "ci95Pp": 2.05
+    },
+    {
+      "room": "stoej",
+      "variant": "audio-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 323,
+      "wer": 36.91,
+      "mbPerHour": 11.3,
+      "deltaPp": 2.86,
+      "ci95Pp": 3.14
+    },
+    {
+      "room": "stoej",
+      "variant": "audio-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 319,
+      "wer": 36.46,
+      "mbPerHour": 22.1,
+      "deltaPp": 2.4,
+      "ci95Pp": 2.18
+    },
+    {
+      "room": "stoej",
+      "variant": "audio-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 302,
+      "wer": 34.51,
+      "mbPerHour": 29.3,
+      "deltaPp": 0.46,
+      "ci95Pp": 2.31
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "wav",
+      "clips": 40,
+      "words": 875,
+      "errors": 600,
+      "wer": 68.57,
+      "mbPerHour": 115.2
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-16",
+      "clips": 40,
+      "words": 875,
+      "errors": 726,
+      "wer": 82.97,
+      "mbPerHour": 6.7,
+      "deltaPp": 14.4,
+      "ci95Pp": 6.09
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 616,
+      "wer": 70.4,
+      "mbPerHour": 10.4,
+      "deltaPp": 1.83,
+      "ci95Pp": 4.12
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 539,
+      "wer": 61.6,
+      "mbPerHour": 21.6,
+      "deltaPp": -6.97,
+      "ci95Pp": 3.32
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "voip-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 549,
+      "wer": 62.74,
+      "mbPerHour": 29.3,
+      "deltaPp": -5.83,
+      "ci95Pp": 4.54
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "audio-24",
+      "clips": 40,
+      "words": 875,
+      "errors": 596,
+      "wer": 68.11,
+      "mbPerHour": 11.3,
+      "deltaPp": -0.46,
+      "ci95Pp": 3.53
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "audio-48",
+      "clips": 40,
+      "words": 875,
+      "errors": 572,
+      "wer": 65.37,
+      "mbPerHour": 22.1,
+      "deltaPp": -3.2,
+      "ci95Pp": 3.76
+    },
+    {
+      "room": "langt-vaek",
+      "variant": "audio-64",
+      "clips": 40,
+      "words": 875,
+      "errors": 557,
+      "wer": 63.66,
+      "mbPerHour": 29.3,
+      "deltaPp": -4.91,
+      "ci95Pp": 5.33
+    }
+  ]
+}
