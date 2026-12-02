@@ -20,6 +20,7 @@ function start(root) {
   const levelText = root.querySelector('[data-level-text]');
   const enabled = root.querySelector('[data-voice-enabled]');
   const speaker = root.querySelector('[data-voice-speaker]');
+  const meetingNoise = root.querySelector('[data-meeting-noise-suppression]');
   const testButton = root.querySelector('[data-mic-test]');
   const testText = root.querySelector('[data-mic-test-text]');
   let testing = false;
@@ -31,10 +32,13 @@ function start(root) {
   // Valgene for samtalen kan sættes, også når mikrofonen ikke kan bruges her.
   enabled.checked = readSetting(VOICE_KEYS.enabled, 'on') !== 'off';
   speaker.checked = readSetting(VOICE_KEYS.speaker, 'on') !== 'off';
+  meetingNoise.checked = readSetting(VOICE_KEYS.meetingNoiseSuppression, 'on') !== 'off';
   enabled.disabled = false;
   speaker.disabled = false;
+  meetingNoise.disabled = false;
   enabled.addEventListener('change', () => writeSetting(VOICE_KEYS.enabled, enabled.checked ? 'on' : 'off'));
   speaker.addEventListener('change', () => writeSetting(VOICE_KEYS.speaker, speaker.checked ? 'on' : 'off'));
+  meetingNoise.addEventListener('change', () => writeSetting(VOICE_KEYS.meetingNoiseSuppression, meetingNoise.checked ? 'on' : 'off'));
 
   if (!voiceSupported()) {
     showPermission('danger', window.isSecureContext

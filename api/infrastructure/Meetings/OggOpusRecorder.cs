@@ -6,7 +6,7 @@ namespace api.Infrastructure.Meetings;
 
 /// <summary>
 /// Skriver mødets lyd som Ogg/Opus med Concentus (ren .NET), mens der optages (tale-spiket, step 02: 16-24 kbit/s fylder 6,7-9,8 MB
-/// pr. time mod 115 MB som WAV). Filen skrives løbende og tømmes til disken mindst hvert 5. sekund, så et nedbrud kun koster de sidste
+/// pr. time mod 115 MB som WAV. Step 30 valgte 48 kbit/s, ca. 20 MB i timen, fordi 16-24 kbit/s gav flere ordfejl i støj). Filen skrives løbende og tømmes til disken mindst hvert 5. sekund, så et nedbrud kun koster de sidste
 /// sekunder. Ikke trådsikker: MeetingRecording skriver under en lås.
 /// </summary>
 public sealed class OggOpusRecorder : IDisposable

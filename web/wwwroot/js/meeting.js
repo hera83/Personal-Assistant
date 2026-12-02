@@ -149,7 +149,9 @@ function init(root) {
     phase = 'starting';
     updateControls();
     try {
-      microphone = await openMicrophone(ensureContext(), readSetting(VOICE_KEYS.device, ''), onFrame);
+      microphone = await openMicrophone(ensureContext(), readSetting(VOICE_KEYS.device, ''), onFrame, {
+        noiseSuppression: readSetting(VOICE_KEYS.meetingNoiseSuppression, 'on') !== 'off'
+      });
       microphone.onEnded(() => {
         if (phase === 'recording' || phase === 'paused') showError('Mikrofonen blev afbrudt. Klik på Fortsæt optagelse for at starte den igen.');
         closeMicrophone();

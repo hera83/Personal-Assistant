@@ -6,7 +6,12 @@ import { createWakeLock, openMicrophone } from './microphone.js';
 import { createPlayback } from './audio-playback.js';
 
 // Valgene for denne enhed under Indstillinger → Enheder og tilladelser (kun i browseren).
-export const VOICE_KEYS = { device: 'voice.device', enabled: 'voice.enabled', speaker: 'voice.speaker' };
+export const VOICE_KEYS = {
+  device: 'voice.device',
+  enabled: 'voice.enabled',
+  speaker: 'voice.speaker',
+  meetingNoiseSuppression: 'meeting.noiseSuppression'
+};
 
 export function readSetting(key, fallback) {
   try {

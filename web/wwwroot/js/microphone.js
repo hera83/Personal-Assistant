@@ -4,19 +4,23 @@
 // Lydsammenhænge, hvor optagelsen allerede er indlæst. Den indlæses kun én gang pr. sammenhæng.
 const capturing = new WeakSet();
 
-// Ekkodæmpning, så assistentens oplæsning ikke kommer med, og støjdæmpning. Uden automatisk lydstyrke: den skruer op for et fjernsyn i
-// rummet ved siden af, mens ingen taler, så det bliver lige så højt som talen. api jævner i stedet lydstyrken ud i hver ytring.
-const CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 };
+// Ekkodæmpning, så assistentens oplæsning ikke kommer med. Uden automatisk lydstyrke: den skruer op for et fjernsyn i rummet ved siden af,
+// mens ingen taler, så det bliver lige så højt som talen. api jævner i stedet lydstyrken ud i hver ytring.
+const BASE = { echoCancellation: true, autoGainControl: false, channelCount: 1 };
 
 // Åbner mikrofonen (browseren spørger om lov første gang) og sender rammerne til onFrame({ pcm, rms }). Den valgte mikrofon bruges, og
-// findes den ikke længere, bruges standardmikrofonen.
-export async function openMicrophone(context, deviceId, onFrame) {
+// findes den ikke længere, bruges standardmikrofonen. Støjdæmpningen er til som standard: den holder et fjernsyn og ventilationen ude af
+// den håndfri samtale, og den hjalp Whisper turbo meget i et støjende rum og langt fra mikrofonen (step 30). Mødeoptagelsen giver den
+// fra, når brugeren har slået den fra under Indstillinger → Enheder og tilladelser (step 31): Parakeet fik op til 9,6 procentpoint
+// flere ordfejl med den.
+export async function openMicrophone(context, deviceId, onFrame, { noiseSuppression = true } = {}) {
+  const constraints = { ...BASE, noiseSuppression };
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...CONSTRAINTS, deviceId: { exact: deviceId } } : CONSTRAINTS });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...constraints, deviceId: { exact: deviceId } } : constraints });
   } catch (error) {
     if (!deviceId || error?.name !== 'OverconstrainedError') throw error;
-    stream = await navigator.mediaDevices.getUserMedia({ audio: CONSTRAINTS });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
   }
 
   let source = null;

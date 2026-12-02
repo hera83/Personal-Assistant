@@ -23,7 +23,16 @@ namespace api.Managers.Meetings;
 public partial class MeetingManager
 {
     public const string RecordingExtension = ".ogg";
-    public const int DefaultBitrate = 24_000;
+    /// <summary>
+    /// Standarden for Meetings:RecordingBitrate (step 31). Step 30 målte med den indbyggede Parakeet, at 16 kbit/s gav 3-14 procentpoint
+    /// flere ordfejl end ukomprimeret lyd og 24 kbit/s op til 3 procentpoint flere i et støjende rum, mens 48 kbit/s højst var 0,4
+    /// procentpoint dårligere i det rene rum og ikke dårligere i støj eller langt fra mikrofonen. Det fylder ca. 20 MB i timen.
+    /// </summary>
+    public const int DefaultBitrate = 48_000;
+
+    /// <summary>Grænserne for Meetings:RecordingBitrate. Over 64 kbit/s giver 16 kHz-lyd ingen forbedring (step 30).</summary>
+    public const int MinBitrate = 8_000;
+    public const int MaxBitrate = 64_000;
 
     public async Task<RecordingResultDto> StartRecordingAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
@@ -62,7 +71,7 @@ public partial class MeetingManager
         }
 
         var target = files.BeginRecording(RecordingExtension);
-        var bitrate = Math.Clamp(configuration.GetValue("Meetings:RecordingBitrate", DefaultBitrate), 8_000, 64_000);
+        var bitrate = Math.Clamp(configuration.GetValue("Meetings:RecordingBitrate", DefaultBitrate), MinBitrate, MaxBitrate);
         var recording = recordings.Start(id, userId, target.RelativePath, target.AbsolutePath, bitrate, Now);
         if (!await meetings.StartRecordingAsync(userId, id, recording.RelativePath, Now, cancellationToken))
         {
