@@ -269,19 +269,29 @@ function start(root) {
         if (answer && message.messageId === answer.id) {
           answer.text += message.text;
           scheduleRender();
+          noteActivity(answer);
         }
         break;
       case 'sources':
         if (answer && message.messageId === answer.id) showSources(answer.sources, message.sources);
         break;
       case 'tool_call':
-        if (answer && message.messageId === answer.id) startToolCall(answer, message);
+        if (answer && message.messageId === answer.id) {
+          startToolCall(answer, message);
+          stopWorking(answer);
+        }
         break;
       case 'confirmation_request':
-        if (answer && message.messageId === answer.id) askConfirmation(answer, message);
+        if (answer && message.messageId === answer.id) {
+          askConfirmation(answer, message);
+          stopWorking(answer);
+        }
         break;
       case 'tool_result':
-        if (answer && message.messageId === answer.id) finishToolCall(answer, message);
+        if (answer && message.messageId === answer.id) {
+          finishToolCall(answer, message);
+          noteActivity(answer);
+        }
         break;
       case 'assistant_done':
         if (ignoreDone.delete(message.messageId ?? '')) break;
@@ -358,6 +368,7 @@ function start(root) {
     if (!answer) return;
     const current = answer;
     answer = null;
+    stopWorking(current);
     closeAllConfirmations(current, 'Stoppet');
     cancelAnimationFrame(current.frame);
     current.element.classList.remove('msg-streaming');
@@ -381,6 +392,7 @@ function start(root) {
   function failAnswer(error) {
     const current = answer;
     answer = null;
+    stopWorking(current);
     closeAllConfirmations(current, 'Stoppet');
     cancelAnimationFrame(current.frame);
     current.element.classList.remove('msg-streaming');
@@ -404,6 +416,32 @@ function start(root) {
 
     current.content.append(text);
     scrollToEnd(false);
+  }
+
+  // "Arbejder videre …" (step 37): efter et værktøjsresultat, og når et skub eller en ny runde kører, kommer der et øjeblik intet nyt. Er der
+  // stille i QUIET_MS, og assistenten har sagt eller gjort noget, viser svaret, at den arbejder videre. Et værktøj, der kører, har sin egen visning
+  // ("Kører …"), et bekræftelseskort venter på brugeren, og før den første tekst viser prikkerne i svaret, at assistenten skriver.
+  const QUIET_MS = 700;
+
+  function noteActivity(current) {
+    clearTimeout(current.quiet);
+    current.working.hidden = true;
+    current.quiet = setTimeout(() => showWorking(current), QUIET_MS);
+  }
+
+  function showWorking(current) {
+    current.quiet = 0;
+    if (answer !== current) return;
+    if (current.activity.querySelector('.tool-running') || current.element.querySelector('.confirm-card:not([data-closed])')) return;
+    if (!current.text && current.calls.size === 0) return;
+    current.working.hidden = false;
+    scrollToEnd(false);
+  }
+
+  function stopWorking(current) {
+    clearTimeout(current.quiet);
+    current.quiet = 0;
+    current.working.hidden = true;
   }
 
   // Et værktøjskald: "Bruger: Lommeregner" med input, der kan foldes ud, til resultatet kommer.
@@ -865,6 +903,8 @@ function start(root) {
     bubble.innerHTML =
       '<div class="tool-activity" hidden></div>' +
       '<div class="markdown"><span class="typing" role="img" aria-label="Assistenten skriver"><span></span><span></span><span></span></span></div>' +
+      '<div class="working" role="status"><span class="working-inner" hidden><span class="working-dots" aria-hidden="true"><span></span><span></span><span></span></span>' +
+      '<span class="working-text">Arbejder videre …</span></span></div>' +
       '<div class="msg-sources" hidden></div>';
     log.append(element);
     return {
@@ -874,6 +914,8 @@ function start(root) {
       activity: bubble.querySelector('.tool-activity'),
       content: bubble.querySelector('.markdown'),
       sources: bubble.querySelector('.msg-sources'),
+      working: bubble.querySelector('.working-inner'),
+      quiet: 0,
       meta,
       frame: 0,
       stopping: false,
