@@ -1,9 +1,8 @@
 @model web.ViewModels.ModelRoles.IndexModelRolesViewModel
 @{
     ViewData["Title"] = "Modelroller";
-    var testRoles = System.Text.Json.JsonSerializer.Serialize(Model.Roles
-        .Where(x => x.AiServerModelId is not null && !x.Errors.Any())
-        .Select(x => new { role = x.Role, name = x.DisplayName }));
+    var testRoles = System.Text.Json.JsonSerializer.Serialize(Model.TestRoles
+        .Select(x => new { role = x.Role, name = x.DisplayName, model = x.ModelName }));
 }
 <partial name="_SettingsTabs" model='"ModelRoles"' />
 
@@ -118,12 +117,15 @@ else
             @if (Model.AnyRoleAssigned)
             {
                 <form asp-action="Test" method="post" data-test-form data-roles="@testRoles">
-                    <button type="submit" class="btn btn-secondary">
-                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>Test modeller
+                    <button type="submit" class="btn btn-secondary" data-test-button>
+                        <svg class="icon" aria-hidden="true" data-test-icon><use href="/lib/lucide/icons.svg#plug-zap"></use></svg>
+                        <span class="spinner" aria-hidden="true" data-test-spinner hidden></span>
+                        <span data-test-label>Test modeller</span>
                     </button>
                 </form>
             }
         </div>
+        <progress class="progress test-progress" data-test-progress max="1" value="0" aria-label="Fremdrift i Test modeller" hidden></progress>
         <p class="small muted" data-test-status role="status" aria-live="polite"></p>
         <div class="table-wrap" data-test-table hidden="@(Model.TestResults.Count == 0)">
             <table class="table">

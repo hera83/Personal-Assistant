@@ -7,6 +7,9 @@ public class IndexModelRolesViewModel
     // Kun til visning.
     public List<BudgetViewModel> Budgets { get; set; } = [];
     public List<RoleTestResultViewModel> TestResults { get; set; } = [];
+
+    /// <summary>Rollerne med en model og uden fejl i den rækkefølge, Test modeller tester dem: roller med samme model efter hinanden.</summary>
+    public List<TestRoleViewModel> TestRoles { get; set; } = [];
     public bool HasModels { get; set; }
     public bool AnyRoleAssigned { get; set; }
 

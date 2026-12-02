@@ -376,6 +376,12 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .badge-info { background: var(--primary-soft); color: var(--primary-soft-text); border-color: transparent; }
 
 /* ---------- Modelroller og VRAM ---------- */
+/* Test modeller (js/model-roles.js): en række pr. rolle, som skifter mellem Venter, Tester … og færdig uden at tabellen hopper. */
+.test-progress { margin: 0 0 var(--space-2); }
+[data-test-results] tr[data-state="waiting"] td { color: var(--text-muted); }
+[data-test-results] tr[data-state="running"] td { background: var(--surface-2); }
+.test-timer { font-variant-numeric: tabular-nums; }
+.btn[aria-busy="true"] { cursor: progress; }
 .gpu-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-3); }
 .roles-form > p { margin-bottom: var(--space-4); }
 .role-card + .role-card { margin-top: var(--space-3); }

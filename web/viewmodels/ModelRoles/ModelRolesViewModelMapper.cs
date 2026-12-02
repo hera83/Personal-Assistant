@@ -47,9 +47,41 @@ public static class ModelRolesViewModelMapper
     };
 
     public static IndexModelRolesViewModel ToIndexModelRolesViewModel(this ModelRolesOverviewDto overview, IndexModelRolesViewModel? posted = null,
-        Dictionary<string, string[]>? errors = null) => new()
+        Dictionary<string, string[]>? errors = null)
     {
-        Roles = overview.Roles.Select(role =>
+        var model = new IndexModelRolesViewModel
+        {
+            Roles = ToRoleForms(overview, posted, errors),
+            Budgets = overview.Budgets.Select(ToBudgetViewModel).ToList(),
+            HasModels = overview.Models.Count > 0,
+            AnyRoleAssigned = overview.Roles.Any(x => x.AiServerModelId is not null)
+        };
+        model.TestRoles = ToTestRoleViewModels(model.Roles, overview.Models);
+        return model;
+    }
+
+    /// <summary>
+    /// Rollerne, Test modeller kører, samlet efter model i den rækkefølge, modellerne først ses. En server med lidt VRAM kan ikke
+    /// holde to modeller indlæst, så testede Samtale, Embeddings og Tale ind i rollernes rækkefølge, skiftede serveren modellen to gange
+    /// (en kold indlæsning kan tage et minut). Roller med samme model testes derfor lige efter hinanden.
+    /// </summary>
+    private static List<TestRoleViewModel> ToTestRoleViewModels(List<RoleFormViewModel> roles, List<RoleModelDto> models)
+    {
+        var tested = roles.Where(x => x.AiServerModelId is not null && x.Errors.Count == 0).ToList();
+        var modelOrder = tested.Select(x => x.AiServerModelId).Distinct().ToList();
+        return tested
+            .OrderBy(x => modelOrder.IndexOf(x.AiServerModelId))
+            .Select(x => new TestRoleViewModel
+            {
+                Role = x.Role,
+                DisplayName = x.DisplayName,
+                ModelName = models.FirstOrDefault(m => m.Id == x.AiServerModelId)?.Name ?? string.Empty
+            })
+            .ToList();
+    }
+
+    private static List<RoleFormViewModel> ToRoleForms(ModelRolesOverviewDto overview, IndexModelRolesViewModel? posted, Dictionary<string, string[]>? errors) =>
+        overview.Roles.Select(role =>
         {
             var input = posted?.Roles.FirstOrDefault(x => x.Role == role.Role);
             var selected = input is null ? role.AiServerModelId : input.AiServerModelId;
@@ -82,11 +114,7 @@ public static class ModelRolesViewModelMapper
                 _ => ("Ikke beregnet", "badge-warning")
             };
             return form;
-        }).ToList(),
-        Budgets = overview.Budgets.Select(ToBudgetViewModel).ToList(),
-        HasModels = overview.Models.Count > 0,
-        AnyRoleAssigned = overview.Roles.Any(x => x.AiServerModelId is not null)
-    };
+        }).ToList();
 
     /// <summary>
     /// Rollerne med en valgt model. Uden kontekstvindue bruges 8192 eller modellens maksimum, hvis det er mindre.
