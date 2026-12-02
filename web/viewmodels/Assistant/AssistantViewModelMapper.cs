@@ -73,12 +73,14 @@ public static class AssistantViewModelMapper
         {
             CallId = x.CallId,
             DisplayName = x.DisplayName,
+            Source = x.Source,
             Ok = x.Ok,
             StatusText = x.Ok ? "OK" : x.Approved == false ? "Afvist" : "Fejlede",
             ArgumentsText = Pretty(x.Arguments),
             ResultText = x.Result is null ? null : PrettyText(x.Result),
             Error = x.Error
         }).ToList(),
+        ToolSummary = ToolSummary(message.ToolCalls),
         Sources = message.Sources.Select(x => new MessageSourceViewModel
         {
             Number = x.Number,
@@ -91,6 +93,24 @@ public static class AssistantViewModelMapper
         Attachments = message.Attachments.Select(x => new MessageAttachmentViewModel { FileId = x.FileId, Name = x.Name, Path = x.Path }).ToList(),
         Spoken = message.Source == "voice"
     };
+
+    /// <summary>Det, der står i linjen "Brugte …": de forskellige navne (MCP-serverens eller værktøjets) i den rækkefølge, de blev brugt, højst fem og så "og N til". Samme regel som i js/assistant.js.</summary>
+    public const int SummaryMax = 5;
+
+    public static string ToolSummary(IReadOnlyCollection<ConversationToolCallDto> calls)
+    {
+        var names = calls
+            .Select(x => string.IsNullOrEmpty(x.Source) ? x.DisplayName : x.Source)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (names.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var shown = string.Join(", ", names.Take(SummaryMax));
+        return names.Count > SummaryMax ? $"Brugte {shown} og {names.Count - SummaryMax} til" : $"Brugte {shown}";
+    }
 
     private static string Pretty(JsonElement json) =>
         json.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "{}" : JsonSerializer.Serialize(json, Indented);

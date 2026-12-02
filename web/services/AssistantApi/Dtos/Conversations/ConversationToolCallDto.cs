@@ -8,6 +8,9 @@ public class ConversationToolCallDto
     public string CallId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>Navnet på den eksterne MCP-server, værktøjet kommer fra (step 39), eller null for de indbyggede.</summary>
+    public string? Source { get; set; }
     public JsonElement Arguments { get; set; }
     public bool Ok { get; set; }
     public string? Result { get; set; }

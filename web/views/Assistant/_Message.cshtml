@@ -32,12 +32,16 @@
             <div class="msg-bubble">
                 @if (Model.ToolCalls.Count > 0)
                 {
-                    <div class="tool-activity" data-tool-activity>
-                        @foreach (var call in Model.ToolCalls)
-                        {
-                            <partial name="_ToolCall" model="call" />
-                        }
-                    </div>
+                    @* Kortene er foldet sammen under "Brugte …" (step 41). js/assistant.js bygger samme opbygning for nye svar. *@
+                    <details class="tool-group" data-tool-group>
+                        <summary><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg><span class="tool-group-text">@Model.ToolSummary</span></summary>
+                        <div class="tool-activity" data-tool-activity>
+                            @foreach (var call in Model.ToolCalls)
+                            {
+                                <partial name="_ToolCall" model="call" />
+                            }
+                        </div>
+                    </details>
                 }
                 @if (string.IsNullOrEmpty(Model.Content))
                 {

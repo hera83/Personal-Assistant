@@ -25,6 +25,9 @@ public class AssistantMessageViewModel
     /// <summary>Værktøjskaldene i svaret.</summary>
     public List<ToolActivityViewModel> ToolCalls { get; set; } = [];
 
+    /// <summary>Linjen over de sammenfoldede værktøjskald, fx "Brugte Dexcom MCP, Lommeregner" (step 41). Tom uden kald.</summary>
+    public string ToolSummary { get; set; } = string.Empty;
+
     /// <summary>Afsnittene fra dokumenterne, svaret fik med (kun assistentens beskeder).</summary>
     public List<MessageSourceViewModel> Sources { get; set; } = [];
 

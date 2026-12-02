@@ -269,29 +269,19 @@ function start(root) {
         if (answer && message.messageId === answer.id) {
           answer.text += message.text;
           scheduleRender();
-          noteActivity(answer);
         }
         break;
       case 'sources':
         if (answer && message.messageId === answer.id) showSources(answer.sources, message.sources);
         break;
       case 'tool_call':
-        if (answer && message.messageId === answer.id) {
-          startToolCall(answer, message);
-          stopWorking(answer);
-        }
+        if (answer && message.messageId === answer.id) startToolCall(answer, message);
         break;
       case 'confirmation_request':
-        if (answer && message.messageId === answer.id) {
-          askConfirmation(answer, message);
-          stopWorking(answer);
-        }
+        if (answer && message.messageId === answer.id) askConfirmation(answer, message);
         break;
       case 'tool_result':
-        if (answer && message.messageId === answer.id) {
-          finishToolCall(answer, message);
-          noteActivity(answer);
-        }
+        if (answer && message.messageId === answer.id) finishToolCall(answer, message);
         break;
       case 'assistant_done':
         if (ignoreDone.delete(message.messageId ?? '')) break;
@@ -368,10 +358,10 @@ function start(root) {
     if (!answer) return;
     const current = answer;
     answer = null;
-    stopWorking(current);
     closeAllConfirmations(current, 'Stoppet');
     cancelAnimationFrame(current.frame);
     current.element.classList.remove('msg-streaming');
+    foldToolCalls(current);
     if (current.text) {
       current.content.innerHTML = renderMarkdown(current.text);
     } else {
@@ -392,10 +382,10 @@ function start(root) {
   function failAnswer(error) {
     const current = answer;
     answer = null;
-    stopWorking(current);
     closeAllConfirmations(current, 'Stoppet');
     cancelAnimationFrame(current.frame);
     current.element.classList.remove('msg-streaming');
+    foldToolCalls(current);
     current.element.classList.add('msg-failed');
     if (current.text) {
       current.content.innerHTML = renderMarkdown(current.text);
@@ -418,35 +408,40 @@ function start(root) {
     scrollToEnd(false);
   }
 
-  // "Arbejder videre …" (step 37): efter et værktøjsresultat, og når et skub eller en ny runde kører, kommer der et øjeblik intet nyt. Er der
-  // stille i QUIET_MS, og assistenten har sagt eller gjort noget, viser svaret, at den arbejder videre. Et værktøj, der kører, har sin egen visning
-  // ("Kører …"), et bekræftelseskort venter på brugeren, og før den første tekst viser prikkerne i svaret, at assistenten skriver.
-  const QUIET_MS = 700;
-
-  function noteActivity(current) {
-    clearTimeout(current.quiet);
-    current.working.hidden = true;
-    current.quiet = setTimeout(() => showWorking(current), QUIET_MS);
+  // Prikker og status (step 41): fra svaret begynder, til teksten kommer, hopper tre prikker (.typing i .thinking). Bruger assistenten et værktøj,
+  // står der under dem kort, hvad den bruger: "Bruger Dexcom MCP" (MCP-serverens navn) eller "Bruger Lommeregner". Teksten står, til næste kald
+  // eller svaret kommer. Selve kortene er skjult, mens svaret arbejder, og foldes sammen til "Brugte …", når det er færdigt (foldToolCalls).
+  function setStatus(current, text) {
+    const target = current.content.querySelector('.thinking-text');
+    if (target) target.textContent = text;
   }
 
-  function showWorking(current) {
-    current.quiet = 0;
-    if (answer !== current) return;
-    if (current.activity.querySelector('.tool-running') || current.element.querySelector('.confirm-card:not([data-closed])')) return;
-    if (!current.text && current.calls.size === 0) return;
-    current.working.hidden = false;
-    scrollToEnd(false);
+  // Det, kaldet kaldes i status og i sammenfatningen: den eksterne servers navn, ellers værktøjets visningsnavn.
+  function callLabel(message) {
+    return message.source || message.displayName;
   }
 
-  function stopWorking(current) {
-    clearTimeout(current.quiet);
-    current.quiet = 0;
-    current.working.hidden = true;
+  // "Brugte Dexcom MCP, Lommeregner": de forskellige navne i den rækkefølge, de blev brugt, højst fem og så "og N til" (som ToolSummary i web).
+  const SUMMARY_MAX = 5;
+
+  function toolSummary(labels) {
+    const distinct = [...new Set(labels)];
+    const shown = distinct.slice(0, SUMMARY_MAX).join(', ');
+    return distinct.length > SUMMARY_MAX ? `Brugte ${shown} og ${distinct.length - SUMMARY_MAX} til` : `Brugte ${shown}`;
+  }
+
+  // Svaret er færdigt, stoppet eller fejlet: kortene foldes sammen under "Brugte …", som kan foldes ud til input og resultat.
+  function foldToolCalls(current) {
+    if (current.calls.size === 0) return;
+    current.group.querySelector('.tool-group-text').textContent = toolSummary([...current.calls.values()].map((x) => x.label));
+    current.group.hidden = false;
+    current.group.open = false;
   }
 
   // Et værktøjskald: "Bruger: Lommeregner" med input, der kan foldes ud, til resultatet kommer.
   function startToolCall(current, message) {
-    current.activity.hidden = false;
+    setStatus(current, `Bruger ${callLabel(message)}`);
+    current.group.hidden = false;
     const element = document.createElement('details');
     element.className = 'tool-call tool-running';
     element.dataset.callId = message.callId;
@@ -457,7 +452,7 @@ function start(root) {
     element.querySelector('.tool-call-name').textContent = `Bruger: ${message.displayName}`;
     element.querySelector('pre').textContent = pretty(message.arguments);
     current.activity.append(element);
-    current.calls.set(message.callId, { element, displayName: message.displayName });
+    current.calls.set(message.callId, { element, displayName: message.displayName, label: callLabel(message) });
     scrollToEnd(false);
   }
 
@@ -506,7 +501,7 @@ function start(root) {
     card.querySelector('[data-approve]').addEventListener('click', () => respond(true));
     card.querySelector('[data-reject]').addEventListener('click', () => respond(false));
 
-    current.activity.hidden = false;
+    current.group.hidden = false;
     const call = current.calls.get(message.callId);
     if (call) call.element.after(card);
     else current.activity.append(card);
@@ -896,26 +891,26 @@ function start(root) {
     container.hidden = false;
   }
 
-  // Svaret har værktøjskaldene først (skjult, til der kommer et) og så teksten, som i views/Assistant/_Message.cshtml.
+  // Svaret har værktøjskaldene først (skjult, til der kommer et, og foldet sammen til "Brugte …", når svaret er færdigt) og så teksten, som i
+  // views/Assistant/_Message.cshtml. Før teksten kommer, står prikkerne og statussen i stedet for den (step 41).
   function createAnswer() {
     const { element, bubble, meta } = createMessage('assistant');
     element.classList.add('msg-streaming');
     bubble.innerHTML =
-      '<div class="tool-activity" hidden></div>' +
-      '<div class="markdown"><span class="typing" role="img" aria-label="Assistenten skriver"><span></span><span></span><span></span></span></div>' +
-      '<div class="working" role="status"><span class="working-inner" hidden><span class="working-dots" aria-hidden="true"><span></span><span></span><span></span></span>' +
-      '<span class="working-text">Arbejder videre …</span></span></div>' +
+      `<details class="tool-group" open hidden><summary><svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#wrench"></use></svg>` +
+      '<span class="tool-group-text"></span></summary><div class="tool-activity"></div></details>' +
+      '<div class="markdown"><div class="thinking" role="status"><span class="typing" role="img" aria-label="Assistenten tænker"><span></span><span></span><span></span></span>' +
+      '<span class="thinking-text"></span></div></div>' +
       '<div class="msg-sources" hidden></div>';
     log.append(element);
     return {
       id: null,
       text: '',
       element,
+      group: bubble.querySelector('.tool-group'),
       activity: bubble.querySelector('.tool-activity'),
       content: bubble.querySelector('.markdown'),
       sources: bubble.querySelector('.msg-sources'),
-      working: bubble.querySelector('.working-inner'),
-      quiet: 0,
       meta,
       frame: 0,
       stopping: false,

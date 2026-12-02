@@ -490,8 +490,8 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .confirm-text { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .confirm-details > summary { font-size: .8rem; color: var(--text-muted); cursor: pointer; }
 .confirm-result { font-weight: 600; color: var(--text-muted); }
-/* Mens et kort venter på brugeren, skriver assistenten ikke: prikkerne skjules. */
-.msg-bubble:has(.confirm-card:not([data-closed])) .typing { display: none; }
+/* Mens et kort venter på brugeren, tænker assistenten ikke: prikkerne og statussen skjules. */
+.msg-bubble:has(.confirm-card:not([data-closed])) .thinking { display: none; }
 
 /* Indstillinger → Funktioner */
 .function-list { display: flex; flex-direction: column; }
@@ -506,17 +506,26 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 .function-controls { display: flex; flex-direction: column; gap: var(--space-2); flex: 0 0 14rem; }
 @media (max-width: 767px) { .function-controls { flex: 1 1 100%; } }
 
-/* Arbejder videre (step 37): efter et værktøjsresultat og i pauser, mens assistenten arbejder. Området står altid i svaret (role=status), så en skærmlæser hører teksten, når den vises. */
-.working { min-height: 0; }
-.working-inner { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: .85rem; }
-.working-inner[hidden] { display: none; }
-.msg-bubble:has(.confirm-card:not([data-closed])) .working-inner { display: none; }
-.typing, .working-dots { display: inline-flex; gap: 4px; padding: .45rem 0; }
-.typing span, .working-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: typing 1.2s infinite ease-in-out; }
-.typing span:nth-child(2), .working-dots span:nth-child(2) { animation-delay: .15s; }
-.typing span:nth-child(3), .working-dots span:nth-child(3) { animation-delay: .3s; }
-@keyframes typing { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .typing span, .working-dots span { animation: none; opacity: .6; } }
+/* Prikker og status (step 41): tre prikker, der hopper, mens assistenten tænker, og under dem kort, hvad den bruger ("Bruger Dexcom MCP"). Området er role=status, så en skærmlæser hører statussen, når den skifter. */
+.thinking { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.thinking-text { color: var(--text-muted); font-size: .85rem; overflow-wrap: anywhere; }
+.thinking-text:empty { display: none; }
+.typing { display: inline-flex; gap: 5px; padding: .5rem 0 .2rem; }
+.typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: typing 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: .15s; }
+.typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes typing { 0%, 80%, 100% { opacity: .35; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .6; } }
+
+/* Værktøjskortene (step 41): mens svaret arbejder, er de skjult (bekræftelseskort vises, når de venter), og bagefter er de foldet sammen under "Brugte …". */
+.tool-group { margin-bottom: var(--space-3); }
+.tool-group:last-child { margin-bottom: 0; }
+.tool-group > summary { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; padding: .15rem 0; color: var(--text-muted); font-size: .8rem; cursor: pointer; list-style: none; }
+.tool-group > summary::-webkit-details-marker { display: none; }
+.tool-group > summary:hover { color: var(--text); }
+.tool-group[open] > summary { margin-bottom: var(--space-2); }
+.msg-streaming .tool-group > summary, .msg-streaming .tool-call { display: none; }
+.msg-streaming .tool-group:not(:has(.confirm-card)) { margin-bottom: 0; }
 
 .chat-welcome { display: flex; flex-direction: column; gap: var(--space-5); }
 .welcome-title { font-size: 1.1rem; font-weight: 650; margin-bottom: var(--space-1); }
