@@ -9,10 +9,10 @@ const capturing = new WeakSet();
 const BASE = { echoCancellation: true, autoGainControl: false, channelCount: 1 };
 
 // Åbner mikrofonen (browseren spørger om lov første gang) og sender rammerne til onFrame({ pcm, rms }). Den valgte mikrofon bruges, og
-// findes den ikke længere, bruges standardmikrofonen. Støjdæmpningen er til som standard: den holder et fjernsyn og ventilationen ude af
-// den håndfri samtale, og den hjalp Whisper turbo meget i et støjende rum og langt fra mikrofonen (step 30). Mødeoptagelsen giver den
-// fra, når brugeren har slået den fra under Indstillinger → Enheder og tilladelser (step 31): Parakeet fik op til 9,6 procentpoint
-// flere ordfejl med den.
+// findes den ikke længere, bruges standardmikrofonen. Støjdæmpningen er til som standard her: den holder et fjernsyn og ventilationen ude
+// af den håndfri samtale. Mødeoptagelsen sender selv valget (meeting.js) og har den slået fra som standard (step 34): med opdelingen i
+// ytringer fra step 33 hjælper den ikke Whisper turbo i støj, men giver Parakeet 17 procentpoint flere ordfejl. Brugeren kan slå den til
+// under Indstillinger → Enheder og tilladelser (step 31), fx i et meget støjende rum.
 export async function openMicrophone(context, deviceId, onFrame, { noiseSuppression = true } = {}) {
   const constraints = { ...BASE, noiseSuppression };
   let stream;

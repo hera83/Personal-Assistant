@@ -9,7 +9,8 @@ Målt 2. december 2026 på de samme simulerede rum som i step 30 (`RAPPORT.md`),
 3. **Silero skal have automatisk forstærkning af det, den hører.** Uden den er svag tale (langt væk, eller en stille taler efter en høj) for lav til detektoren (langt væk i sporet *tæt*: 12 % uden mod 42 % med forstærkning ved tærskel 0,5).
 4. **Ingen opdeling baseret på lydniveau alene er robust nok.** Den bedste (`e-P2w30-t8-8-m58-p700`: gulv fra 2 %-fraktilen over 30 s, start og fortsæt 8 dB over gulvet, mindstegrænse −58 dBFS) finder 67 % i støj, men brød porten for forsinkelse på de udeholdte klip (12,6 s, medianen over spor og rum: ytringerne blev ikke lukket, da ventilatoren slog til). Tilbagefaldet i step 33 er derfor den nuværende opdeling uændret.
 5. **Den første udeholdte måling fandt en svaghed, som blev rettet.** En meget stille taler lige efter en høj gik helt tabt, fordi forstærkningen slap for langsomt, og sætninger blev delt ved vejrtrækningspauser i det rene rum. Begge dele er rettet (hurtigere forstærkning og pausen på 0,7 s som i dag), og alle fire porte klares nu på alle tre sæt.
-6. **Anbefaling til step 33:** Silero VAD med tærskel 0,35, 0,7 s pause, 0,25 s mindste tale, 0,3 s luft om hver ytring og automatisk forstærkning. Tilbagefald (uden `silero_vad.onnx`): den nuværende opdeling.
+6. **Støjdæmpningen i browseren skal ikke være til som standard.** Målt igen med den nye opdeling (afsnit 8) hjælper den ikke længere Whisper turbo (34,0 mod 33,5 % ordfejl i støj), men giver Parakeet 17 procentpoint flere ordfejl (47,6 mod 64,6 %). Step 34 slår den fra som standard under møder (kontakten bliver).
+7. **Anbefaling til step 33:** Silero VAD med tærskel 0,35, 0,7 s pause, 0,25 s mindste tale, 0,3 s luft om hver ytring og automatisk forstærkning. Tilbagefald (uden `silero_vad.onnx`): den nuværende opdeling.
 
 ## 1. Diagnose: hvad koster talen i dag?
 
@@ -133,7 +134,7 @@ De samme klip optaget gennem Edges falske mikrofon og den rigtige `capture-workl
 | `s-t0.35-p0.7-agm` | støj / hård / væk | 88 / 66 / 59 % | 82 / 87 / 56 % |
 | `e-P2w30-t8-8-m58-p700` | støj / hård / væk | 73 / 44 / 27 % | 83 / 72 / 19 % |
 
-Med dagens opdeling hjælper støjdæmpningen meget (58 til 77 % i støj), fordi den sænker støjgulvet. Med Silero betyder den næsten intet (88 mod 82 % i støj), og Silero uden støjdæmpning finder mere af talen end dagens opdeling *med* den. Det peger på, at standarden fra step 31 (støjdæmpning til) skal måles igen med den nye opdeling. Det gøres i step 34 med hele kæden og begge genkendere.
+Med dagens opdeling hjælper støjdæmpningen meget (58 til 77 % i støj), fordi den sænker støjgulvet. Med Silero betyder den næsten intet (88 mod 82 % i støj), og Silero uden støjdæmpning finder mere af talen end dagens opdeling *med* den. Det pegede på, at standarden fra step 31 (støjdæmpning til) skulle måles igen med den nye opdeling. Det er gjort i afsnit 8.
 
 ## 6. Det, der ikke er målt, og forbehold
 
@@ -154,5 +155,30 @@ Med dagens opdeling hjælper støjdæmpningen meget (58 til 77 % i støj), fordi
 | Parametre | Tærskel 0,35, pause 0,7 s, mindste tale 0,25 s, højst 28 s, 0,3 s luft før og efter | 0,25 gav for lang forsinkelse, 0,5 s pause delte sætninger. 0,7 s er dagens pause. |
 | Forstærkning af det, detektoren hører | **Til:** mål for højeste niveau −12 dBFS, højst +30 dB, ned med det samme, op med 9 dB i sekundet, 3 s hukommelse, loft −6 dBFS | Uden den finder Silero kun 12 % langt væk og mister stille talere efter høje. |
 | Tilbagefald | **Dagens `MeetingSegmenter`, uændret** | Ingen energi-variant klarede portene på de udeholdte klip. En opdeling, der ikke er robust, er værre end den, der er. |
-| Støjdæmpning under møder | **Måles igen i step 34** | Med Silero er forskellen lille (afsnit 5). |
+| Støjdæmpning under møder | **Fra som standard** (step 34, kontakten bliver) | Med Silero hjælper den ikke turbo og skader Parakeet med 17 procentpoint i støj (afsnit 8). |
 | Indstilling | `Meetings:Segmenter` (`Auto`, `Energy`) som nødbremse | Hvis Silero opfører sig dårligt i et rigtigt rum, kan en administrator slå den fra uden en ny version. |
+
+## 8. Støjdæmpningen i browseren, målt igen med den nye opdeling (step 34)
+
+De samme optagelser som i afsnit 5 (Edges falske mikrofon og den rigtige `capture-worklet.js`, sporet *tæt*, klip 1-20, 477 ord) skrevet ned med den rigtige `SileroMeetingSegmenter` fra `api` (`api-silero`). Ordfejl, støjdæmpning fra / til:
+
+| Rum | Parakeet fra | Parakeet til | Whisper turbo fra | Whisper turbo til |
+|---|---:|---:|---:|---:|
+| ren | 24,5 % | 23,9 % | 19,9 % | 20,1 % |
+| støj (20 dB) | **47,6 %** | **64,6 %** | 34,0 % | 33,5 % |
+| hård støj (10 dB) | 82,8 % | 84,5 % | 60,4 % | 56,4 % |
+| langt væk | 87,0 % | 88,5 % | 72,3 % | 70,4 % |
+
+Til sammenligning med step 30 (dagens opdeling): Parakeet i støj var 51,4 % fra og 61,0 % til (+9,6), og turbo 49,9 % fra og 34,0 % til (−15,9). Uden browseren (direkte) giver `api-silero` Parakeet 24,9 / 47,6 / 84,7 / 89,3 %, og facit med støjdæmpning fra 25,6 / 48,9 / 82,8 / 86,0 %.
+
+- **Turbos gevinst er væk.** Gevinsten fra step 30 (34,0 mod 49,9 % i støj) kom af, at støjdæmpningen sænkede gulvet, så den gamle opdeling fandt talen. Med Silero giver turbo 34,0 % uden støjdæmpning, det samme som med den gamle opdeling *og* støjdæmpning, og det samme som en perfekt opdeling (33,3 % i step 30).
+- **Parakeets tab er blevet større** (+17,0 procentpoint i støj mod +9,6): talen er den samme, men der er nu mere af den, og den er behandlet.
+- **Hård støj og langt væk:** turbo er 4,0 og 1,9 procentpoint bedre med støjdæmpning, begge inden for usikkerheden (±4,5), og Parakeet er 1,7 og 1,5 procentpoint dårligere. Dækningen af talen i hård støj er 66 % uden og 87 % med støjdæmpning (afsnit 5), men ordfejlen er 56-84 % uanset.
+
+**Reglen fra step 30** (støjdæmpningen slås fra, hvis den uden er højst 1 procentpoint dårligere i alle tre rum, og bliver til som standard, hvis den med er mere end 2 procentpoint bedre i støjrummet; er modellerne uenige, afgør turbo):
+- Parakeet siger *fra*: ren +0,6, støj −17,0 og langt væk −1,5 procentpoint.
+- Turbo siger bogstaveligt *uændret*: ren −0,2 og støj +0,5 er inden for 1 procentpoint, men langt væk er +1,9 (0,9 over grænsen, og inden for usikkerheden), og støjdæmpningen er ikke mere end 2 procentpoint bedre i støjrummet.
+
+**Afgørelsen afviger bevidst fra reglens bogstav (truffet af Claude):** støjdæmpningen er **slået fra som standard under møder**, og kontakten bliver. Turbo viser ingen gevinst længere, og Parakeet får 17 procentpoint flere fejl, så der er ingen grund til at holde en indstilling, der skader den ene genkender uden at hjælpe den anden. Lyden gemmes desuden uændret (ingen "undervandseffekt" ved afspilning), og den, der har brug for den i et meget støjende rum, kan slå den til. Reglen var sat til at give "uændret", når resultatet lå imellem, men et resultat, der kun ligger imellem på grund af 0,9 procentpoint i det rum, hvor turbo er mest usikker, er ikke en grund til at beholde en standard, der koster 17 procentpoint. Et valg, brugeren allerede har truffet (kontakten gemmes i browseren), står fast.
+
+**Forbehold:** 20 klip og 477 ord pr. felt (±4,5 procentpoint), simulerede rum og en falsk mikrofon i Edge. Mikrofoner, der selv behandler lyden (mange headsets), og andre browsere er ikke målt. Hvordan lyden lyder for et menneske, er ikke målt.

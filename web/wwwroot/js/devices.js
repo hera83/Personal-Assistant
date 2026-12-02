@@ -32,7 +32,7 @@ function start(root) {
   // Valgene for samtalen kan sættes, også når mikrofonen ikke kan bruges her.
   enabled.checked = readSetting(VOICE_KEYS.enabled, 'on') !== 'off';
   speaker.checked = readSetting(VOICE_KEYS.speaker, 'on') !== 'off';
-  meetingNoise.checked = readSetting(VOICE_KEYS.meetingNoiseSuppression, 'on') !== 'off';
+  meetingNoise.checked = readSetting(VOICE_KEYS.meetingNoiseSuppression, 'off') === 'on';
   enabled.disabled = false;
   speaker.disabled = false;
   meetingNoise.disabled = false;
