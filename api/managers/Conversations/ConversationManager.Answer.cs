@@ -28,6 +28,12 @@ public partial class ConversationManager
         public List<AiChatMessageDto> Messages { get; } = messages;
         public Guid AnswerId { get; } = answerId;
 
+        /// <summary>Ingen værktøjer i dette svar (vurderingen sagde answer, step 40). Svaret streames.</summary>
+        public bool NoTools { get; set; }
+
+        /// <summary>Vurderingen sagde work: et svar uden et eneste kald, der ikke er et spørgsmål, får et skub (ToolRoundGuard.Reason.ExpectedCall).</summary>
+        public bool ExpectsCall { get; set; }
+
         /// <summary>Det endelige svar, som brugeren ser og som gemmes. Mellemtekst fra runder med værktøjskald kommer aldrig med.</summary>
         public StringBuilder Content { get; } = new();
         public List<ToolCallRecordDto> Records { get; } = [];
@@ -88,7 +94,7 @@ public partial class ConversationManager
         // sidste kald uden værktøjer er den ene ekstra runde.
         for (var round = 0; round <= settings.MaxCallsPerAnswer + settings.MaxNudgesPerAnswer + 1; round++)
         {
-            var offerTools = !finalRound && definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
+            var offerTools = !run.NoTools && !finalRound && definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
 
             // En server som Ollama beskærer en prompt, der er større end kontekstvinduet, uden at sige det. Modellen mister så værktøjerne, svarene
             // eller spørgsmålet og kalder det samme værktøj igen og igen (livetesten: 43 værktøjer er ca. 8.800 tokens og gik i ring med 8.192).
@@ -182,7 +188,15 @@ public partial class ConversationManager
                 if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0)
                 {
                     var calledNames = run.Records.Select(x => x.Name).ToList();
-                    if (ToolRoundGuard.Check(text, offered, calledNames) is { } reason)
+                    var reason = ToolRoundGuard.Check(text, offered, calledNames);
+                    var nudge = reason is null ? null : ToolRoundGuard.NudgeFor(text, run.Records.Count > 0, offered, calledNames);
+                    if (reason is null && run.ExpectsCall && run.Records.Count == 0 && ToolRoundGuard.NeedsCall(text))
+                    {
+                        reason = ToolRoundGuard.Reason.ExpectedCall;
+                        nudge = ToolRoundGuard.ExpectedCallMessage;
+                    }
+
+                    if (reason is not null)
                     {
                         if (nudges < settings.MaxNudgesPerAnswer)
                         {
@@ -191,13 +205,22 @@ public partial class ConversationManager
                                 reason, nudges, settings.MaxNudgesPerAnswer);
 
                             // Teksten fra runden vises ikke og står ikke i prompten: modellen skal ikke se sin egen kommentar og gentage den.
-                            AddHiddenInstruction(messages, ToolRoundGuard.NudgeFor(text, run.Records.Count > 0, offered, calledNames)!);
+                            AddHiddenInstruction(messages, nudge!);
                             continue;
                         }
 
                         // Skubbene er brugt. En tom runde og et kald skrevet som tekst er ikke et svar. Har modellen brugt værktøjer, får den et sidste
                         // kald uden værktøjer, ellers får brugeren en ærlig tekst. En indledning, der ikke blev til et kald, vises som den er.
-                        if (reason is ToolRoundGuard.Reason.Empty or ToolRoundGuard.Reason.TextCall)
+                        if (reason is ToolRoundGuard.Reason.ClaimsDone)
+                        {
+                            // Påstår, at noget er gjort, uden at en funktion er kaldt: en ærlig tekst i stedet for en påstand, der ikke passer. Kun når vurderingen
+                            // sagde, at opgaven kræver et værktøj (ExpectsCall). Ellers kan teksten være et almindeligt svar, og den vises som den er.
+                            if (run.ExpectsCall)
+                            {
+                                text = ToolRoundGuard.NotDoneNote;
+                            }
+                        }
+                        else if (reason is ToolRoundGuard.Reason.Empty or ToolRoundGuard.Reason.TextCall)
                         {
                             if (run.Records.Count > 0 && !finalRound)
                             {

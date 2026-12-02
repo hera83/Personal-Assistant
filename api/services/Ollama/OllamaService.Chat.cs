@@ -31,7 +31,8 @@ public partial class OllamaService
                 ? null
                 : new ChatOptionsDto { Temperature = request.Temperature, NumCtx = request.ContextLength, NumPredict = request.MaxTokens },
             KeepAlive = request.KeepAlive,
-            Think = request.Think
+            Think = request.Think,
+            Format = request.ResponseSchema
         };
 
         using var client = CreateClient(connection);

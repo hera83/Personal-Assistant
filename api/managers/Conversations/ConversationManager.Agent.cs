@@ -1,0 +1,174 @@
+using System.Diagnostics;
+using System.Text;
+using api.Data.Models;
+using api.Infrastructure.AiAdapters;
+using api.Infrastructure.AiAdapters.Dtos;
+using api.Repositories.Conversations.Dtos;
+
+namespace api.Managers.Conversations;
+
+/// <summary>
+/// Agenten (step 40): før et svar vurderer modellen selv, om den skal svare, spørge eller arbejde (AgentAssessment), og en afslutning som "tak" er en
+/// regel (SmallTalk). Selve svaret er derefter som før: en runde uden værktøjer streames, og arbejdet med værktøjer er stille (step 39).
+/// </summary>
+public partial class ConversationManager
+{
+    /// <summary>
+    /// Ruten for en besked og det, den kræver af svaret. Answer svarer uden værktøjer (NoTools), Ask er spørgsmålet (også det faste svar på en
+    /// afslutning), og Work arbejder med værktøjer. ExpectsCall er kun sat, når en vurdering faktisk sagde work, og ikke når den ikke kunne læses
+    /// (fail-open).
+    /// </summary>
+    private sealed record AgentPlan(AgentRoute Route, string Question, bool Assessed);
+
+    /// <summary>
+    /// Afgør ruten for den nyeste besked (step 40). Fejl fra serveren går videre som i det almindelige svar. Alt andet, der går galt (timeout, et svar,
+    /// der ikke kan læses, eller et værktøjskald i stedet for JSON), giver Work: det assistenten gjorde før.
+    /// </summary>
+    private async Task<AgentPlan> PlanAsync(AnswerRun run, string text, IReadOnlyList<ConversationMessageDto> history, Guid userMessageId,
+        AgentSettings agent, CancellationToken cancellationToken)
+    {
+        if (!agent.Enabled)
+        {
+            return new AgentPlan(AgentRoute.Work, string.Empty, Assessed: false);
+        }
+
+        if (SmallTalk.IsClosing(text, PreviousAssistantText(history, userMessageId)))
+        {
+            return new AgentPlan(AgentRoute.Ask, SmallTalk.Reply(text, Random.Shared.Next()), Assessed: false);
+        }
+
+        // Uden værktøjer er der kun at svare.
+        if (run.Available.Count == 0)
+        {
+            return new AgentPlan(AgentRoute.Answer, string.Empty, Assessed: false);
+        }
+
+        var result = await AssessAsync(run, agent, cancellationToken);
+        return new AgentPlan(result.Route, result.Question, Assessed: result.Understood);
+    }
+
+    /// <summary>
+    /// Det skjulte vurderingskald: samtalen og de samme værktøjer som til svaret (serveren genbruger begyndelsen af prompten) og instruktionen lagt til
+    /// brugerens nyeste besked i en kopi, så den aldrig gemmes og aldrig står i svarets kald.
+    /// </summary>
+    private async Task<AgentAssessment.Result> AssessAsync(AnswerRun run, AgentSettings agent, CancellationToken cancellationToken)
+    {
+        var messages = run.Messages.Select(x => new AiChatMessageDto
+        {
+            Role = x.Role,
+            Content = x.Content,
+            Attachments = x.Attachments,
+            ToolCalls = x.ToolCalls,
+            ToolCallId = x.ToolCallId,
+            ToolName = x.ToolName
+        }).ToList();
+        AddHiddenInstruction(messages, AgentAssessment.Instruction);
+
+        var request = new AiChatRequestDto
+        {
+            Model = run.Selection.ModelName,
+            Messages = messages,
+            ContextLength = ContextLength(run.Adapter, run.Selection),
+            KeepAlive = KeepAlive(run.Adapter, run.Selection),
+            Think = run.Thinking ? false : null,
+            Temperature = 0,
+            MaxTokens = agent.AssessMaxTokens,
+            ResponseSchema = AgentAssessment.Schema,
+            Tools = ToolDefinitions(run.Available)
+        };
+
+        var stopwatch = Stopwatch.StartNew();
+        var text = new StringBuilder();
+        var calledTool = false;
+        AiChatChunkDto? last = null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(agent.AssessTimeout);
+        try
+        {
+            await foreach (var chunk in run.Adapter.ChatStreamAsync(Connection(run.Selection), request, timeout.Token))
+            {
+                if (!string.IsNullOrEmpty(chunk.Content))
+                {
+                    text.Append(chunk.Content);
+                }
+
+                calledTool |= chunk.ToolCalls is { Count: > 0 };
+                last = chunk.Done ? chunk : last;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The assessment did not answer within {Seconds} seconds, so the model works (Agent:AssessTimeoutSeconds)", agent.AssessTimeout.TotalSeconds);
+            return AgentAssessment.Fallback;
+        }
+
+        // En server, der ikke kan tvinge JSON, kan finde på at kalde et værktøj i stedet. Så er opgaven arbejde.
+        var result = calledTool ? AgentAssessment.Fallback : AgentAssessment.Parse(text.ToString());
+
+        // Kun tal, aldrig tekst (logging.md): hvor meget af prompten serveren evaluerede (et lavt tal er en genbrugt prompt, step 24) og hvor meget modellen skrev.
+        logger.LogInformation("Assessed the message as {Route} in {DurationMs} ms ({Understood}): {PromptTokens} prompt tokens evaluated, {CompletionTokens} written",
+            result.Route, stopwatch.ElapsedMilliseconds, result.Understood ? "understood" : "not understood, so the model works", last?.PromptTokens, last?.CompletionTokens);
+        return result;
+    }
+
+    /// <summary>
+    /// Et svar uden værktøjer (answer og afslutninger) har en anden begyndelse af prompten end vurderingen og de andre svar, og serveren genbruger kun
+    /// begyndelsen af den sidste prompt: målt på testserveren tog næste vurdering 5-7 s i stedet for 1 s (ca. 8.000 tokens med værktøjerne). Derfor
+    /// sendes systembeskeden med værktøjerne igen i baggrunden (som opvarmningen, step 24), mens brugeren læser svaret. Fejl og timeout ignoreres.
+    /// Slået fra med Conversations:PrimeOnWarmUp = false.
+    /// </summary>
+    private void PrimeToolsInBackground(AnswerRun run)
+    {
+        if (run.Available.Count == 0 || !configuration.GetValue("Conversations:PrimeOnWarmUp", true))
+        {
+            return;
+        }
+
+        var request = new AiChatRequestDto
+        {
+            Model = run.Selection.ModelName,
+            Messages =
+            [
+                new AiChatMessageDto { Role = ConversationRoles.System, Content = run.Messages[0].Content },
+                new AiChatMessageDto { Role = ConversationRoles.User, Content = "Hej" }
+            ],
+            ContextLength = ContextLength(run.Adapter, run.Selection),
+            KeepAlive = KeepAlive(run.Adapter, run.Selection),
+            Think = run.Thinking ? false : null,
+            Tools = ToolDefinitions(run.Available),
+            MaxTokens = 1
+        };
+        var adapter = run.Adapter;
+        var connection = Connection(run.Selection);
+        var log = logger;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                await foreach (var _ in adapter.ChatStreamAsync(connection, request, timeout.Token))
+                {
+                }
+            }
+            catch (Exception ex) when (ex is AiServerException or OperationCanceledException)
+            {
+                log.LogDebug(ex, "Priming the prompt with the tools after an answer without tools failed");
+            }
+        });
+    }
+
+    /// <summary>Assistentens svar lige før brugerens nyeste besked (til SmallTalk), eller null.</summary>
+    private static string? PreviousAssistantText(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId)
+    {
+        var index = history.ToList().FindIndex(x => x.Id == userMessageId);
+        for (var i = (index < 0 ? history.Count : index) - 1; i >= 0; i--)
+        {
+            if (history[i].Role == ConversationRoles.Assistant && history[i].Status != ConversationMessageStatus.Streaming && !string.IsNullOrWhiteSpace(history[i].Content))
+            {
+                return history[i].Content;
+            }
+        }
+
+        return null;
+    }
+}

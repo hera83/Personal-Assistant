@@ -179,9 +179,24 @@ public partial class ConversationManager
         var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id);
         try
         {
-            await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
+            // Vurderingen (step 40): svar, spørg eller arbejd. Fejl fra serveren går videre og gemmer svaret som fejlet, som i et almindeligt svar.
+            var plan = await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), cancellationToken);
+            if (plan.Route == AgentRoute.Ask)
             {
-                yield return answerEvent;
+                // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
+                // brugeren fortsætter opgaven.
+                run.Content.Append(plan.Question);
+                yield return DeltaEvent(answer.Id, plan.Question);
+                run.Status = ConversationMessageStatus.Complete;
+            }
+            else
+            {
+                run.NoTools = plan.Route == AgentRoute.Answer;
+                run.ExpectsCall = plan.Route == AgentRoute.Work && plan.Assessed;
+                await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
+                {
+                    yield return answerEvent;
+                }
             }
         }
         finally
@@ -201,6 +216,12 @@ public partial class ConversationManager
                 DurationMs = (int)run.Stopwatch.ElapsedMilliseconds,
                 ToolCallsJson = run.Records.Count > 0 ? JsonSerializer.Serialize(run.Records, ToolJson) : null
             }, CancellationToken.None);
+        }
+
+        // Et svar uden værktøjer brød serverens genbrug af prompten med værktøjerne. Den varmes op igen, mens brugeren læser svaret (step 40).
+        if (run.NoTools)
+        {
+            PrimeToolsInBackground(run);
         }
 
         yield return new ConversationEventDto
