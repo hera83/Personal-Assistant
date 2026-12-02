@@ -1,0 +1,4 @@
+﻿candidate;ren;stoej;staerk-stoej;langt-vaek;objective;activeCoverage;falsePer10Min;eventSegments;delayMedianMs;rtf;g1;g2;g3;g4
+"s-t0.35-p0.7-agm";82.2503;88.3534;65.8262;58.704;70.9612;84.2269;0;0;800;0.0226;1;1;1;1
+"e-P2w30-t8-8-m58-p700";84.3205;72.7451;44.4991;27.1975;48.1472;67.7547;0;0;720;0.0008;1;1;1;1
+"baseline";82.0103;57.8521;27.0501;15.6058;33.5026;54.6126;0;0;660;0.0008;1;1;1;1

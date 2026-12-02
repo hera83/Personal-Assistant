@@ -1,0 +1,11 @@
+﻿candidate;track;seconds;segments;per10Min;gated;rtf
+"baseline";"hum";600;0;0;1;0.0003
+"baseline";"klik";300;0;0;1;0.0002
+"baseline";"mumlen";300;23;46;0;0.0002
+"baseline";"pink10";300;0;0;0;0.0003
+"baseline";"pink20";600;0;0;1;0.0002
+"s-t0.35-p0.7-agm";"hum";600;0;0;1;0.0067
+"s-t0.35-p0.7-agm";"klik";300;0;0;1;0.0068
+"s-t0.35-p0.7-agm";"mumlen";300;8;16;0;0.0213
+"s-t0.35-p0.7-agm";"pink10";300;0;0;0;0.0067
+"s-t0.35-p0.7-agm";"pink20";600;0;0;1;0.0067

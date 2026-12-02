@@ -87,7 +87,7 @@ public static class Segmentation
     private static double P90(List<double> values) => values.Order().ElementAt((int)(values.Count * 0.9));
 
     /// <summary>Hvor mange samples optagelsen ligger forskudt i forhold til facit (envelopen af 20 ms-rammer, de bedste ±2 s).</summary>
-    private static int Offset(float[] reference, float[] capture)
+    internal static int Offset(float[] reference, float[] capture)
     {
         static double[] Envelope(float[] audio) =>
             Enumerable.Range(0, audio.Length / 320).Select(i => Rooms.Dbfs(Rooms.Rms(audio, i * 320, 320))).ToArray();

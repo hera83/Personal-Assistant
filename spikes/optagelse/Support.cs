@@ -77,14 +77,18 @@ public sealed record Clip(string Id, string File, string Reference, double Secon
 public static class Clips
 {
     /// <summary>De første klip fra FLEURS i manifest-rækkefølge (de samme som i tale- og asr-spiket).</summary>
-    public static List<Clip> Load(int limit)
+    public static List<Clip> Load(int limit) => Range(0, limit);
+
+    /// <summary>Klip fra FLEURS: <paramref name="skip"/> springes over, og så tages <paramref name="count"/> (klip 41-60 er aldrig brugt til at tune, step 32).</summary>
+    public static List<Clip> Range(int skip, int count)
     {
         var path = System.IO.Path.Combine(Paths.Clips, "fleurs", "manifest.json");
         using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path, Encoding.UTF8));
         return doc.RootElement.EnumerateArray()
             .Select(x => new Clip(x.GetProperty("Id").GetString()!, x.GetProperty("File").GetString()!,
                 x.GetProperty("Reference").GetString()!, x.GetProperty("Seconds").GetDouble()))
-            .Take(limit)
+            .Skip(skip)
+            .Take(count)
             .ToList();
     }
 }
