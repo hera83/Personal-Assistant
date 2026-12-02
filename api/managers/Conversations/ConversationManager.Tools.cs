@@ -4,6 +4,7 @@ using api.Data.Models;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Infrastructure.Logging;
 using api.Managers.Conversations.Dtos;
+using api.Repositories.Conversations.Dtos;
 using api.Repositories.UserSettings.Dtos;
 using api.Tools;
 using Microsoft.Extensions.AI;
@@ -198,6 +199,40 @@ public partial class ConversationManager
         string text => text,
         _ => JsonSerializer.Serialize(result, ToolJson)
     };
+
+    /// <summary>Så mange af de seneste værktøjskald fra tidligere svar kan komme med i konteksten (step 36).</summary>
+    private const int MaxToolHistoryCalls = 6;
+
+    /// <summary>
+    /// De seneste værktøjskald i samtalens tidligere svar og deres afkortede resultater (step 36), til konteksten før brugerens nyeste besked.
+    /// Modellen ser ellers kun teksten i svarene og ved ikke, hvad den har kaldt. Et svar, der stadig skrives, har ingen kald endnu.
+    /// </summary>
+    private static string ToolHistoryContext(IReadOnlyList<ConversationMessageDto> history, int contextLength)
+    {
+        var entries = new List<ConversationPromptBuilder.ToolHistoryEntry>();
+        foreach (var message in history
+                     .Where(x => x.Role == ConversationRoles.Assistant && x.Status != ConversationMessageStatus.Streaming && !string.IsNullOrEmpty(x.ToolCallsJson))
+                     .OrderBy(x => x.CreatedAt))
+        {
+            List<ToolCallRecordDto>? records;
+            try
+            {
+                records = JsonSerializer.Deserialize<List<ToolCallRecordDto>>(message.ToolCallsJson!, ToolJson);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+
+            foreach (var record in records ?? [])
+            {
+                var arguments = record.Arguments.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? string.Empty : record.Arguments.GetRawText();
+                entries.Add(new ConversationPromptBuilder.ToolHistoryEntry(record.Name, arguments, record.Ok, record.Ok ? record.Result ?? string.Empty : record.Error ?? "Værktøjet fejlede."));
+            }
+        }
+
+        return ConversationPromptBuilder.BuildToolHistoryContext(entries.TakeLast(MaxToolHistoryCalls).ToList(), ConversationPromptBuilder.HistoryBudgetChars(contextLength));
+    }
 
     private static string Truncate(string text, int length) => text.Length <= length ? text : text[..length] + " … (afkortet)";
 }

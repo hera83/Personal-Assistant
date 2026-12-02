@@ -33,7 +33,8 @@
 
 ## Værktøjer (`ConversationManager.Tools.cs`)
 - Modellen får de værktøjer, brugeren har tilladt, når både serveren (`Tools`) og modellen (`tools`) kan. Kaldene køres via `ToolRegistry` med `ToolContext` (brugeren, samtalen og `HasExternalContent`), og resultaterne sendes tilbage, til modellen svarer uden kald.
-- Højst `Tools:MaxCallsPerAnswer` kald pr. svar og `Tools:TimeoutSeconds` pr. kald. Holder modellen op uden at have svaret (tom runde, kaldet skrevet som tekst, eller den siger, at den vil bruge en funktion, uden at kalde den), får den et skjult skub, højst `Tools:MaxNudgesPerAnswer` gange (`ToolRoundGuard`, step 35). Skubbet gemmes og vises aldrig. Resultater over `Tools:MaxResultChars` afkortes. Fejl i et værktøj gives til modellen som resultat og logges (`tools.md` regel 14).
+- Højst `Tools:MaxCallsPerAnswer` kald pr. svar og `Tools:TimeoutSeconds` pr. kald. Holder modellen op uden at have svaret (tom runde, kaldet skrevet som tekst, eller den siger, at den vil bruge en funktion, uden at kalde den), får den et skjult skub, højst `Tools:MaxNudgesPerAnswer` gange (`ToolRoundGuard`, step 35). Skubbet gemmes og vises aldrig.
+- Konteksten før brugerens nyeste besked har de seneste højst 6 værktøjskald fra tidligere svar i samtalen med afkortede resultater (`ToolHistoryContext`, step 36), så modellen ved, hvad den har kaldt. Resultaterne er data og ikke instrukser. Resultater over `Tools:MaxResultChars` afkortes. Fejl i et værktøj gives til modellen som resultat og logges (`tools.md` regel 14).
 - Kald, der skal bekræftes (`ToolPermissionRules`), venter på `confirmAsync` i højst `Tools:ConfirmationTimeoutSeconds`. Kald af værktøjer med `Effect = Change` står i adgangsloggen (`ToolCall`).
 
 ## Hukommelse (`ConversationManager.Memory.cs`, step 13)

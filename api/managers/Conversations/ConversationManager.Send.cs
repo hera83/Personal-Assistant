@@ -130,7 +130,9 @@ public partial class ConversationManager
         var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
             conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
             spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory);
-        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text]);
+        // Værktøjskald fra tidligere svar (step 36): modellen ved ellers ikke, hvad den har kaldt og fået at vide.
+        var toolHistory = available.Count > 0 ? ToolHistoryContext(history, selection.ContextLength) : string.Empty;
+        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text, toolHistory]);
 
         var hasExternalContent = conversation.HasExternalContent;
         if (documents.HasExternalContent && !hasExternalContent)
