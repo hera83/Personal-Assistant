@@ -18,8 +18,10 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
 
     private IReadOnlyList<AIFunction>? _functions;
 
+    public const string Title = "Læs dokumenter";
+
     public string Name => "documents_read";
-    public string DisplayName => "Læs dokumenter";
+    public string DisplayName => Title;
     public string Description => "Viser mapper og filer, søger i teksten og læser filer i dine dokumenter (Dokumenthotel, Møder og Projekter).";
     public ToolEffect Effect => ToolEffect.Read;
     public bool ReturnsExternalContent => true;
@@ -31,7 +33,8 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
             "and use / between names, e.g. 'Dokumenthotel/Projekter'. Use an empty path to list the three roots."),
         AIFunctionFactory.Create(SearchDocumentsAsync, "search_documents",
             "Searches the text of the user's documents (Markdown, text and CSV files) and returns the best matching sections with the file path. " +
-            "Use it to find information in the documents before answering. Search with the important words, not a whole sentence."),
+            "Use it only when the user mentions their documents, files or folders, or asks you to look in them, never on your own to find background " +
+            "knowledge for an answer. Search with the important words, not a whole sentence."),
         AIFunctionFactory.Create(ReadFileAsync, "read_file",
             "Reads a text file (Markdown, text or CSV) in the user's documents, e.g. 'Dokumenthotel/Noter/Møde.md'. Long files are returned in parts: " +
             "call again with offset set to next_offset to read further. PDF and Word files are read as plain text without layout.")

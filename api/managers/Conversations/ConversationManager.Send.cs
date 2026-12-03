@@ -115,12 +115,15 @@ public partial class ConversationManager
         // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
         var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, cancellationToken);
 
+        // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43), så assistenten ikke blander
+        // dem ind i svar, der ikke handler om dem. Vedhæftede filer er altid med.
+        var searchDocuments = assistantSettings.UseDocumentsInAnswers && DocumentReference.Refers(text);
+
         // Beskedens embedding til den hybride søgning (step 25), én gang til både dokumenterne og hukommelsen.
-        var vector = await QueryVectorAsync(text, voice?.Spoken != true && (assistantSettings.UseDocumentsInAnswers || assistantSettings.LearningAndMemory),
-            cancellationToken);
+        var vector = await QueryVectorAsync(text, voice?.Spoken != true && (searchDocuments || assistantSettings.LearningAndMemory), cancellationToken);
 
         // Vedhæftede filer og afsnit fra dokumenterne kommer med i konteksten før brugerens besked (ConversationManager.Documents.cs).
-        var documents = await DocumentContextAsync(userId, text, ConversationAttachments(history), assistantSettings.UseDocumentsInAnswers,
+        var documents = await DocumentContextAsync(userId, text, ConversationAttachments(history), searchDocuments,
             selection.ContextLength, project.FolderIds, vector, cancellationToken);
         // Hukommelsen og tidligere samtaler (ConversationManager.Memory.cs). Oplæsningens instrukser står sidst i systembeskeden, hvor små modeller
         // følger dem bedst.

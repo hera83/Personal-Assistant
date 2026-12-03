@@ -10,6 +10,7 @@ using api.Tools.CalendarEventUpdating;
 using api.Tools.CalendarReading;
 using api.Tools.ConversationSearching;
 using api.Tools.DateAndTime;
+using api.Tools.DocumentReading;
 using api.Tools.MailReading;
 using api.Tools.MailReplying;
 using api.Tools.MailSending;
@@ -83,6 +84,13 @@ public static class ConversationPromptBuilder
         {
             rules.Add($"Beder brugeren dig minde om noget på et tidspunkt eller om et stykke tid, så opret påmindelsen med {ReminderCreatingTool.Title}. " +
                 $"Du kan kun oprette en påmindelse ved at kalde {ReminderCreatingTool.Title}, så sig først, at den er oprettet, når den har svaret.");
+        }
+
+        // Step 43: dokumenterne bruges kun, når brugeren henviser til dem. Ellers blander en lille model dem ind i svar, der ikke handler om dem.
+        if (tools.Contains(DocumentReadingTool.Title))
+        {
+            rules.Add($"Brug kun {DocumentReadingTool.Title}, når brugeren nævner dokumenter, filer eller mapper eller beder dig kigge i dem, " +
+                "aldrig af dig selv for at finde baggrundsviden til et svar.");
         }
 
         // Step 20: en mail er indhold udefra. Assistenten handler aldrig på en mail af sig selv, og en mail sendes kun med Send mail, som brugeren
@@ -257,12 +265,12 @@ public static class ConversationPromptBuilder
     public static string BuildProjectContext(string name, string status, string description, IReadOnlyList<string> tags, string? folderPath,
         IReadOnlyList<(string Date, string Text)> notes, int budgetChars)
     {
-        // Udsnittene fra projektets filer står allerede i konteksten. Står der "brug projektets filer", åbner små modeller filerne med
-        // Læs dokumenter i stedet for at svare ud fra udsnittene (livetesten i step 18).
+        // Step 43: projektets filer slås kun op, når brugeren nævner dem, ligesom brugerens øvrige dokumenter. Står der "brug projektets filer",
+        // åbner små modeller filerne med Læs dokumenter i stedet for at svare ud fra udsnittene (livetesten i step 18).
         var text = new System.Text.StringBuilder($"Samtalen hører til brugerens projekt »{name}« ({status}). Brug projektets oplysninger og noter, når de passer til spørgsmålet.");
         if (folderPath is not null)
         {
-            text.Append($" Projektets filer ligger i mappen {folderPath}, og udsnit fra dem står først blandt udsnittene fra brugerens dokumenter.");
+            text.Append($" Projektets filer ligger i mappen {folderPath}. Brug dem kun, når brugeren nævner dem, og udsnit fra dem står så først blandt udsnittene fra brugerens dokumenter.");
         }
         if (description.Length > 0)
         {

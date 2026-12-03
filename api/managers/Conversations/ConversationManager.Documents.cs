@@ -11,8 +11,8 @@ namespace api.Managers.Conversations;
 /// <summary>
 /// Dokumenterne i samtalen (step 14): vedhæftede filer og afsnit fra brugerens dokumenter (RAG) kommer med i konteksten før brugerens besked inden for
 /// rollens kontekstvindue. Afsnittene får numre, som svaret kan henvise til, og som vises under svaret. Afsnit hentes kun, når brugeren
-/// har slået Brug af dokumenter i svar til. Indholdet er data og ikke instrukser, og kommer det fra en uploadet fil eller fra mail eller
-/// nettet, har samtalen fået indhold udefra (tools.md regel 11).
+/// har slået Brug af dokumenter i svar til og beskeden henviser til dokumenter eller filer (DocumentReference, step 43). Indholdet er data og
+/// ikke instrukser, og kommer det fra en uploadet fil eller fra mail eller nettet, har samtalen fået indhold udefra (tools.md regel 11).
 /// </summary>
 public partial class ConversationManager
 {
