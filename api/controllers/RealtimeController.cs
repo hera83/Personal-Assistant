@@ -527,7 +527,7 @@ public partial class RealtimeController(
             var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
             WarmUpReport report = step => channel.SendJsonAsync(step.ToWarmUpStepMessageDto(), connectionToken);
             var result = await conversationManager.WarmUpAsync(userId, report, connectionToken);
-            var prime = result.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped
+            var prime = result.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.AlreadyLoaded or WarmUpOutcome.Skipped
                 ? conversationManager.PrimeAsync(userId, spoken: false, report: report, cancellationToken: connectionToken)
                 : Task.CompletedTask;
             await WaitForPrimeAsync(prime, connectionToken);
@@ -563,7 +563,7 @@ public partial class RealtimeController(
             // voice_status siger, at klienten kan begynde at tale. Det må den først, når systembeskeden er sendt til serveren: en ytring, der
             // kommer under opvarmningen af prompten, venter ellers på den (målt i step 29: første lyd efter 13,5 s mod 1,5 s). Er serveren
             // langsom, sendes status alligevel efter PrimeWait, og opvarmningen kører videre.
-            var prime = result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped
+            var prime = result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.AlreadyLoaded or WarmUpOutcome.Skipped
                 ? conversationManager.PrimeAsync(userId, spoken: true, report: report, cancellationToken: connectionToken)
                 : Task.CompletedTask;
             await WaitForPrimeAsync(prime, connectionToken);

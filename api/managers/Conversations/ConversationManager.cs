@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using api.Data.Models;
 using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
@@ -51,6 +52,8 @@ public partial class ConversationManager(
     ToolRegistry tools,
     AiAdapterFactory adapters,
     VoiceActivity voiceActivity,
+    PromptPrimeCache primeCache,
+    TimeProvider timeProvider,
     IConfiguration configuration,
     ILogger<ConversationManager> logger) : IConversationManager
 {
@@ -120,6 +123,9 @@ public partial class ConversationManager(
     /// <summary>Så længe venter opvarmningen højst på Embeddings, efter at samtalemodellen er klar (Conversations:WarmUpWaitSeconds).</summary>
     public const int DefaultWarmUpWaitSeconds = 20;
 
+    /// <summary>Så længe efter at systembeskeden er sendt, sendes den ikke igen (Conversations:PrimeReuseSeconds, step 51).</summary>
+    public const int DefaultPrimeReuseSeconds = 120;
+
     /// <summary>
     /// Indlæser rollen Samtale og, når brugeren har Læring og hukommelse, rollen Embeddings på samme tid (step 44 og 48), så første besked ikke
     /// venter på, at embeddingmodellen indlæses. Kun Læring og hukommelse giver hver besked en embedding (ConversationManager.Send). En
@@ -176,6 +182,12 @@ public partial class ConversationManager(
                 return;
             }
 
+            // Er modellen allerede indlæst, er der intet at gøre (step 51).
+            if (await IsLoadedAsync(adapter, selection, cancellationToken))
+            {
+                return;
+            }
+
             model = selection.ModelName;
             await ReportAsync(report, WarmUpSteps.Embeddings, WarmUpStepStates.Loading, model);
             var stopwatch = Stopwatch.StartNew();
@@ -216,6 +228,12 @@ public partial class ConversationManager(
             return new WarmUpResultDto { Outcome = WarmUpOutcome.Skipped, ModelName = selection.ModelName };
         }
 
+        // Er modellen allerede indlæst med rollens kontekstvindue, er der intet at gøre, og intet bliver meldt (step 51).
+        if (await IsLoadedAsync(adapter, selection, cancellationToken))
+        {
+            return new WarmUpResultDto { Outcome = WarmUpOutcome.AlreadyLoaded, ModelName = selection.ModelName };
+        }
+
         var step = WarmUpSteps.ForRole(role);
         await ReportAsync(report, step, WarmUpStepStates.Loading, selection.ModelName);
         var stopwatch = Stopwatch.StartNew();
@@ -236,6 +254,45 @@ public partial class ConversationManager(
 
         await ReportAsync(report, step, WarmUpStepStates.Done, selection.ModelName);
         return new WarmUpResultDto { Outcome = WarmUpOutcome.Ready, ModelName = selection.ModelName, Seconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 1) };
+    }
+
+    /// <summary>Så længe skal en indlæst model mindst blive indlæst, før den regnes som klar. Ellers indlæses den igen, så Hold indlæst bliver fornyet.</summary>
+    private static readonly TimeSpan LoadedMargin = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Er rollens model allerede indlæst på serveren med rollens kontekstvindue (step 51)? Serveren spørges (kapabiliteten LoadedModels), og modellen
+    /// skal blive indlæst i mindst to minutter endnu. Et andet kontekstvindue betyder, at serveren indlæser modellen igen. Kan serveren ikke
+    /// svare, er svaret nej, så modellen indlæses som før.
+    /// </summary>
+    private async Task<bool> IsLoadedAsync(IAiServerAdapter adapter, ModelRoleSelectionDto selection, CancellationToken cancellationToken)
+    {
+        if (!adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.LoadedModels))
+        {
+            return false;
+        }
+
+        try
+        {
+            var loaded = (await adapter.ListLoadedModelsAsync(Connection(selection), cancellationToken))
+                .FirstOrDefault(x => string.Equals(x.Name, selection.ModelName, StringComparison.OrdinalIgnoreCase));
+            if (loaded is null)
+            {
+                return false;
+            }
+
+            var context = ContextLength(adapter, selection);
+            if (context is > 0 && loaded.ContextLength is > 0 && loaded.ContextLength != context)
+            {
+                return false;
+            }
+
+            return loaded.ExpiresAt is null || loaded.ExpiresAt.Value.ToUniversalTime() - timeProvider.GetUtcNow().UtcDateTime > LoadedMargin;
+        }
+        catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
+        {
+            logger.LogDebug(ex, "Could not ask which models are loaded for the model role {Role}", selection.Role);
+            return false;
+        }
     }
 
     /// <summary>Melder et trin i opvarmningen til report, når nogen lytter (step 48). step er null for en rolle uden trin.</summary>
@@ -297,6 +354,15 @@ public partial class ConversationManager(
                 Tools = ToolDefinitions(available),
                 MaxTokens = 1
             };
+            // Er den samme systembesked sendt for nylig, har serveren stadig begyndelsen af prompten (step 51).
+            var primeKey = PromptPrimeCache.Key(userId, selection.AiServerModelId, request.ContextLength, spoken, meeting, systemPrompt,
+                JsonSerializer.Serialize(request.Tools));
+            var reuse = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Conversations:PrimeReuseSeconds", DefaultPrimeReuseSeconds), 0, 3600));
+            if (primeCache.WasPrimedWithin(primeKey, reuse))
+            {
+                return;
+            }
+
             primeModel = selection.ModelName;
             await ReportAsync(report, WarmUpSteps.Prompt, WarmUpStepStates.Loading, primeModel);
             var stopwatch = Stopwatch.StartNew();
@@ -306,6 +372,7 @@ public partial class ConversationManager(
 
             logger.LogInformation("Prompt primed for the model role {Role} with {Model} in {DurationMs} ms", AiModelRoles.Chat, selection.ModelName,
                 stopwatch.ElapsedMilliseconds);
+            primeCache.Remember(primeKey);
             await ReportAsync(report, WarmUpSteps.Prompt, WarmUpStepStates.Done, primeModel);
         }
         catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)

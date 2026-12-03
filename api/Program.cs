@@ -233,6 +233,7 @@ builder.Services.AddSingleton<ConnectionSecretProtector>();
 
 // Om en håndfri tale-samtale er i gang (infrastructure/Realtime/), så baggrundsjob kan holde pause (step 12).
 builder.Services.AddSingleton<VoiceActivity>();
+builder.Services.AddSingleton<PromptPrimeCache>();
 
 // De åbne forbindelser på realtidskanalen pr. bruger (infrastructure/Realtime/), så baggrundsjob kan sende til brugerens sider (step 17).
 builder.Services.AddSingleton<RealtimeConnections>();

@@ -48,9 +48,12 @@ const STEP_TEXT = {
 const PROMPT_STEP_TEXT = 'Gør instruktionerne klar …';
 const VOICE_LOADING_TEXT = 'Gør tale klar …';
 
-// Trinene vises først, når det første har taget længere end det her: en model, der allerede er indlæst, svarer på få millisekunder, og
-// mærket skal ikke skifte tekst for ingenting. Er først ét trin vist, vises de næste med det samme, til opvarmningen er færdig.
+// Et trin vises først, når det har taget længere end det her: en model, der allerede er indlæst, svarer på få millisekunder, og mærket skal
+// ikke skifte tekst for ingenting. Instrukserne har længere tid, for et tjek af en cache, der virker, tager 0,2-1,5 s, og først derover er
+// det rigtigt arbejde (step 51). Trin, der begyndte næsten samtidig, regnes for samtidige (STEP_TOLERANCE_MS), så de står i samme tekst.
 const STEP_DELAY_MS = 500;
+const PROMPT_STEP_DELAY_MS = 2000;
+const STEP_TOLERANCE_MS = 30;
 
 // Teksterne i den håndfri tilstand under beskederne.
 // Bjælken i skrivefeltet (step 50) har kun den korte tekst. Den lange står som en hjælpelinje under feltet, når der er noget at sige.
@@ -128,10 +131,10 @@ function start(root) {
   let voiceNote = ''; // en besked i panelet, fx at oplæsningen ikke er sat op
   let speakerOn = readSetting(VOICE_KEYS.speaker, 'on') !== 'off';
   let voiceSpeakSent = false; // api har fået voice_start med speak: true, så stemmen er (eller bliver) indlæst
-  const activeSteps = new Set(); // trin i opvarmningen, der er begyndt og ikke færdige, i den rækkefølge de begyndte
-  let stepsShown = false; // ventetiden er gået: trinene står i statusmærket
-  let stepTimer = 0;
+  const activeSteps = new Map(); // trin i opvarmningen, der er begyndt og ikke færdige: trinnet og hvornår det begyndte (ms), i rækkefølge
+  const stepTimers = new Map(); // trinnets timer, der opdaterer mærket, når ventetiden er gået
   let stepText = ''; // den seneste tekst, så mærket ikke skifter til noget andet mellem to trin, der følger efter hinanden
+  let modelStepShown = false; // et trin med en model har været vist: de næste modeller vises med det samme (ikke instrukserne)
   let speakingId = null; // det seneste svar, der må læses op
   let audioFor = null; // svaret, hvis lyd afspilles lige nu
   let audioRate = 22050;
@@ -710,49 +713,60 @@ function start(root) {
     }
   }
 
-  // Et trin i opvarmningen begynder eller slutter (step 49). Det første, der tager længere end STEP_DELAY_MS, sætter trinene i mærket.
-  function warmupStep(message) {
-    if (message.state === 'loading') {
-      activeSteps.add(message.step);
-      if (!stepsShown && !stepTimer) {
-        stepTimer = setTimeout(() => {
-          stepTimer = 0;
-          stepsShown = true;
-          update();
-        }, STEP_DELAY_MS);
-      }
+  function stepDelay(step) {
+    return step === 'prompt' ? PROMPT_STEP_DELAY_MS : STEP_DELAY_MS;
+  }
 
+  // Et trin i opvarmningen begynder eller slutter (step 49). Det vises først, når ventetiden er gået (step 51: instrukserne venter længere).
+  function warmupStep(message) {
+    const step = message.step;
+    if (message.state === 'loading') {
+      if (activeSteps.has(step)) return;
+      activeSteps.set(step, performance.now());
+      stepTimers.set(step, setTimeout(() => {
+        stepTimers.delete(step);
+        update();
+      }, stepDelay(step)));
       return;
     }
 
-    activeSteps.delete(message.step);
-    if (activeSteps.size === 0 && !stepsShown) {
-      clearTimeout(stepTimer);
-      stepTimer = 0;
-    }
+    activeSteps.delete(step);
+    clearTimeout(stepTimers.get(step));
+    stepTimers.delete(step);
   }
 
   // Opvarmningen er færdig (status og voice_status), eller forbindelsen er åbnet eller lukket: trinene glemmes.
   function resetSteps() {
-    clearTimeout(stepTimer);
-    stepTimer = 0;
+    for (const timer of stepTimers.values()) clearTimeout(timer);
+    stepTimers.clear();
     activeSteps.clear();
-    stepsShown = false;
     stepText = '';
+    modelStepShown = false;
   }
 
-  // Det, der gøres klar lige nu, som en tekst til statusmærket: "Indlæser sprogmodellen og hukommelsen …". Tom, når intet vises.
+  // Det, der gøres klar lige nu, som en tekst til statusmærket: "Indlæser sprogmodellen og hukommelsen …". Tom, når intet er vist endnu. Er først
+  // en model vist, vises de næste modeller med det samme (så mærket ikke blinker mellem to trin, der følger efter hinanden), men instrukserne
+  // venter altid deres tid (step 51): et tjek af en cache, der virker, skal ikke ses.
   function prepareText() {
-    if (!stepsShown) return '';
-    const loads = [...activeSteps].filter((step) => step in STEP_TEXT).map((step) => STEP_TEXT[step]);
+    const now = performance.now();
+    const visible = [...activeSteps]
+      .filter(([step, since]) => (step !== 'prompt' && modelStepShown) || now - since >= stepDelay(step) - STEP_TOLERANCE_MS)
+      .map(([step]) => step);
+    const loads = visible.filter((step) => step in STEP_TEXT).map((step) => STEP_TEXT[step]);
     if (loads.length > 0) {
+      modelStepShown = true;
       const list = loads.length === 1 ? loads[0] : `${loads.slice(0, -1).join(', ')} og ${loads[loads.length - 1]}`;
       stepText = `Indlæser ${list} …`;
-    } else if (activeSteps.has('prompt')) {
-      stepText = PROMPT_STEP_TEXT;
+      return stepText;
     }
 
-    return stepText;
+    if (visible.includes('prompt')) {
+      stepText = PROMPT_STEP_TEXT;
+      return stepText;
+    }
+
+    // Intet trin er i gang lige nu, men en model er vist: næste trin begynder om et øjeblik, og teksten bliver stående.
+    return activeSteps.size === 0 && modelStepShown ? stepText : '';
   }
 
   // Oplæsningen blev slået til, efter at voice_start blev sendt med speak: false: stemmen er ikke indlæst, så api får at vide, at den skal.
