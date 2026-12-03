@@ -22,13 +22,7 @@
     <section class="auth-form">
         <h1>Log ind</h1>
         <p class="lead">Velkommen tilbage</p>
-        @if (Model.Message is not null)
-        {
-            <div class="alert alert-success" role="status">
-                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg>
-                <span>@Model.Message</span>
-            </div>
-        }
+        <partial name="_Alerts" model="(Model.Message, (string?)null)" />
         <form asp-action="Login" method="post" class="form">
             <div asp-validation-summary="ModelOnly"></div>
             <input asp-for="ReturnUrl" type="hidden" />

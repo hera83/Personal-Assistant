@@ -1,15 +1,16 @@
 import { getJson } from './api.js';
 import { maintainPush } from './push.js';
 import { connectRealtime, hasRealtimeConnection } from './realtime.js';
+import { showToast } from './toast.js';
 
-// Klokken i menuen (step 19): antallet af ulæste, nye notifikationer på realtidskanalen (en kort besked nederst på siden) og service
+// Klokken i menuen (step 19): antallet af ulæste, nye notifikationer på realtidskanalen (den fælles toast øverst til højre) og service
 // workeren, der siger til, når en push er kommet. Har siden ingen forbindelse til realtidskanalen (fx Dokumenter), åbnes en, når siden er
 // indlæst, så nye notifikationer også kommer frem her.
 
 const badges = document.querySelectorAll('[data-notification-badge]');
-const toasts = document.querySelector('[data-toasts]');
 const list = document.querySelector('[data-notification-list]');
-const TOAST_MS = 8000;
+// Længere end andre toasts: den har et link, og der skal være tid til at klikke.
+const NOTIFICATION_TOAST_MS = 8000;
 
 function showCount(count) {
   for (const badge of badges) {
@@ -32,34 +33,14 @@ function openUrl(notification) {
   return `/Notifications/Open/${encodeURIComponent(notification.id)}`;
 }
 
-function showToast(notification) {
-  if (!toasts || document.visibilityState !== 'visible') return;
-  const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.setAttribute('role', 'status');
-
-  const link = document.createElement('a');
-  link.className = 'toast-link';
-  link.href = openUrl(notification);
-  const title = document.createElement('strong');
-  title.textContent = notification.title;
-  link.append(title);
-  if (notification.body) {
-    const body = document.createElement('span');
-    body.textContent = notification.body;
-    link.append(body);
-  }
-
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'toast-close';
-  close.setAttribute('aria-label', 'Luk');
-  close.textContent = '×';
-  close.addEventListener('click', () => toast.remove());
-
-  toast.append(link, close);
-  toasts.append(toast);
-  setTimeout(() => toast.remove(), TOAST_MS);
+function showNotificationToast(notification) {
+  if (document.visibilityState !== 'visible') return;
+  showToast(notification.body ?? '', {
+    type: 'info',
+    title: notification.title,
+    href: openUrl(notification),
+    duration: NOTIFICATION_TOAST_MS
+  });
 }
 
 // På siden Notifikationer kommer den nye øverst på listen.
@@ -97,7 +78,7 @@ window.addEventListener('realtime-message', (event) => {
   const message = event.detail;
   if (message?.type === 'notification') {
     showCount(message.unreadCount);
-    showToast(message.notification);
+    showNotificationToast(message.notification);
     addToList(message.notification);
   } else if (message?.type === 'notification_count') {
     showCount(message.unreadCount);

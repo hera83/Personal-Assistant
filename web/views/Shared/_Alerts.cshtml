@@ -1,9 +1,13 @@
 @model (string? Message, string? Error)
+@* Beskeder efter en handling (step 46): js/toast.js viser dem som en toast øverst til højre og fjerner skabelonen.
+   Uden JavaScript står beskeden i <noscript> som en boks, så den ikke går tabt. *@
 @if (Model.Message is not null)
 {
-    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
+    <template data-toast data-toast-type="success">@Model.Message</template>
+    <noscript><div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div></noscript>
 }
 @if (Model.Error is not null)
 {
-    <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
+    <template data-toast data-toast-type="danger">@Model.Error</template>
+    <noscript><div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div></noscript>
 }

@@ -16,10 +16,7 @@
 </div>
 <partial name="_ServerTabs" model='new web.ViewModels.AiServers.ServerTabsViewModel { ServerId = Model.Id, Active = "Gpu" }' />
 
-@if (Model.Message is not null)
-{
-    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
-}
+<partial name="_Alerts" model="(Model.Message, (string?)null)" />
 
 <section class="card card-narrow">
     <h2>GPU-profil</h2>

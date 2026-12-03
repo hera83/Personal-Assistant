@@ -9,10 +9,7 @@
     <h2>Fjern @Model.Name?</h2>
     <p><code class="col-path">@Model.BaseUrl</code></p>
     <p class="muted">Serveren og dens værktøjer fjernes fra appen, og assistenten kan ikke længere bruge dem. Selve MCP-serveren røres ikke.</p>
-    @if (Model.Error is not null)
-    {
-        <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
-    }
+    <partial name="_Alerts" model="((string?)null, Model.Error)" />
     <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="form">
         <div class="actions">
             <button type="submit" class="btn btn-danger">

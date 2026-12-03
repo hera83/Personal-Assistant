@@ -10,6 +10,7 @@ import { connectRealtime } from './realtime.js';
 import { createWakeLock, openMicrophone } from './microphone.js';
 import { createPlayback } from './audio-playback.js';
 import { postJson } from './api.js';
+import { showToast } from './toast.js';
 import { microphoneError, readSetting, VOICE_KEYS, voiceSupported } from './voice.js';
 
 const ICONS = '/lib/lucide/icons.svg';
@@ -573,7 +574,7 @@ function init(root) {
       noteText.value = '';
       addMark(response.data, url.includes('/Note/'));
     } catch {
-      showError('Markeringen kunne ikke gemmes. Prøv igen.');
+      showToast('Markeringen kunne ikke gemmes. Prøv igen.', { type: 'danger' });
     }
   }
 

@@ -4,10 +4,7 @@
 }
 <partial name="_SettingsTabs" model='"Functions"' />
 
-@if (Model.Message is not null)
-{
-    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
-}
+<partial name="_Alerts" model="(Model.Message, (string?)null)" />
 
 <form asp-action="Index" method="post" class="form">
     <div asp-validation-summary="ModelOnly"></div>

@@ -16,10 +16,7 @@
         <p>@Model.TypeDisplayName på <code>@Model.BaseUrl</code></p>
     }
     <p class="muted">Serveren og de modeller, der er aktiveret på den, fjernes fra appen. Modellerne på selve serveren slettes ikke.</p>
-    @if (Model.Error is not null)
-    {
-        <div class="alert alert-danger" role="alert"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg><span>@Model.Error</span></div>
-    }
+    <partial name="_Alerts" model="((string?)null, Model.Error)" />
     <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="form">
         <div class="actions">
             <button type="submit" class="btn btn-danger">

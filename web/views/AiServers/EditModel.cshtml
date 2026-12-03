@@ -5,10 +5,7 @@
 <partial name="_SettingsTabs" model='"AiServers"' />
 <a class="back-link" asp-action="Models" asp-route-id="@Model.ServerId"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.ServerName</a>
 
-@if (Model.Message is not null)
-{
-    <div class="alert alert-success" role="status"><svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-check"></use></svg><span>@Model.Message</span></div>
-}
+<partial name="_Alerts" model="(Model.Message, (string?)null)" />
 
 <section class="card card-narrow">
     <h2>@ViewData["Title"]</h2>

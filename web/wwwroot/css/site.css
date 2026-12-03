@@ -1171,14 +1171,26 @@ button.segment-seek { padding: 0; border: 0; background: none; color: var(--prim
 .bottom-nav-icon { position: relative; display: inline-flex; }
 .bottom-nav-icon .nav-badge { position: absolute; top: -.45rem; left: .7rem; margin: 0; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; font-size: .65rem; line-height: 1.1rem; }
 .bottom-nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toasts { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 50; display: flex; flex-direction: column; gap: var(--space-2); width: min(24rem, calc(100vw - 2 * var(--space-4))); pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lift); }
-.toast-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; }
-.toast-link:hover { text-decoration: none; }
-.toast-link strong { overflow-wrap: anywhere; }
-.toast-link span { color: var(--text-muted); font-size: .9rem; overflow-wrap: anywhere; }
-.toast-close { flex: none; padding: 0 .35rem; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-muted); font: inherit; font-size: 1.2rem; line-height: 1.4rem; cursor: pointer; }
+/* Toast (step 46): js/toast.js. Øverst til højre, lukker af sig selv. Farven følger typen, og teksten bærer betydningen (ikke kun farven). */
+.toast-stack { position: fixed; top: calc(var(--space-4) + env(safe-area-inset-top)); right: var(--space-4); z-index: 60; display: flex; flex-direction: column; gap: var(--space-2); width: min(24rem, calc(100vw - 2 * var(--space-4))); pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--border); border-left: 4px solid var(--primary); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lift); animation: toast-in .2s ease-out; transition: opacity .2s ease, transform .2s ease; }
+.toast-success { border-left-color: var(--success); }
+.toast-danger { border-left-color: var(--danger); }
+.toast-warning { border-left-color: var(--warning); }
+.toast-icon { flex: none; margin-top: 2px; color: var(--primary); }
+.toast-success .toast-icon { color: var(--success); }
+.toast-danger .toast-icon { color: var(--danger); }
+.toast-warning .toast-icon { color: var(--warning); }
+.toast-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; overflow-wrap: anywhere; }
+a.toast-body:hover { text-decoration: none; }
+a.toast-body:hover span { text-decoration: underline; }
+.toast-body strong + span { color: var(--text-muted); font-size: .9rem; }
+.toast-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-muted); cursor: pointer; }
 .toast-close:hover { background: var(--surface-hover); color: var(--text); }
+.toast-close:focus-visible { outline: none; box-shadow: var(--focus); }
+.toast-leaving { opacity: 0; transform: translateX(1rem); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(1rem); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
 .card-title-row { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .notification-list, .reminder-list, .device-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .notification-item, .reminder-item, .device-row { border-bottom: 1px solid var(--border); }
@@ -1270,7 +1282,7 @@ button.segment-seek { padding: 0; border: 0; background: none; color: var(--prim
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 var(--space-4); }
 .subheading { margin: var(--space-5) 0 var(--space-2); font-size: 1rem; }
 @media (max-width: 767px) {
-  .toasts { left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-3)); width: auto; }
+  .toast-stack { left: var(--space-3); right: var(--space-3); top: calc(var(--space-3) + env(safe-area-inset-top)); width: auto; }
   .bottom-nav { grid-auto-columns: minmax(0, 1fr); }
   .bottom-nav-item { min-width: 0; }
 }

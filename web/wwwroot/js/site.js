@@ -1,5 +1,7 @@
 import { getJson } from './api.js';
 import { applyAssistant, applyTheme, forget, readStored, remember } from './appearance.js';
+// Den fælles toast (step 46): viser også beskederne fra serveren (_Alerts) og findes som window.showToast på alle sider.
+import './toast.js';
 
 // Fælles script for alle sider (modul, ingen inline-scripts på grund af CSP).
 // Registrerer service workeren, styrer skuffen på mobil og viser forbindelsen i sidebaren.
