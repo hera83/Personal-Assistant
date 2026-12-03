@@ -2,6 +2,7 @@ import { getJson } from './api.js';
 import { applyAssistant, applyTheme, forget, readStored, remember } from './appearance.js';
 // Den fælles toast (step 46): viser også beskederne fra serveren (_Alerts) og findes som window.showToast på alle sider.
 import './toast.js';
+import { confirmDialog } from './confirm.js';
 
 // Fælles script for alle sider (modul, ingen inline-scripts på grund af CSP).
 // Registrerer service workeren, styrer skuffen på mobil og viser forbindelsen i sidebaren.
@@ -14,12 +15,40 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Knapper med data-confirm spørger først, fx før noget slettes for altid. Uden JavaScript sendes formularen bare.
-document.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-confirm]');
-  if (button && !window.confirm(button.dataset.confirm)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
+// Knapper med data-confirm spørger først i et vindue (js/confirm.js, step 47), fx før noget slettes for altid. Uden JavaScript sendes formularen bare.
+// Klikket stoppes, mens vinduet er åbent. Siger brugeren ja, klikkes der igen på knappen (og kun den ene gang), så formularen sendes som normalt.
+//   data-confirm="…"        spørgsmålet
+//   data-confirm-title="…"  overskriften (standard: Er du sikker?)
+//   data-confirm-ok="…"     tekst på den røde knap (standard: knappens title eller tekst, fx Slet)
+const confirmedTriggers = new WeakSet();
+let askingForConfirmation = false;
+
+function confirmOptions(trigger) {
+  const label = (trigger.dataset.confirmOk ?? trigger.getAttribute('title') ?? trigger.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return {
+    title: trigger.dataset.confirmTitle ?? 'Er du sikker?',
+    message: trigger.dataset.confirm,
+    confirmText: label && label.length <= 30 ? label : 'Fortsæt'
+  };
+}
+
+document.addEventListener('click', async (event) => {
+  const trigger = event.target.closest('[data-confirm]');
+  if (!trigger) return;
+  if (confirmedTriggers.delete(trigger)) return;
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (askingForConfirmation) return;
+
+  askingForConfirmation = true;
+  try {
+    if (await confirmDialog(confirmOptions(trigger))) {
+      confirmedTriggers.add(trigger);
+      trigger.click();
+    }
+  } finally {
+    askingForConfirmation = false;
   }
 }, true);
 

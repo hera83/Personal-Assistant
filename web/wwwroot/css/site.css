@@ -820,6 +820,12 @@ button.tab { background: none; border: 0; border-bottom: 2px solid transparent; 
 .doc-header-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .doc-search { display: flex; gap: var(--space-1); }
 .doc-search .input { width: 16rem; }
+/* Søgefeltet med et lille ikon til højre for luppen, fx Slet alle samtaler (step 47). */
+.header-tools { display: flex; align-items: flex-start; flex: none; gap: var(--space-1); }
+/* Teksten til venstre må blive smallere, så værktøjerne bliver stående til højre i stedet for at ryge ned på en ny linje. */
+.page-header-fit > :first-child { flex: 1 1 16rem; min-width: 0; }
+.header-tools .doc-search { flex: 1 1 auto; min-width: 0; }
+.header-tools .inline-form { flex: none; }
 .documents-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .doc-tree { position: sticky; top: var(--space-4); max-height: calc(100vh - 8rem); overflow: auto; padding: var(--space-3); }
 .folder-tree { list-style: none; margin: 0; padding: 0; }
@@ -876,7 +882,7 @@ button.tab { background: none; border: 0; border-bottom: 2px solid transparent; 
   .doc-tree { position: static; max-height: 16rem; }
 }
 @media (max-width: 767px) {
-  .doc-header-actions, .doc-search, .doc-search .input { width: 100%; }
+  .doc-header-actions, .doc-search, .doc-search .input, .header-tools { width: 100%; }
   /* min-width: 0, ellers er formularens mindste bredde feltets naturlige bredde plus knappen. */
   .doc-new-folder { flex: 1 1 100%; min-width: 0; }
   .doc-new-folder .input { flex: 1; width: auto; min-width: 0; }
@@ -1336,6 +1342,8 @@ a.toast-body:hover span { text-decoration: underline; }
 .dialog-body p { margin: 0; color: var(--text-muted); }
 .dialog-body .dialog-error { width: 100%; color: var(--danger); }
 .dialog-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--primary-soft); color: var(--primary-soft-text); }
+.dialog-icon-danger { background: var(--danger-soft); color: var(--danger); }
+.dialog-confirm { width: min(28rem, calc(100vw - 2 * var(--space-4))); }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-5) var(--space-5); }
 .dialog-actions [data-new-delete] { margin-right: auto; }
 @media (max-width: 767px) {

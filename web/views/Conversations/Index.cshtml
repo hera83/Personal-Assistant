@@ -2,18 +2,33 @@
 @{
     ViewData["Title"] = "Samtaler";
 }
-<div class="page-header">
+<div class="page-header page-header-fit">
     <div>
         <h1>@ViewData["Title"]</h1>
         <p>Dine tidligere samtaler med assistenten. Åbn en samtale for at læse den eller fortsætte den.</p>
     </div>
-    <form asp-action="Index" method="get" class="doc-search" role="search">
-        <label for="conversation-search-q" class="sr-only">Søg i samtalerne</label>
-        <input id="conversation-search-q" name="q" type="search" class="input" placeholder="Søg i samtalerne" value="@Model.Query" maxlength="500" />
-        <button type="submit" class="btn btn-secondary btn-icon" aria-label="Søg">
-            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
-        </button>
-    </form>
+    <div class="header-tools">
+        <form asp-action="Index" method="get" class="doc-search" role="search">
+            <label for="conversation-search-q" class="sr-only">Søg i samtalerne</label>
+            <input id="conversation-search-q" name="q" type="search" class="input" placeholder="Søg i samtalerne" value="@Model.Query" maxlength="500" />
+            <button type="submit" class="btn btn-secondary btn-icon" aria-label="Søg">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+            </button>
+        </form>
+        @* Slet alle samtaler (step 47): et lille ikon til højre for luppen. Det vises kun på listen med samtaler og ikke under en søgning, så det ikke er uklart, hvad der slettes. *@
+        @if (!Model.IsSearch && Model.TotalCount > 0)
+        {
+            var deleteAllText = Model.TotalCount == 1
+                ? "Samtalen slettes for altid. Det kan ikke fortrydes."
+                : $"Alle {Model.TotalCount} samtaler slettes for altid. Det kan ikke fortrydes.";
+            <form asp-action="DeleteAll" method="post" class="inline-form">
+                <button type="submit" class="btn btn-secondary btn-icon btn-icon-danger" aria-label="Slet alle samtaler" title="Slet alle samtaler"
+                        data-confirm="@deleteAllText" data-confirm-title="Slet alle samtaler?" data-confirm-ok="Slet alle">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                </button>
+            </form>
+        }
+    </div>
 </div>
 <partial name="_Alerts" model="(Model.Message, Model.Error)" />
 @if (Model.HistoryOff)

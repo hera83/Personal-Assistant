@@ -62,6 +62,24 @@ public class ConversationsController(IAssistantApiService assistantApi) : Contro
         return RedirectToAction(nameof(Index), new { q = string.IsNullOrWhiteSpace(q) ? null : q, side = side > 1 ? side : null });
     }
 
+    /// <summary>
+    /// Slet alle samtaler (step 47): knappen øverst til højre på siden. Det samme api-kald som Slet al samtalehistorik under Privatliv og data,
+    /// så der er én sletning at ændre. Det, assistenten husker (Hukommelse), bliver. Spørgsmålet stilles i browseren (data-confirm).
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken)
+    {
+        var deleted = Value(await assistantApi.DeleteAllConversationsAsync(cancellationToken)).Deleted;
+        TempData[MessageKey] = deleted switch
+        {
+            0 => "Der var ingen samtaler at slette.",
+            1 => "Alle samtaler er slettet (1 samtale).",
+            _ => $"Alle samtaler er slettet ({deleted} samtaler)."
+        };
+
+        return RedirectToAction(nameof(Index));
+    }
+
     private static T Value<T>(ApiResult<T> result) =>
         result.IsSuccess && result.Value is not null ? result.Value : throw new InvalidOperationException($"Uventet svar fra api: {result.Outcome}. {result.Message}");
 
