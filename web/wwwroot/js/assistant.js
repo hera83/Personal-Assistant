@@ -37,8 +37,24 @@ const STATE_TEXT = {
   speaking: 'Taler …'
 };
 
+// Opvarmningens trin fra api (warmup_step, step 49): det, der gøres klar, skrives i statusmærket. Ordene står i bestemt form, så de passer
+// efter "Indlæser": "Indlæser sprogmodellen og hukommelsen …".
+const STEP_TEXT = {
+  chat: 'sprogmodellen',
+  embeddings: 'hukommelsen',
+  speech_in: 'talegenkendelsen',
+  speech_out: 'stemmen'
+};
+const PROMPT_STEP_TEXT = 'Gør instruktionerne klar …';
+const VOICE_LOADING_TEXT = 'Gør tale klar …';
+
+// Trinene vises først, når det første har taget længere end det her: en model, der allerede er indlæst, svarer på få millisekunder, og
+// mærket skal ikke skifte tekst for ingenting. Er først ét trin vist, vises de næste med det samme, til opvarmningen er færdig.
+const STEP_DELAY_MS = 500;
+
 // Teksterne i den håndfri tilstand under beskederne.
 const VOICE_TEXT = {
+  loading: ['', ''], // det, der gøres klar, står i statusmærket øverst (step 49) og ikke her
   listening: ['Lytter …', 'Tal frit, jeg kan afbrydes.'],
   hearing: ['Hører dig …', 'Hold en pause, når du er færdig.'],
   transcribing: ['Skriver det, du sagde …', ''],
@@ -109,6 +125,11 @@ function start(root) {
   let voicePhase = 'listening'; // listening, hearing eller transcribing, når assistenten ikke svarer
   let voiceNote = ''; // en besked i panelet, fx at oplæsningen ikke er sat op
   let speakerOn = readSetting(VOICE_KEYS.speaker, 'on') !== 'off';
+  let voiceSpeakSent = false; // api har fået voice_start med speak: true, så stemmen er (eller bliver) indlæst
+  const activeSteps = new Set(); // trin i opvarmningen, der er begyndt og ikke færdige, i den rækkefølge de begyndte
+  let stepsShown = false; // ventetiden er gået: trinene står i statusmærket
+  let stepTimer = 0;
+  let stepText = ''; // den seneste tekst, så mærket ikke skifter til noget andet mellem to trin, der følger efter hinanden
   let speakingId = null; // det seneste svar, der må læses op
   let audioFor = null; // svaret, hvis lyd afspilles lige nu
   let audioRate = 22050;
@@ -145,10 +166,18 @@ function start(root) {
       // Modellen varmes op, så første svar ikke venter på, at den bliver indlæst. I den håndfri tilstand også tale ind og tale ud.
       idle = 'loading';
       voiceReady = false;
-      channel.send({ type: voiceMode ? 'voice_start' : 'warmup' });
+      resetSteps();
+      if (voiceMode) {
+        voiceSpeakSent = speakerOn;
+        channel.send({ type: 'voice_start', speak: speakerOn });
+      } else {
+        channel.send({ type: 'warmup' });
+      }
+
       update();
     },
     onClose() {
+      resetSteps();
       utteranceOpen = false;
       endBarge(false);
       stopSpeaking();
@@ -221,6 +250,7 @@ function start(root) {
     speakerOn = !speakerOn;
     writeSetting(VOICE_KEYS.speaker, speakerOn ? 'on' : 'off');
     if (!speakerOn) stopSpeaking();
+    prepareSpeaker();
     update();
   });
 
@@ -299,6 +329,7 @@ function start(root) {
     switch (message.type) {
       case 'status':
         idle = message.state in STATE_TEXT ? message.state : 'ready';
+        resetSteps();
         break;
       case 'assistant_start':
         if (!answer) return;
@@ -338,6 +369,9 @@ function start(root) {
         if (ignoreDone.delete(message.messageId ?? '')) break;
         if (message.status === 'complete') idle = 'ready';
         finishAnswer(message.status);
+        break;
+      case 'warmup_step':
+        warmupStep(message);
         break;
       case 'voice_status':
         voiceStatus(message);
@@ -384,14 +418,23 @@ function start(root) {
       leaveProject();
     }
 
-    // Fejl i tale ind eller i opvarmningen af tale vises i panelet, og assistenten lytter videre.
-    if (message.replyTo === 'speech_end' || message.replyTo === 'voice_start') {
+    // Fejl i opvarmningen af tale (step 49): den håndfri tilstand slutter med fejlen under skrivefeltet, i stedet for at mærket bliver ved
+    // med at skrive, at tale gøres klar.
+    if (message.replyTo === 'voice_start') {
+      resetSteps();
+      stopVoice(message.message);
+      return;
+    }
+
+    // Fejl i tale ind vises i panelet, og assistenten lytter videre.
+    if (message.replyTo === 'speech_end') {
       voicePhase = 'listening';
       voiceNote = message.message;
       return;
     }
 
     if (message.replyTo === 'warmup') {
+      resetSteps();
       if (SERVER_ERRORS.includes(message.code)) idle = 'server_error';
       else if (idle === 'loading') idle = 'ready';
       return;
@@ -586,8 +629,9 @@ function start(root) {
     voiceMode = true;
     voiceReady = false;
     voicePhase = 'listening';
-    voiceNote = 'Gør tale klar …';
-    channel.send({ type: 'voice_start' });
+    voiceNote = '';
+    voiceSpeakSent = speakerOn;
+    channel.send({ type: 'voice_start', speak: speakerOn });
     update();
   }
 
@@ -668,13 +712,68 @@ function start(root) {
     }
   }
 
+  // Et trin i opvarmningen begynder eller slutter (step 49). Det første, der tager længere end STEP_DELAY_MS, sætter trinene i mærket.
+  function warmupStep(message) {
+    if (message.state === 'loading') {
+      activeSteps.add(message.step);
+      if (!stepsShown && !stepTimer) {
+        stepTimer = setTimeout(() => {
+          stepTimer = 0;
+          stepsShown = true;
+          update();
+        }, STEP_DELAY_MS);
+      }
+
+      return;
+    }
+
+    activeSteps.delete(message.step);
+    if (activeSteps.size === 0 && !stepsShown) {
+      clearTimeout(stepTimer);
+      stepTimer = 0;
+    }
+  }
+
+  // Opvarmningen er færdig (status og voice_status), eller forbindelsen er åbnet eller lukket: trinene glemmes.
+  function resetSteps() {
+    clearTimeout(stepTimer);
+    stepTimer = 0;
+    activeSteps.clear();
+    stepsShown = false;
+    stepText = '';
+  }
+
+  // Det, der gøres klar lige nu, som en tekst til statusmærket: "Indlæser sprogmodellen og hukommelsen …". Tom, når intet vises.
+  function prepareText() {
+    if (!stepsShown) return '';
+    const loads = [...activeSteps].filter((step) => step in STEP_TEXT).map((step) => STEP_TEXT[step]);
+    if (loads.length > 0) {
+      const list = loads.length === 1 ? loads[0] : `${loads.slice(0, -1).join(', ')} og ${loads[loads.length - 1]}`;
+      stepText = `Indlæser ${list} …`;
+    } else if (activeSteps.has('prompt')) {
+      stepText = PROMPT_STEP_TEXT;
+    }
+
+    return stepText;
+  }
+
+  // Oplæsningen blev slået til, efter at voice_start blev sendt med speak: false: stemmen er ikke indlæst, så api får at vide, at den skal.
+  // Først når den første opvarmning er færdig (voice_status): api tager kun én ad gangen.
+  function prepareSpeaker() {
+    if (!voiceMode || !voiceReady || !speakerOn || voiceSpeakSent) return;
+    voiceSpeakSent = true;
+    channel.send({ type: 'voice_start', speak: true });
+  }
+
   // Svar på voice_start: samtalens tilstand og om tale ind og tale ud er klar.
   function voiceStatus(message) {
     const chat = message.chat?.state;
     idle = chat === 'no_model' || chat === 'server_inactive' ? chat : chat === 'failed' ? 'server_error' : 'ready';
+    resetSteps();
     if (!voiceMode) return;
     const speechIn = message.speechIn?.state;
     voiceReady = true;
+    prepareSpeaker();
     if (speechIn === 'no_model' || speechIn === 'server_inactive') {
       stopVoice(speechIn === 'no_model'
         ? 'Tale ind er ikke sat op. En administrator skal vælge en model til rollen Tale ind under Indstillinger → Modelroller.'
@@ -750,7 +849,7 @@ function start(root) {
 
     if (!voicePanel) return;
     voicePanel.hidden = !voiceMode;
-    const phase = pending.size > 0 ? 'confirming' : barge ? voicePhase : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
+    const phase = !voiceReady ? 'loading' : pending.size > 0 ? 'confirming' : barge ? voicePhase : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
     voicePanel.dataset.phase = phase;
     const [title, hint] = VOICE_TEXT[phase] ?? VOICE_TEXT.listening;
     voiceText.textContent = title;
@@ -769,9 +868,13 @@ function start(root) {
     const open = channel.isOpen;
     const speaking = audioFor !== null && !barge;
     const listening = voiceMode && !busy && !speaking && idle !== 'offline' && idle !== 'connecting';
-    const state = pending.size > 0 ? 'confirming' : barge ? voicePhase : speaking ? 'speaking' : busy ? 'answering' : listening ? voicePhase : idle;
+    // Det, der gøres klar, står i mærket (step 49): trinene fra api, også efter et tryk på mikrofonen, indtil talen er klar.
+    const prepare = prepareText();
+    const voiceLoading = voiceMode && !voiceReady && idle !== 'offline' && idle !== 'connecting';
+    const preparing = !busy && pending.size === 0 && (prepare !== '' || voiceLoading);
+    const state = pending.size > 0 ? 'confirming' : barge ? voicePhase : speaking ? 'speaking' : busy ? 'answering' : preparing ? 'loading' : listening ? voicePhase : idle;
     chip.dataset.state = state;
-    chip.querySelector('[data-chat-state-text]').textContent = STATE_TEXT[state] ?? STATE_TEXT.ready;
+    chip.querySelector('[data-chat-state-text]').textContent = preparing ? prepare || (voiceLoading ? VOICE_LOADING_TEXT : STATE_TEXT.loading) : STATE_TEXT[state] ?? STATE_TEXT.ready;
     updateVoice(busy, blocked, open);
     input.disabled = !open || blocked;
     sendButton.hidden = busy;
