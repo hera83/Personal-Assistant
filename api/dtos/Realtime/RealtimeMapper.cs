@@ -201,6 +201,13 @@ public static class RealtimeMapper
         TimeoutSeconds = (int)timeout.TotalSeconds
     };
 
+    public static WarmUpStepMessageDto ToWarmUpStepMessageDto(this WarmUpStepDto step) => new()
+    {
+        Step = step.Step,
+        State = step.State,
+        Model = step.Model
+    };
+
     public static StatusMessageDto ToStatusMessageDto(this WarmUpResultDto result) => new()
     {
         State = result.Outcome switch

@@ -15,23 +15,24 @@ public interface IConversationManager
     Task<string> PreviewSystemPromptAsync(Guid userId, string assistantName, string soul, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Indlæser modellerne til rollen Samtale og rollen Embeddings, så første svar ikke venter på indlæsningen (step 44). Svaret er samtalemodellens.
-    /// Embeddings venter den højst Conversations:WarmUpWaitSeconds på, og en fejl dér stopper ikke opvarmningen.
+    /// Indlæser modellen til rollen Samtale og, med Læring og hukommelse, rollen Embeddings, så første svar ikke venter på indlæsningen
+    /// (step 44 og 48). Svaret er samtalemodellens. Embeddings venter den højst Conversations:WarmUpWaitSeconds på, og en fejl dér stopper ikke
+    /// opvarmningen. Trinene meldes til report, mens de gøres.
     /// </summary>
-    Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default);
+    Task<WarmUpResultDto> WarmUpAsync(Guid userId, WarmUpReport? report = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Indlæser modellerne til Tale ud, Tale ind og Samtale, når den håndfri tilstand starter. En rolle, der fejler, får Failed,
-    /// og de andre varmes stadig op.
+    /// Indlæser modellerne til Tale ud (kun med speak, altså når svarene læses op), Tale ind og Samtale, når den håndfri tilstand starter.
+    /// En rolle, der fejler, får Failed, og de andre varmes stadig op. Trinene meldes til report.
     /// </summary>
-    Task<VoiceWarmUpResultDto> WarmUpVoiceAsync(CancellationToken cancellationToken = default);
+    Task<VoiceWarmUpResultDto> WarmUpVoiceAsync(bool speak = true, WarmUpReport? report = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Sender systembeskeden med værktøjerne til rollen Samtale efter opvarmningen, så serveren har begyndelsen af prompten klar til det
     /// første svar (step 24): til en samtale med tekst, en samtale med tale (spoken) eller svar i et møde (meeting). Kaster ikke for en
     /// server, der ikke svarer.
     /// </summary>
-    Task PrimeAsync(Guid userId, bool spoken, bool meeting = false, CancellationToken cancellationToken = default);
+    Task PrimeAsync(Guid userId, bool spoken, bool meeting = false, WarmUpReport? report = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Tale ind: én ytring som PCM16 i 16 kHz mono bliver til tekst med rollen Tale ind. Lyden gemmes ikke.

@@ -39,7 +39,7 @@ public partial class RealtimeController(
     IConfiguration configuration,
     ILogger<RealtimeController> logger) : ControllerBase
 {
-    public const int ProtocolVersion = 5;
+    public const int ProtocolVersion = 6;
     public const int MaxMessageBytes = 64 * 1024;
 
     /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>
@@ -48,8 +48,8 @@ public partial class RealtimeController(
     /// <summary>Så længe venter en ny ytring på, at det svar, den afbrød, er gemt, så beskederne kommer i den rigtige rækkefølge.</summary>
     private static readonly TimeSpan PreviousAnswerWait = TimeSpan.FromSeconds(10);
 
-    /// <summary>Så længe venter voice_status på, at systembeskeden er sendt til serveren (step 29). Er serveren langsommere, sendes status alligevel.</summary>
-    private static readonly TimeSpan VoicePrimeWait = TimeSpan.FromSeconds(20);
+    /// <summary>Så længe venter status og voice_status på, at systembeskeden er sendt til serveren (step 29 og 48). Er serveren langsommere, sendes status alligevel.</summary>
+    private static readonly TimeSpan PrimeWait = TimeSpan.FromSeconds(20);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -186,7 +186,7 @@ public partial class RealtimeController(
                         voiceSession ??= voiceActivity.Begin();
                         if (voiceWarmUp.IsCompleted)
                         {
-                            voiceWarmUp = WarmUpVoiceAsync(channel, userId, isAdmin, cancellationToken);
+                            voiceWarmUp = WarmUpVoiceAsync(channel, userId, isAdmin, speak: message.Speak != false, cancellationToken);
                         }
 
                         break;
@@ -514,19 +514,25 @@ public partial class RealtimeController(
         }
     }
 
-    /// <summary>Indlæser modellen til rollen Samtale, svarer med status og sender så systembeskeden til serveren (PrimeAsync). Kaster aldrig.</summary>
+    /// <summary>
+    /// Indlæser modellerne til rollen Samtale og (med Læring og hukommelse) Embeddings og sender systembeskeden til serveren (PrimeAsync) og svarer
+    /// først bagefter med status (step 48), så Klar til samtale betyder, at første svar er hurtigt. Hvert trin meldes som warmup_step, mens det
+    /// gøres. Kaster aldrig.
+    /// </summary>
     private async Task WarmUpAsync(RealtimeChannel channel, Guid userId, bool isAdmin, CancellationToken connectionToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
-            var result = await conversationManager.WarmUpAsync(connectionToken);
+            WarmUpReport report = step => channel.SendJsonAsync(step.ToWarmUpStepMessageDto(), connectionToken);
+            var result = await conversationManager.WarmUpAsync(userId, report, connectionToken);
+            var prime = result.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped
+                ? conversationManager.PrimeAsync(userId, spoken: false, report: report, cancellationToken: connectionToken)
+                : Task.CompletedTask;
+            await WaitForPrimeAsync(prime, connectionToken);
             await channel.SendJsonAsync(result.ToStatusMessageDto(), connectionToken);
-            if (result.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped)
-            {
-                await conversationManager.PrimeAsync(userId, spoken: false, cancellationToken: connectionToken);
-            }
+            await prime;
         }
         catch (OperationCanceledException) when (connectionToken.IsCancellationRequested)
         {
@@ -541,34 +547,26 @@ public partial class RealtimeController(
         }
     }
 
-    /// <summary>Den håndfri tilstand starter: indlæser modellerne til Tale ud, Tale ind og Samtale og svarer med voice_status. Kaster aldrig.</summary>
-    private async Task WarmUpVoiceAsync(RealtimeChannel channel, Guid userId, bool isAdmin, CancellationToken connectionToken)
+    /// <summary>
+    /// Den håndfri tilstand starter: indlæser modellerne til Tale ind og Samtale og, når svarene læses op (speak), Tale ud og svarer med
+    /// voice_status. Hvert trin meldes som warmup_step (step 48). Kaster aldrig.
+    /// </summary>
+    private async Task WarmUpVoiceAsync(RealtimeChannel channel, Guid userId, bool isAdmin, bool speak, CancellationToken connectionToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
-            var result = await conversationManager.WarmUpVoiceAsync(connectionToken);
+            WarmUpReport report = step => channel.SendJsonAsync(step.ToWarmUpStepMessageDto(), connectionToken);
+            var result = await conversationManager.WarmUpVoiceAsync(speak, report, connectionToken);
 
             // voice_status siger, at klienten kan begynde at tale. Det må den først, når systembeskeden er sendt til serveren: en ytring, der
             // kommer under opvarmningen af prompten, venter ellers på den (målt i step 29: første lyd efter 13,5 s mod 1,5 s). Er serveren
-            // langsom, sendes status alligevel efter VoicePrimeWait, og opvarmningen kører videre.
+            // langsom, sendes status alligevel efter PrimeWait, og opvarmningen kører videre.
             var prime = result.Chat.Outcome is WarmUpOutcome.Ready or WarmUpOutcome.Skipped
-                ? conversationManager.PrimeAsync(userId, spoken: true, cancellationToken: connectionToken)
+                ? conversationManager.PrimeAsync(userId, spoken: true, report: report, cancellationToken: connectionToken)
                 : Task.CompletedTask;
-            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(connectionToken))
-            {
-                wait.CancelAfter(VoicePrimeWait);
-                try
-                {
-                    await prime.WaitAsync(wait.Token);
-                }
-                catch (OperationCanceledException) when (!connectionToken.IsCancellationRequested)
-                {
-                    // For langsom: status sendes, og opvarmningen kører videre.
-                }
-            }
-
+            await WaitForPrimeAsync(prime, connectionToken);
             await channel.SendJsonAsync(result.ToVoiceStatusMessageDto(isAdmin), connectionToken);
             await prime;
         }
@@ -582,6 +580,21 @@ public partial class RealtimeController(
         catch (Exception ex)
         {
             await SendErrorAsync(channel, RealtimeMessageTypes.VoiceStart, null, ex, isAdmin, connectionToken);
+        }
+    }
+
+    /// <summary>Venter højst PrimeWait på, at systembeskeden er sendt til serveren. Er serveren langsom, kører opvarmningen videre, og status sendes alligevel.</summary>
+    private static async Task WaitForPrimeAsync(Task prime, CancellationToken connectionToken)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(connectionToken);
+        wait.CancelAfter(PrimeWait);
+        try
+        {
+            await prime.WaitAsync(wait.Token);
+        }
+        catch (OperationCanceledException) when (!connectionToken.IsCancellationRequested)
+        {
+            // For langsom: status sendes, og opvarmningen kører videre.
         }
     }
 

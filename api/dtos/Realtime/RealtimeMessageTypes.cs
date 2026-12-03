@@ -30,6 +30,7 @@ public static class RealtimeMessageTypes
     public const string ToolResult = "tool_result";
     public const string ConfirmationRequest = "confirmation_request";
     public const string Status = "status";
+    public const string WarmUpStep = "warmup_step";
     public const string Error = "error";
 
     // Server → klient, tale (protokol 2)

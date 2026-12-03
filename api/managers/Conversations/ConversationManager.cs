@@ -121,17 +121,20 @@ public partial class ConversationManager(
     public const int DefaultWarmUpWaitSeconds = 20;
 
     /// <summary>
-    /// Indlæser rollen Samtale og rollen Embeddings på samme tid (step 44), så første besked ikke venter på, at embeddingmodellen indlæses.
-    /// Embeddings bruges til hukommelsen og til dokumentsøgningen i hver besked. Svaret er samtalemodellens. Embeddings venter den højst
-    /// Conversations:WarmUpWaitSeconds (standard 20) på, så en langsom server ikke holder samtalen tilbage, og en fejl dér stopper aldrig opvarmningen.
+    /// Indlæser rollen Samtale og, når brugeren har Læring og hukommelse, rollen Embeddings på samme tid (step 44 og 48), så første besked ikke
+    /// venter på, at embeddingmodellen indlæses. Kun Læring og hukommelse giver hver besked en embedding (ConversationManager.Send). En
+    /// dokumentsøgning beder om embeddingen, når en besked henviser til dokumenter, og bruger kun ord, hvis serveren er for langsom, så den
+    /// varmes ikke op for den. Svaret er samtalemodellens. Embeddings venter den højst Conversations:WarmUpWaitSeconds (standard 20) på, så en
+    /// langsom server ikke holder samtalen tilbage, og en fejl dér stopper aldrig opvarmningen. Trinene meldes til report, mens de gøres.
     /// </summary>
-    public async Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default)
+    public async Task<WarmUpResultDto> WarmUpAsync(Guid userId, WarmUpReport? report = null, CancellationToken cancellationToken = default)
     {
-        var embeddings = WarmUpEmbeddingsAsync(cancellationToken);
+        var settings = await userSettings.GetAsync(userId, cancellationToken);
+        var embeddings = settings.LearningAndMemory ? WarmUpEmbeddingsAsync(report, cancellationToken) : Task.CompletedTask;
         WarmUpResultDto chat;
         try
         {
-            chat = await WarmUpRoleAsync(AiModelRoles.Chat, cancellationToken);
+            chat = await WarmUpRoleAsync(AiModelRoles.Chat, report, cancellationToken);
         }
         catch
         {
@@ -161,8 +164,9 @@ public partial class ConversationManager(
     /// straks (Hold indlæst 0), og mens en tale-samtale eller et møde er i gang (som EmbeddingQuery). Kaster aldrig: en fejl logges som en
     /// advarsel, og søgningen bruger så kun ord, til den virker igen.
     /// </summary>
-    private async Task WarmUpEmbeddingsAsync(CancellationToken cancellationToken)
+    private async Task WarmUpEmbeddingsAsync(WarmUpReport? report, CancellationToken cancellationToken)
     {
+        string? model = null;
         try
         {
             var selection = await modelRoles.GetSelectionAsync(AiModelRoles.Embeddings, cancellationToken);
@@ -172,14 +176,18 @@ public partial class ConversationManager(
                 return;
             }
 
+            model = selection.ModelName;
+            await ReportAsync(report, WarmUpSteps.Embeddings, WarmUpStepStates.Loading, model);
             var stopwatch = Stopwatch.StartNew();
             await adapter.EmbedAsync(EmbeddingQuery.Connection(selection), EmbeddingQuery.Request(adapter, selection, ["Hej"]), cancellationToken);
             logger.LogInformation("Model warmed up for the model role {Role} with {Model} in {DurationMs} ms", AiModelRoles.Embeddings,
                 selection.ModelName, stopwatch.ElapsedMilliseconds);
+            await ReportAsync(report, WarmUpSteps.Embeddings, WarmUpStepStates.Done, model);
         }
         catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
         {
             logger.LogWarning(ex, "Warming up the model role {Role} failed", AiModelRoles.Embeddings);
+            await ReportAsync(report, WarmUpSteps.Embeddings, WarmUpStepStates.Failed, model);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -188,7 +196,7 @@ public partial class ConversationManager(
     }
 
     /// <summary>Indlæser rollens model, når serveren kan det (kapabiliteten LoadModel), med rollens kontekstvindue og Hold indlæst.</summary>
-    private async Task<WarmUpResultDto> WarmUpRoleAsync(string role, CancellationToken cancellationToken)
+    private async Task<WarmUpResultDto> WarmUpRoleAsync(string role, WarmUpReport? report, CancellationToken cancellationToken)
     {
         var selection = await modelRoles.GetSelectionAsync(role, cancellationToken);
         if (selection is null)
@@ -208,30 +216,47 @@ public partial class ConversationManager(
             return new WarmUpResultDto { Outcome = WarmUpOutcome.Skipped, ModelName = selection.ModelName };
         }
 
+        var step = WarmUpSteps.ForRole(role);
+        await ReportAsync(report, step, WarmUpStepStates.Loading, selection.ModelName);
         var stopwatch = Stopwatch.StartNew();
-        await adapter.LoadModelAsync(Connection(selection), new AiLoadModelRequestDto
+        try
         {
-            Model = selection.ModelName,
-            ContextLength = ContextLength(adapter, selection),
-            KeepAlive = keepAlive
-        }, cancellationToken);
+            await adapter.LoadModelAsync(Connection(selection), new AiLoadModelRequestDto
+            {
+                Model = selection.ModelName,
+                ContextLength = ContextLength(adapter, selection),
+                KeepAlive = keepAlive
+            }, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            await ReportAsync(report, step, WarmUpStepStates.Failed, selection.ModelName);
+            throw;
+        }
+
+        await ReportAsync(report, step, WarmUpStepStates.Done, selection.ModelName);
         return new WarmUpResultDto { Outcome = WarmUpOutcome.Ready, ModelName = selection.ModelName, Seconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 1) };
     }
+
+    /// <summary>Melder et trin i opvarmningen til report, når nogen lytter (step 48). step er null for en rolle uden trin.</summary>
+    private static Task ReportAsync(WarmUpReport? report, string? step, string state, string? model) =>
+        report is null || step is null ? Task.CompletedTask : report(new WarmUpStepDto { Step = step, State = state, Model = model });
 
     /// <summary>
     /// Sender systembeskeden med værktøjerne til rollen Samtale med et kort testspørgsmål og et svar på ét token, så serveren har
     /// begyndelsen af prompten klar, når brugerens første besked kommer (step 24). Uden det tog det første svar efter opvarmningen 9-10 s
     /// mod 1-1,5 s med `gemma4:e4b-it-qat` og ca. 7.400 tokens på testserveren. Systembeskeden og værktøjerne er de samme som i en ny samtale
     /// (spoken) eller et svar i et møde (meeting). Slået fra med Conversations:PrimeOnWarmUp = false. En server, der ikke svarer, logges som
-    /// en advarsel, og intet andet sker.
+    /// en advarsel, og intet andet sker. Trinnet Prompt meldes til report, mens systembeskeden sendes (step 48).
     /// </summary>
-    public async Task PrimeAsync(Guid userId, bool spoken, bool meeting = false, CancellationToken cancellationToken = default)
+    public async Task PrimeAsync(Guid userId, bool spoken, bool meeting = false, WarmUpReport? report = null, CancellationToken cancellationToken = default)
     {
         if (!configuration.GetValue("Conversations:PrimeOnWarmUp", true))
         {
             return;
         }
 
+        string? primeModel = null;
         try
         {
             var selection = await modelRoles.GetSelectionAsync(AiModelRoles.Chat, cancellationToken);
@@ -272,6 +297,8 @@ public partial class ConversationManager(
                 Tools = ToolDefinitions(available),
                 MaxTokens = 1
             };
+            primeModel = selection.ModelName;
+            await ReportAsync(report, WarmUpSteps.Prompt, WarmUpStepStates.Loading, primeModel);
             var stopwatch = Stopwatch.StartNew();
             await foreach (var _ in adapter.ChatStreamAsync(Connection(selection), request, cancellationToken))
             {
@@ -279,10 +306,15 @@ public partial class ConversationManager(
 
             logger.LogInformation("Prompt primed for the model role {Role} with {Model} in {DurationMs} ms", AiModelRoles.Chat, selection.ModelName,
                 stopwatch.ElapsedMilliseconds);
+            await ReportAsync(report, WarmUpSteps.Prompt, WarmUpStepStates.Done, primeModel);
         }
         catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
         {
             logger.LogWarning(ex, "Priming the prompt of the model role {Role} failed", AiModelRoles.Chat);
+            if (primeModel is not null)
+            {
+                await ReportAsync(report, WarmUpSteps.Prompt, WarmUpStepStates.Failed, primeModel);
+            }
         }
     }
 

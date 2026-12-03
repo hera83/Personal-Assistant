@@ -130,23 +130,24 @@ public partial class ConversationManager
         return (TranscriptionOutcome.Ok, null);
     }
 
-    public async Task<VoiceWarmUpResultDto> WarmUpVoiceAsync(CancellationToken cancellationToken = default) => new()
+    public async Task<VoiceWarmUpResultDto> WarmUpVoiceAsync(bool speak = true, WarmUpReport? report = null, CancellationToken cancellationToken = default) => new()
     {
         // Den indbyggede stemme indlæses på få sekunder og kommer først. Tale ind og Samtale kan tage 30-60 s hver på en kold server.
-        SpeechOut = await TryWarmUpAsync(AiModelRoles.SpeechOut, cancellationToken),
-        SpeechIn = await TryWarmUpAsync(AiModelRoles.SpeechIn, cancellationToken),
-        Chat = await TryWarmUpAsync(AiModelRoles.Chat, cancellationToken)
+        // Stemmen indlæses kun, når svarene læses op (step 48): uden oplæsning er den ikke nødvendig, og Skipped tæller som klar.
+        SpeechOut = speak ? await TryWarmUpAsync(AiModelRoles.SpeechOut, report, cancellationToken) : new WarmUpResultDto { Outcome = WarmUpOutcome.Skipped },
+        SpeechIn = await TryWarmUpAsync(AiModelRoles.SpeechIn, report, cancellationToken),
+        Chat = await TryWarmUpAsync(AiModelRoles.Chat, report, cancellationToken)
     };
 
     /// <summary>
     /// Som Test modeller er en server, der ikke svarer, et forventet udfald for den enkelte rolle, så de andre roller stadig varmes op
     /// (aiservers.md regel 18 og connections.md regel 9).
     /// </summary>
-    private async Task<WarmUpResultDto> TryWarmUpAsync(string role, CancellationToken cancellationToken)
+    private async Task<WarmUpResultDto> TryWarmUpAsync(string role, WarmUpReport? report, CancellationToken cancellationToken)
     {
         try
         {
-            return await WarmUpRoleAsync(role, cancellationToken);
+            return await WarmUpRoleAsync(role, report, cancellationToken);
         }
         catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
         {

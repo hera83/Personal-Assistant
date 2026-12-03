@@ -166,7 +166,7 @@ public partial class RealtimeController
                 await using var scope = controller.Scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<IMeetingManager>().WarmUpAsync(_warmUpCancellation.Token);
                 // Systembeskeden til svar i mødet, så det første svar, når navnet bliver sagt, ikke venter på den (step 24).
-                await scope.ServiceProvider.GetRequiredService<IConversationManager>().PrimeAsync(userId, spoken: true, meeting: true, _warmUpCancellation.Token);
+                await scope.ServiceProvider.GetRequiredService<IConversationManager>().PrimeAsync(userId, spoken: true, meeting: true, cancellationToken: _warmUpCancellation.Token);
             }
             catch (OperationCanceledException) when (_warmUpCancellation.IsCancellationRequested)
             {
