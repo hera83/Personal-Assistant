@@ -53,17 +53,19 @@ const VOICE_LOADING_TEXT = 'Gør tale klar …';
 const STEP_DELAY_MS = 500;
 
 // Teksterne i den håndfri tilstand under beskederne.
+// Bjælken i skrivefeltet (step 50) har kun den korte tekst. Den lange står som en hjælpelinje under feltet, når der er noget at sige.
 const VOICE_TEXT = {
   loading: ['', ''], // det, der gøres klar, står i statusmærket øverst (step 49) og ikke her
-  listening: ['Lytter …', 'Tal frit, jeg kan afbrydes.'],
-  hearing: ['Hører dig …', 'Hold en pause, når du er færdig.'],
+  listening: ['Lytter …', ''],
+  hearing: ['Hører dig …', ''],
   transcribing: ['Skriver det, du sagde …', ''],
-  answering: ['Tænker …', 'Tal for at afbryde.'],
-  speaking: ['Taler …', 'Tal for at afbryde.'],
+  answering: ['Tænker …', ''],
+  speaking: ['Taler …', ''],
   confirming: ['Venter på din godkendelse', 'Sig ja eller nej, eller brug knapperne.']
 };
 
 const SPEAKER_OFF_TEXT = 'Svarene læses ikke op. Klik på højttaleren for at slå oplæsning til.';
+const VOICE_PLACEHOLDER = 'Eller skriv en besked …';
 
 // Fejl fra sprogmodellens server: assistenten kan ikke svare lige nu.
 const SERVER_ERRORS = ['server_unavailable', 'timeout', 'model_missing', 'server_error'];
@@ -117,9 +119,9 @@ function start(root) {
   const voiceError = form.querySelector('[data-voice-error]');
   const voicePanel = root.querySelector('[data-voice-panel]');
   const voiceText = voicePanel?.querySelector('[data-voice-text]');
-  const voiceHint = voicePanel?.querySelector('[data-voice-hint]');
-  const speakerButton = voicePanel?.querySelector('[data-speaker]');
-  const keyboardButton = voicePanel?.querySelector('[data-keyboard]');
+  const voiceHint = form.querySelector('[data-voice-hint]');
+  const speakerButton = form.querySelector('[data-speaker]');
+  const textPlaceholder = input.placeholder;
   const voiceAllowed = voiceSupported() && readSetting(VOICE_KEYS.enabled, 'on') !== 'off';
   let voiceMode = false;
   let voicePhase = 'listening'; // listening, hearing eller transcribing, når assistenten ikke svarer
@@ -239,13 +241,9 @@ function start(root) {
     }
   });
 
-  // Den håndfri tilstand: mikrofonknappen starter og stopper den, tastaturet går tilbage til at skrive, og højttaleren slår
-  // oplæsningen fra og til (huskes på enheden).
+  // Den håndfri tilstand: mikrofonknappen starter og stopper den, og højttaleren slår oplæsningen fra og til (huskes på enheden). Skrivefeltet
+  // kan bruges hele tiden, også mens mikrofonen er tændt.
   voiceButton?.addEventListener('click', () => (voiceMode ? stopVoice() : startVoice()));
-  keyboardButton?.addEventListener('click', async () => {
-    await stopVoice();
-    input.focus();
-  });
   speakerButton?.addEventListener('click', () => {
     speakerOn = !speakerOn;
     writeSetting(VOICE_KEYS.speaker, speakerOn ? 'on' : 'off');
@@ -849,6 +847,8 @@ function start(root) {
 
     if (!voicePanel) return;
     voicePanel.hidden = !voiceMode;
+    form.classList.toggle('composer-voice', voiceMode);
+    input.placeholder = voiceMode ? VOICE_PLACEHOLDER : textPlaceholder;
     const phase = !voiceReady ? 'loading' : pending.size > 0 ? 'confirming' : barge ? voicePhase : audioFor !== null ? 'speaking' : busy ? 'answering' : voicePhase;
     voicePanel.dataset.phase = phase;
     const [title, hint] = VOICE_TEXT[phase] ?? VOICE_TEXT.listening;
@@ -856,6 +856,8 @@ function start(root) {
     // Er oplæsningen slået fra, står det i panelet, så det ikke ligner en fejl, at svaret ikke høres.
     const silent = !speakerOn && (phase === 'listening' || phase === 'answering') ? SPEAKER_OFF_TEXT : '';
     voiceHint.textContent = voiceNote || silent || hint;
+    voiceHint.hidden = voiceHint.textContent === '';
+    speakerButton.hidden = !voiceMode;
     speakerButton.setAttribute('aria-pressed', String(speakerOn));
     speakerButton.title = speakerOn ? 'Læs ikke svarene op' : 'Læs svarene op';
     speakerButton.setAttribute('aria-label', speakerButton.title);

@@ -143,22 +143,6 @@
         </dialog>
 
         <form class="composer" data-composer data-attach-url="@Url.Action("Attach", "Documents")">
-            @* Den håndfri tilstand (js/assistant.js og js/voice.js): vises, mens mikrofonen er åben. *@
-            <section class="voice-panel" data-voice-panel data-phase="listening" hidden aria-label="Tale med @Model.AssistantName">
-                <span class="voice-orb" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#audio-lines"></use></svg></span>
-                <div class="voice-status" role="status" aria-live="polite">
-                    <strong data-voice-text>Lytter …</strong>
-                    <span data-voice-hint>Tal frit, jeg kan afbrydes.</span>
-                </div>
-                <div class="voice-actions">
-                    <button type="button" class="btn btn-secondary btn-round" data-speaker aria-pressed="true" aria-label="Læs ikke svarene op" title="Læs ikke svarene op">
-                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
-                    </button>
-                    <button type="button" class="btn btn-secondary btn-round" data-keyboard aria-label="Skriv i stedet" title="Skriv i stedet">
-                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#keyboard"></use></svg>
-                    </button>
-                </div>
-            </section>
             <label class="sr-only" for="chat-input">Besked til @Model.AssistantName</label>
             <ul class="composer-attachments" data-attachments hidden aria-label="Vedhæftede filer" aria-live="polite"></ul>
             <div class="composer-box">
@@ -166,8 +150,17 @@
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>
                 </button>
                 <input type="file" class="sr-only" data-attach-input accept="@Model.AttachAccept" multiple tabindex="-1" aria-hidden="true" />
+                @* Den håndfri tilstand (step 50, js/assistant.js og js/voice.js): en lille bølge med fasens tekst inde i skrivefeltets ramme, så der kun er én
+                   boks nederst. Teksten står også i statusmærket øverst, som skærmlæsere hører, så bjælken er skjult for dem. *@
+                <div class="voice-bar" data-voice-panel data-phase="loading" hidden aria-hidden="true">
+                    <span class="voice-wave"><span></span><span></span><span></span><span></span><span></span></span>
+                    <strong data-voice-text></strong>
+                </div>
                 <textarea id="chat-input" class="composer-input" rows="1" maxlength="@Model.MaxMessageLength"
                           placeholder="Skriv en besked til @Model.AssistantName …" data-chat-input disabled></textarea>
+                <button type="button" class="btn btn-ghost btn-round" data-speaker hidden aria-pressed="true" aria-label="Læs ikke svarene op" title="Læs ikke svarene op">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
+                </button>
                 <button type="button" class="btn btn-secondary btn-round" data-voice hidden disabled aria-pressed="false"
                         aria-label="Tal med @Model.AssistantName" title="Tal med @Model.AssistantName">
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#mic"></use></svg>
@@ -179,6 +172,7 @@
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#square"></use></svg>
                 </button>
             </div>
+            <p class="voice-hint" data-voice-hint hidden></p>
             <p class="alert alert-warning voice-error" data-voice-error hidden role="alert"></p>
             <p class="composer-hint">Enter sender beskeden. Shift+Enter giver en ny linje. Med + kan du vedhæfte en fil, som gemmes i Dokumenthotel/Vedhæftninger. Med mikrofonen taler du med @Model.AssistantName.</p>
             <noscript><p class="composer-hint">Assistenten kræver JavaScript.</p></noscript>
