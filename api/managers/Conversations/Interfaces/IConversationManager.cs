@@ -14,7 +14,10 @@ public interface IConversationManager
     /// </summary>
     Task<string> PreviewSystemPromptAsync(Guid userId, string assistantName, string soul, CancellationToken cancellationToken = default);
 
-    /// <summary>Indlæser modellen til rollen Samtale, så første svar ikke venter på indlæsningen.</summary>
+    /// <summary>
+    /// Indlæser modellerne til rollen Samtale og rollen Embeddings, så første svar ikke venter på indlæsningen (step 44). Svaret er samtalemodellens.
+    /// Embeddings venter den højst Conversations:WarmUpWaitSeconds på, og en fejl dér stopper ikke opvarmningen.
+    /// </summary>
     Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

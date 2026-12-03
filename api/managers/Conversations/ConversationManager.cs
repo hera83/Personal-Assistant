@@ -117,8 +117,75 @@ public partial class ConversationManager(
         return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory])}";
     }
 
-    public Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default) =>
-        WarmUpRoleAsync(AiModelRoles.Chat, cancellationToken);
+    /// <summary>Så længe venter opvarmningen højst på Embeddings, efter at samtalemodellen er klar (Conversations:WarmUpWaitSeconds).</summary>
+    public const int DefaultWarmUpWaitSeconds = 20;
+
+    /// <summary>
+    /// Indlæser rollen Samtale og rollen Embeddings på samme tid (step 44), så første besked ikke venter på, at embeddingmodellen indlæses.
+    /// Embeddings bruges til hukommelsen og til dokumentsøgningen i hver besked. Svaret er samtalemodellens. Embeddings venter den højst
+    /// Conversations:WarmUpWaitSeconds (standard 20) på, så en langsom server ikke holder samtalen tilbage, og en fejl dér stopper aldrig opvarmningen.
+    /// </summary>
+    public async Task<WarmUpResultDto> WarmUpAsync(CancellationToken cancellationToken = default)
+    {
+        var embeddings = WarmUpEmbeddingsAsync(cancellationToken);
+        WarmUpResultDto chat;
+        try
+        {
+            chat = await WarmUpRoleAsync(AiModelRoles.Chat, cancellationToken);
+        }
+        catch
+        {
+            // Embeddings kaster aldrig (WarmUpEmbeddingsAsync), og samtalemodellens fejl er det, klienten skal have at vide.
+            await embeddings;
+            throw;
+        }
+
+        var seconds = Math.Clamp(configuration.GetValue("Conversations:WarmUpWaitSeconds", DefaultWarmUpWaitSeconds), 0, 120);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        wait.CancelAfter(TimeSpan.FromSeconds(seconds));
+        try
+        {
+            await embeddings.WaitAsync(wait.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // For langsom: samtalen er klar, og embeddings indlæses videre i baggrunden.
+        }
+
+        return chat;
+    }
+
+    /// <summary>
+    /// Indlæser modellen til rollen Embeddings med en lille embedding (Ollamas indlæsning uden prompt virker ikke for en embeddingmodel), med
+    /// rollens kontekstvindue og Hold indlæst. Springes over uden rollen, når serveren er slået fra eller meldt nede, når rollen fjerner modellen
+    /// straks (Hold indlæst 0), og mens en tale-samtale eller et møde er i gang (som EmbeddingQuery). Kaster aldrig: en fejl logges som en
+    /// advarsel, og søgningen bruger så kun ord, til den virker igen.
+    /// </summary>
+    private async Task WarmUpEmbeddingsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var selection = await modelRoles.GetSelectionAsync(AiModelRoles.Embeddings, cancellationToken);
+            var adapter = EmbeddingQuery.Adapter(selection, adapters);
+            if (selection is null || adapter is null || voiceActivity.IsActive || KeepAlive(adapter, selection) == "0")
+            {
+                return;
+            }
+
+            var stopwatch = Stopwatch.StartNew();
+            await adapter.EmbedAsync(EmbeddingQuery.Connection(selection), EmbeddingQuery.Request(adapter, selection, ["Hej"]), cancellationToken);
+            logger.LogInformation("Model warmed up for the model role {Role} with {Model} in {DurationMs} ms", AiModelRoles.Embeddings,
+                selection.ModelName, stopwatch.ElapsedMilliseconds);
+        }
+        catch (Exception ex) when (ex is AiServerException or ConnectionSecretException)
+        {
+            logger.LogWarning(ex, "Warming up the model role {Role} failed", AiModelRoles.Embeddings);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Forbindelsen blev lukket.
+        }
+    }
 
     /// <summary>Indlæser rollens model, når serveren kan det (kapabiliteten LoadModel), med rollens kontekstvindue og Hold indlæst.</summary>
     private async Task<WarmUpResultDto> WarmUpRoleAsync(string role, CancellationToken cancellationToken)
