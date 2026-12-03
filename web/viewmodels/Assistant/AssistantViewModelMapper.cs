@@ -17,7 +17,8 @@ public static class AssistantViewModelMapper
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static IndexAssistantViewModel ToIndexAssistantViewModel(this ApiStatusDto status, ConversationDto? conversation, bool isAdmin, string conversationCookie)
+    public static IndexAssistantViewModel ToIndexAssistantViewModel(this ApiStatusDto status, ConversationDto? conversation, bool isAdmin, string conversationCookie,
+        bool saveHistory = true)
     {
         var state = status.State != ApiConnectionState.Connected || status.Assistant is null ? "offline" : status.Assistant.State switch
         {
@@ -39,6 +40,7 @@ public static class AssistantViewModelMapper
             ConversationId = conversation?.Id,
             Messages = conversation?.Messages.Select(x => x.ToAssistantMessageViewModel(now, avatarUrl)).ToList() ?? [],
             ConversationCookie = conversationCookie,
+            SaveHistory = saveHistory,
             MaxMessageLength = MaxMessageLength,
             AttachAccept = Documents.DocumentsViewModelMapper.Accept
         };

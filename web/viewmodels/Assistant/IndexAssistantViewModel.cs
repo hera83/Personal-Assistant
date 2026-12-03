@@ -34,6 +34,12 @@ public class IndexAssistantViewModel
 
     public string? ProjectName { get; set; }
 
+    /// <summary>
+    /// Gem samtalehistorik er slået til (step 45): Ny samtale spørger, om samtalen skal gemmes eller slettes. Er den slået fra, er samtalen
+    /// midlertidig og slettes af sig selv, så Ny samtale starter bare forfra.
+    /// </summary>
+    public bool SaveHistory { get; set; } = true;
+
     /// <summary>Samtalen er ny og startes i projektet: js/assistant.js sender projektets id med den første besked.</summary>
     public bool StartsInProject { get; set; }
 }

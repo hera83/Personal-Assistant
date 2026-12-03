@@ -6,7 +6,8 @@
 @* Samtalen kører i js/assistant.js på realtidskanalen. Siden viser samtalen fra cookien og velkomsten, når samtalen er ny. *@
 <div class="assistant" data-assistant data-state="@Model.State" data-conversation-id="@Model.ConversationId"
      data-conversation-cookie="@Model.ConversationCookie" data-assistant-name="@Model.AssistantName"
-     data-document-url="@Url.Action("File", "Documents")" data-project-id="@(Model.StartsInProject ? Model.ProjectId : null)">
+     data-document-url="@Url.Action("File", "Documents")" data-project-id="@(Model.StartsInProject ? Model.ProjectId : null)"
+     data-save-history="@(Model.SaveHistory ? "true" : "false")" data-discard-url="@Url.Action("Discard", "Assistant")">
     <div class="page-header assistant-header">
         <div class="assistant-title">
             <span class="assistant-mark" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#message-circle"></use></svg></span>
@@ -121,6 +122,25 @@
                 </button>
             </div>
         </section>
+
+        @* Ny samtale (step 45): gem samtalen i historikken eller slet den. js/assistant.js åbner vinduet, når samtalen har beskeder. *@
+        <dialog class="dialog" data-new-dialog aria-labelledby="new-dialog-title" aria-describedby="new-dialog-text">
+            <div class="dialog-body">
+                <span class="dialog-icon" aria-hidden="true"><svg class="icon"><use href="/lib/lucide/icons.svg#message-square-plus"></use></svg></span>
+                <h2 id="new-dialog-title">Vil du gemme samtalen?</h2>
+                <p id="new-dialog-text">Gem den, hvis du vil finde den igen under <strong>Samtaler</strong>. Slet den, hvis du ikke skal bruge den. Sletningen kan ikke fortrydes.</p>
+                <p class="alert alert-danger dialog-error" data-new-dialog-error role="alert" hidden></p>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-danger" data-new-delete>
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet samtalen
+                </button>
+                <button type="button" class="btn btn-secondary" data-new-cancel>Annuller</button>
+                <button type="button" class="btn btn-primary" data-new-save autofocus>
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#check"></use></svg>Gem samtalen
+                </button>
+            </div>
+        </dialog>
 
         <form class="composer" data-composer data-attach-url="@Url.Action("Attach", "Documents")">
             @* Den håndfri tilstand (js/assistant.js og js/voice.js): vises, mens mikrofonen er åben. *@

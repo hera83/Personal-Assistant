@@ -12,6 +12,8 @@ namespace web.Controllers;
 /// Siden viser den samtale, cookien peger på, så samtalen bliver stående, når brugeren går til en anden side og tilbage. En samtale fra
 /// siden Samtaler åbnes med /Assistant/Index/{id}. En ny samtale i et projekt startes fra projektsiden med /Assistant?projectId=… (step 18), og
 /// en samtale i et projekt viser projektet øverst.
+/// Ny samtale (step 45) spørger, om samtalen skal gemmes eller slettes: Discard sletter den (JSON til js/assistant.js), og gemmer brugeren den, sker der
+/// intet, for samtalen ligger allerede i historikken.
 /// </summary>
 public class AssistantController(IAssistantApiService assistantApi) : Controller
 {
@@ -35,7 +37,12 @@ public class AssistantController(IAssistantApiService assistantApi) : Controller
             conversation = result.IsSuccess ? result.Value : null;
         }
 
-        var model = status.ToIndexAssistantViewModel(conversation, User.IsInRole(UserClaimTypes.AdminRole), ConversationCookie);
+        // Uden Gem samtalehistorik er samtalen midlertidig og slettes af sig selv, så Ny samtale spørger ikke (step 45). Kan indstillingerne ikke
+        // hentes, spørger siden for en sikkerheds skyld.
+        var settings = connected ? await assistantApi.GetSettingsAsync(cancellationToken) : null;
+        var saveHistory = settings is not { IsSuccess: true, Value.SaveConversationHistory: false };
+
+        var model = status.ToIndexAssistantViewModel(conversation, User.IsInRole(UserClaimTypes.AdminRole), ConversationCookie, saveHistory);
 
         // Projektet, en ny samtale startes i, eller som samtalen hører til. Et projekt, der ikke findes, giver bare en samtale uden projekt.
         if ((newInProject ? projectId : conversation?.ProjectId) is { } shownProjectId)
@@ -48,5 +55,22 @@ public class AssistantController(IAssistantApiService assistantApi) : Controller
         }
 
         return View(model);
+    }
+
+    /// <summary>
+    /// Sletter samtalen for altid (Slet samtalen i vinduet under Ny samtale). JSON til js/assistant.js. En samtale, der allerede er væk, tæller som
+    /// slettet. Fejler sletningen, er samtalen uændret, og svaret har en besked til vinduet.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Discard(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await assistantApi.DeleteConversationAsync(id, cancellationToken);
+        if (result.IsSuccess || result.Outcome == ApiOutcome.NotFound)
+        {
+            return Json(new DiscardAssistantViewModel { Ok = true });
+        }
+
+        Response.StatusCode = StatusCodes.Status502BadGateway;
+        return Json(new DiscardAssistantViewModel { Ok = false, Error = "Samtalen kunne ikke slettes. Prøv igen om lidt." });
     }
 }

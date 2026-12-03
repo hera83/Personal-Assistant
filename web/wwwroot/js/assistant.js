@@ -1,7 +1,8 @@
 // Siden Assistent: samtalen på realtidskanalen (api/.claude/CLAUDE.md, Realtidsprotokol).
 // En besked sendes som user_message. Svaret kommer som assistant_start, assistant_delta og assistant_done og vises som Markdown,
 // der renses (js/markdown.js). Bruger assistenten et værktøj, kommer tool_call og tool_result, og skal brugeren godkende det,
-// kommer confirmation_request, som besvares med confirmation_response. Stop sender cancel, og Ny samtale starter forfra.
+// kommer confirmation_request, som besvares med confirmation_response. Stop sender cancel, og Ny samtale starter forfra (step 45: efter at et
+// vindue har spurgt, om samtalen skal gemmes eller slettes).
 // Tale (step 12): mikrofonknappen starter den håndfri tilstand (voice_start). En ytring sendes som speech_start, lyd og speech_end
 // (speech_cancel, hvis den var baggrundslyd), og svaret læses op (audio_start, lyd og audio_end). Taler brugeren, mens assistenten
 // svarer, stopper afspilningen med det samme, og svaret stoppes med interrupt. Kun tale gør det: et klik eller et fjernsyn bliver
@@ -11,7 +12,7 @@
 import { connectRealtime } from './realtime.js';
 import { renderMarkdown } from './markdown.js';
 import { currentAvatarUrl, setAvatar } from './appearance.js';
-import { requestToken } from './api.js';
+import { postJson, requestToken } from './api.js';
 import { createVoice, microphoneError, readSetting, voiceSupported, VOICE_KEYS, writeSetting } from './voice.js';
 
 // Så mange filer kan vedhæftes en besked (som i api).
@@ -223,8 +224,58 @@ function start(root) {
     update();
   });
 
+  // Ny samtale (step 45): har samtalen beskeder, og gemmes historikken, spørger et vindue, om samtalen skal gemmes eller slettes. Gem starter
+  // bare en ny samtale, for samtalen ligger allerede i historikken. Slet fjerner den først i api. Uden historik er samtalen midlertidig, og
+  // en ny samtale starter med det samme.
+  const newDialog = root.querySelector('[data-new-dialog]');
+  const newDialogError = newDialog?.querySelector('[data-new-dialog-error]');
+  const saveHistory = root.dataset.saveHistory !== 'false';
+  const discardUrl = root.dataset.discardUrl;
+
   newButton?.addEventListener('click', () => {
     if (answer) return;
+    if (conversationId && saveHistory && newDialog?.showModal) {
+      newDialogError.hidden = true;
+      newDialog.showModal();
+    } else {
+      startNewConversation();
+    }
+  });
+
+  newDialog?.querySelector('[data-new-save]').addEventListener('click', () => {
+    newDialog.close();
+    startNewConversation();
+  });
+
+  newDialog?.querySelector('[data-new-cancel]').addEventListener('click', () => newDialog.close());
+
+  // Et klik på det mørke felt uden for vinduet er Annuller. Escape lukker vinduet af sig selv.
+  newDialog?.addEventListener('click', (event) => {
+    if (event.target === newDialog) newDialog.close();
+  });
+
+  newDialog?.querySelector('[data-new-delete]').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const id = conversationId;
+    if (!id || button.disabled) return;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    newDialogError.hidden = true;
+    try {
+      const result = await postJson(`${discardUrl}/${encodeURIComponent(id)}`);
+      if (!result.ok || !result.data?.ok) throw new Error(result.data?.error ?? 'Samtalen kunne ikke slettes. Prøv igen om lidt.');
+      newDialog.close();
+      startNewConversation();
+    } catch (error) {
+      newDialogError.textContent = error.message || 'Samtalen kunne ikke slettes. Prøv igen om lidt.';
+      newDialogError.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  });
+
+  function startNewConversation() {
     conversationId = null;
     forgetConversation();
     leaveProject();
@@ -233,7 +284,7 @@ function start(root) {
     update();
     window.scrollTo({ top: 0 });
     input.focus();
-  });
+  }
 
   for (const card of root.querySelectorAll('[data-prompt]')) {
     card.addEventListener('click', () => {
