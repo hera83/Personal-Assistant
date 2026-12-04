@@ -22,7 +22,7 @@ public class DocumentMovingTool(IDocumentManager documents) : ITool
     [
         AIFunctionFactory.Create(MoveFileAsync, "move_file",
             "Renames or moves a file in the user's documents, e.g. from 'Dokumenthotel/Noter/Møde.md' to 'Dokumenthotel/Arkiv/Møde 24-11.md'. " +
-            "The target folder must exist."),
+            "The target folder must exist. The extension cannot change: a Markdown file keeps .md."),
         AIFunctionFactory.Create(MoveFolderAsync, "move_folder",
             "Renames or moves a folder with everything in it, e.g. from 'Dokumenthotel/Kunder' to 'Projekter/Kunder'. The target parent folder must exist. " +
             "The roots Dokumenthotel, Møder and Projekter cannot be moved.")

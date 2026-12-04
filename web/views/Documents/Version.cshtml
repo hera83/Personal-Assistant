@@ -3,6 +3,7 @@
     ViewData["Title"] = $"Version {Model.Version} af {Model.Name}";
 }
 <partial name="_Header" model='"Folders"' />
+<partial name="_Alerts" model="((string?)null, Model.Error)" />
 <a class="back-link" asp-action="Versions" asp-route-id="@Model.FileId">
     <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Versioner af @Model.Name
 </a>
@@ -15,12 +16,19 @@
                 <p class="muted small">Gemt @Model.SavedText · @Model.SourceText · @Model.Path</p>
             </div>
         </div>
-        <form asp-action="RestoreVersion" asp-route-id="@Model.Id" method="post" class="inline-form">
-            <button type="submit" class="btn btn-primary">
-                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan denne version
-            </button>
-        </form>
+        @if (Model.CanRestore)
+        {
+            <form asp-action="RestoreVersion" asp-route-id="@Model.Id" method="post" class="inline-form">
+                <button type="submit" class="btn btn-primary">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan denne version
+                </button>
+            </form>
+        }
     </div>
+    @if (Model.OriginalFormatText is not null)
+    {
+        <p class="field-hint">Versionen er originalen (@Model.OriginalFormatText), som filen blev lavet til Markdown ud fra. Teksten i den vises her uden opsætning og billeder. Den kan ikke gendannes, fordi alle filer i dokumenterne er Markdown.</p>
+    }
     @if (!Model.IsText || string.IsNullOrEmpty(Model.Text))
     {
         <p class="empty">Versionen kan ikke vises her.</p>

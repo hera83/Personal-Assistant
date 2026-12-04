@@ -974,6 +974,8 @@ function start(root) {
       if (response.ok && data?.id) {
         Object.assign(entry, { id: data.id, name: data.name, path: data.path });
         renderAttachment(entry);
+        // Step 54: en fil, der er lavet til Markdown, eller som mistede noget undervejs, får en besked.
+        if (data.message) window.showToast?.(data.message, { type: data.warnings?.length ? 'warning' : 'info' });
       } else {
         failAttachment(entry, data?.error ?? 'Filen kunne ikke vedhæftes.');
       }

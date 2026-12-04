@@ -46,6 +46,36 @@
         </div>
     </div>
     <p class="field-hint">@Model.IndexText</p>
+    @if (Model.Conversion is { } conversion)
+    {
+        @if (conversion.Error is not null)
+        {
+            <p class="field-hint field-hint-warning" data-conversion-error>@conversion.Error Filen ligger, som den blev uploadet.</p>
+        }
+        else
+        {
+            <p class="field-hint" data-conversion>
+                Lavet af @conversion.OriginalFileName (@conversion.FormatText) @conversion.ConvertedText.
+                @if (conversion.OriginalVersionId is { } originalVersionId)
+                {
+                    <a asp-action="Version" asp-route-id="@originalVersionId">Originalen ligger som version @conversion.OriginalVersion</a>
+                }
+                else
+                {
+                    <span>Originalen er ikke gemt.</span>
+                }
+            </p>
+            @if (conversion.Warnings.Count > 0)
+            {
+                <ul class="field-hint field-hint-warning" data-conversion-warnings>
+                    @foreach (var warning in conversion.Warnings)
+                    {
+                        <li>@warning</li>
+                    }
+                </ul>
+            }
+        }
+    }
 
     @if (Model.Source is not null)
     {

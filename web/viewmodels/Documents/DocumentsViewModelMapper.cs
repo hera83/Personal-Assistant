@@ -9,14 +9,16 @@ public static class DocumentsViewModelMapper
     /// <summary>Det største, der kan uploades (som i api).</summary>
     public const long MaxUploadBytes = 25L * 1024 * 1024;
 
-    /// <summary>De filtyper, der kan uploades og vedhæftes.</summary>
-    public static readonly string[] Extensions = [".md", ".txt", ".csv", ".pdf", ".docx"];
-
-    public static string Accept => string.Join(",", Extensions);
+    /// <summary>Oversigten over det, der kan uploades, når api ikke gav den (step 54).</summary>
+    public const string DefaultUploadTypesText = "Word, Excel, PowerPoint, PDF, HTML, RTF, CSV, JSON, XML, Markdown og tekstfiler";
 
     private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
 
-    public static IndexDocumentsViewModel ToIndexDocumentsViewModel(this DocumentFolderDto folder, DocumentTreeDto tree, string? message, string? error)
+    /// <summary>accept på upload-feltet ud fra api'ets liste (step 54). Tom (alle filer), når api ikke gav listen: api tjekker filen alligevel.</summary>
+    public static string Accept(DocumentUploadTypesDto? uploadTypes) => string.Join(",", uploadTypes?.Extensions ?? []);
+
+    public static IndexDocumentsViewModel ToIndexDocumentsViewModel(this DocumentFolderDto folder, DocumentTreeDto tree, DocumentUploadTypesDto? uploadTypes,
+        string? message, string? error)
     {
         var open = folder.Breadcrumbs.Select(x => x.Id).ToHashSet();
         return new IndexDocumentsViewModel
@@ -38,7 +40,8 @@ public static class DocumentsViewModelMapper
                 UpdatedText = x.ContentUpdatedAt.ToLocalDisplay(),
                 SourceText = SourceText(x.Source)
             }).ToList(),
-            Accept = Accept,
+            Accept = Accept(uploadTypes),
+            UploadTypesText = string.IsNullOrWhiteSpace(uploadTypes?.Description) ? DefaultUploadTypesText : uploadTypes.Description,
             Message = message,
             Error = error
         };
@@ -70,9 +73,63 @@ public static class DocumentsViewModelMapper
             UpdatedText = file.File.ContentUpdatedAt.ToLocalDisplay(),
             IndexText = IndexText(file.File.IndexState),
             Source = chunk is null ? null : new SourceViewModel { Ordinal = chunk.Ordinal, Heading = chunk.Heading, Content = chunk.Content },
+            Conversion = file.Conversion?.ToConversionViewModel(),
             Message = message,
             Error = error
         };
+    }
+
+    /// <summary>Filsidens linje om, hvad filen er lavet af (step 54).</summary>
+    public static ConversionViewModel ToConversionViewModel(this DocumentConversionDto conversion)
+    {
+        var original = string.IsNullOrWhiteSpace(conversion.OriginalFileName) ? "originalen" : conversion.OriginalFileName;
+        return new ConversionViewModel
+        {
+            OriginalFileName = original,
+            FormatText = FormatText(conversion.ConvertedFrom),
+            ConvertedText = conversion.ConvertedAt.ToLocalDisplay(),
+            OriginalVersionId = conversion.OriginalVersionId,
+            OriginalVersion = conversion.OriginalVersion,
+            Warnings = conversion.Warnings,
+            Error = string.IsNullOrWhiteSpace(conversion.Error) ? null : $"Kunne ikke laves om til Markdown: {conversion.Error}"
+        };
+    }
+
+    /// <summary>
+    /// Beskeden efter en upload eller en vedhæftning (step 54): "Rapport.docx er lavet til Markdown og gemt som Rapport.md." og det, der ikke
+    /// kom med. En Markdown-fil er bare "uploadet".
+    /// </summary>
+    public static string UploadMessage(this DocumentFileResultDto result, string uploadedName)
+    {
+        var name = Path.GetFileName(uploadedName);
+        var message = result.ConvertedFrom is null
+            ? $"{result.File.Name} er uploadet."
+            : $"{(string.IsNullOrWhiteSpace(name) ? "Filen" : name)} er lavet til Markdown og gemt som {result.File.Name}.";
+        return result.Warnings.Count == 0 ? message : $"{message} {string.Join(" ", result.Warnings.Select(EndSentence))}";
+    }
+
+    /// <summary>Originalens type på dansk ud fra endelsen, fx ".docx" bliver "Word" og ".py" bliver "PY".</summary>
+    public static string FormatText(string? extension) => extension?.ToLowerInvariant() switch
+    {
+        ".docx" => "Word",
+        ".xlsx" => "Excel",
+        ".pptx" => "PowerPoint",
+        ".pdf" => "PDF",
+        ".html" or ".htm" => "HTML",
+        ".rtf" => "RTF",
+        ".csv" or ".tsv" => "CSV",
+        ".json" => "JSON",
+        ".xml" => "XML",
+        ".txt" => "tekst",
+        ".md" or ".markdown" => "Markdown",
+        null or "" => "en anden type",
+        var other => other.TrimStart('.').ToUpperInvariant()
+    };
+
+    private static string EndSentence(string text)
+    {
+        var trimmed = text.Trim();
+        return trimmed.Length == 0 || trimmed[^1] is '.' or '!' or '?' ? trimmed : trimmed + ".";
     }
 
     public static EditDocumentsViewModel ToEditDocumentsViewModel(this DocumentFileDto file) => new()
@@ -177,24 +234,61 @@ public static class DocumentsViewModelMapper
             Version = x.Version,
             SavedText = x.ContentUpdatedAt.ToLocalDisplay(),
             SizeText = x.SizeBytes.ToByteSizeDisplay(),
-            SourceText = ContentSourceText(x.ContentSource)
+            SourceText = ContentSourceText(x.ContentSource),
+            CanRestore = CanRestore(x.ContentType, versions.File.ContentType),
+            OriginalText = CanRestore(x.ContentType, versions.File.ContentType) ? null : $"Original ({FormatOfContentType(x.ContentType)})"
         }).ToList()
     };
 
-    public static VersionDocumentsViewModel ToVersionDocumentsViewModel(this DocumentVersionDto version) => new()
+    public static VersionDocumentsViewModel ToVersionDocumentsViewModel(this DocumentVersionDto version, string? error = null)
     {
-        Id = version.Version.Id,
-        FileId = version.File.Id,
-        Name = version.File.Name,
-        Path = version.Path,
-        Version = version.Version.Version,
-        SavedText = version.Version.ContentUpdatedAt.ToLocalDisplay(),
-        SourceText = ContentSourceText(version.Version.ContentSource),
-        Kind = KindOf(version.File.Name),
-        IsText = version.IsText,
-        Text = version.Text,
-        TextTruncated = version.TextTruncated
-    };
+        var canRestore = CanRestore(version.Version.ContentType, version.File.ContentType);
+        return new VersionDocumentsViewModel
+        {
+            Id = version.Version.Id,
+            FileId = version.File.Id,
+            Name = version.File.Name,
+            Path = version.Path,
+            Version = version.Version.Version,
+            SavedText = version.Version.ContentUpdatedAt.ToLocalDisplay(),
+            SourceText = ContentSourceText(version.Version.ContentSource),
+
+            // En original i et andet format vises som teksten, der er læst ud af den, ikke som filens type (step 54).
+            Kind = canRestore ? KindOf(version.File.Name) : "text",
+            IsText = version.IsText,
+            Text = version.Text,
+            TextTruncated = version.TextTruncated,
+            CanRestore = canRestore,
+            OriginalFormatText = canRestore ? null : FormatOfContentType(version.Version.ContentType),
+            Error = error
+        };
+    }
+
+    /// <summary>
+    /// Kun en version i samme format som filen kan gendannes (som i api, step 54). Mangler en af typerne (et ældre api), tillades det, og
+    /// api afgør det.
+    /// </summary>
+    public static bool CanRestore(string versionContentType, string fileContentType) =>
+        string.IsNullOrEmpty(versionContentType) || string.IsNullOrEmpty(fileContentType) ||
+        string.Equals(versionContentType, fileContentType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>En MIME-type på dansk, fx "application/pdf" bliver "PDF".</summary>
+    public static string FormatOfContentType(string contentType)
+    {
+        var type = contentType.ToLowerInvariant();
+        return type switch
+        {
+            "application/pdf" => "PDF",
+            "text/csv" => "CSV",
+            "text/plain" => "tekst",
+            "text/html" => "HTML",
+            "text/markdown" => "Markdown",
+            _ when type.Contains("wordprocessingml") => "Word",
+            _ when type.Contains("spreadsheetml") => "Excel",
+            _ when type.Contains("presentationml") => "PowerPoint",
+            _ => "en anden type"
+        };
+    }
 
     public static SearchDocumentsViewModel ToSearchDocumentsViewModel(string? query, DocumentSearchDto? result) => new()
     {
@@ -210,15 +304,29 @@ public static class DocumentsViewModelMapper
         }).ToList()
     };
 
-    public static AttachResultDocumentsViewModel ToAttachResultDocumentsViewModel(this DocumentFileResultDto result) =>
-        new() { Id = result.File.Id, Name = result.File.Name, Path = result.Path };
+    public static AttachResultDocumentsViewModel ToAttachResultDocumentsViewModel(this DocumentFileResultDto result, string uploadedName) => new()
+    {
+        Id = result.File.Id,
+        Name = result.File.Name,
+        Path = result.Path,
+        ConvertedFrom = result.ConvertedFrom,
+        Warnings = result.Warnings,
+        Message = result.ConvertedFrom is null && result.Warnings.Count == 0 ? null : result.UploadMessage(uploadedName)
+    };
 
     public static AttachResultDocumentsViewModel ToAttachResultDocumentsViewModel(string error) => new() { Error = error };
 
     public static CreateDocumentFolderRequestDto ToCreateDocumentFolderRequestDto(Guid parentId, string name) => new() { ParentId = parentId, Name = name };
 
+    /// <summary>Et navn uden endelse får .md, fordi alle filer i dokumenterne er Markdown (step 54). En anden endelse afviser api med en besked ved feltet.</summary>
     public static CreateDocumentFileRequestDto ToCreateDocumentFileRequestDto(this NewDocumentsViewModel model) =>
-        new() { FolderId = model.FolderId, Name = model.Name.Trim(), Content = model.Content.ReplaceLineEndings("\n") };
+        new() { FolderId = model.FolderId, Name = WithMarkdownExtension(model.Name), Content = model.Content.ReplaceLineEndings("\n") };
+
+    public static string WithMarkdownExtension(string name)
+    {
+        var trimmed = name.Trim();
+        return Path.HasExtension(trimmed) ? trimmed : trimmed + ".md";
+    }
 
     public static UpdateDocumentContentRequestDto ToUpdateDocumentContentRequestDto(this EditDocumentsViewModel model) =>
         new() { Content = model.Content.ReplaceLineEndings("\n"), ExpectedVersion = model.ExpectedVersion };

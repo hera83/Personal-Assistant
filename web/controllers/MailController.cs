@@ -101,7 +101,7 @@ public class MailController(IAssistantApiService assistantApi) : Controller
         switch (result.Outcome)
         {
             case ApiOutcome.Success:
-                TempData[MessageKey] = $"Vedhæftningen er gemt som {result.Value!.Path}.";
+                TempData[MessageKey] = result.Value!.SavedMessage();
                 break;
             case ApiOutcome.NotFound:
                 return NotFound();

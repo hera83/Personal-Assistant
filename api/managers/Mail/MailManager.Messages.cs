@@ -115,12 +115,11 @@ public partial class MailManager
             return MailResultDto<SavedAttachmentDto>.Fail(found.Error.Outcome, found.Error.Error!);
         }
 
+        // Vedhæftningen laves til Markdown som en upload (step 54). Typer, der altid afvises (billeder, gamle Office-formater, lyd, video, arkiver og programmer), hentes ikke.
         var (connection, message, attachment) = found.Value;
-        var extension = DocumentFileHelper.ExtensionOf(attachment!.FileName);
-        if (!DocumentFileHelper.IsAllowed(extension))
+        if (DocumentFileHelper.RejectionFor(attachment!.FileName) is { } rejection)
         {
-            return MailResultDto<SavedAttachmentDto>.Fail(MailOutcome.Conflict,
-                $"Kun {string.Join(", ", DocumentFileHelper.Extensions)} kan gemmes i Dokumenter. Hent vedhæftningen i stedet.");
+            return CannotSave(rejection);
         }
 
         if (attachment.SizeBytes > DocumentFileHelper.MaxUploadBytes)
@@ -137,43 +136,53 @@ public partial class MailManager
 
         using var content = await mail.GetAttachmentAsync(ToConnection(connection!), message!.Folder, message.UidValidity, message.Uid,
             attachment.Ordinal, DocumentFileHelper.MaxUploadBytes, cancellationToken);
-        var header = new byte[DocumentFileHelper.HeaderLength];
-        var read = await content.Content.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken);
-        content.Content.Position = 0;
-        if (content.Content.Length == 0 || !DocumentFileHelper.MatchesSignature(extension, header.AsSpan(0, read)))
+        if (content.Content.Length == 0)
         {
-            return MailResultDto<SavedAttachmentDto>.Fail(MailOutcome.Conflict, "Vedhæftningens indhold passer ikke til endelsen, så den gemmes ikke.");
+            return CannotSave("Vedhæftningen er tom.");
+        }
+
+        MarkdownConversionResult converted;
+        try
+        {
+            converted = DocumentFileHelper.ToMarkdown(content.Content, attachment.FileName);
+        }
+        catch (ConversionException ex)
+        {
+            return CannotSave(ex.Message);
         }
 
         var taken = (await files.GetInFolderAsync(userId, folder.Id, cancellationToken)).Select(x => x.Name)
             .Concat((await folders.GetChildrenAsync(userId, folder.Id, cancellationToken)).Select(x => x.Name));
-        var name = DocumentPath.UniqueName(SafeName(attachment.FileName, extension), taken, isFile: true);
-        var isText = DocumentFileHelper.IsText(extension);
-        await using var validated = isText ? new Utf8ValidatingStream(content.Content) : null;
-        try
+        var name = DocumentPath.UniqueName(SafeName(attachment.FileName), taken, isFile: true);
+        var convertedFrom = DocumentFileHelper.ConvertedFrom(attachment.FileName);
+        var warnings = converted.Warnings.ToList();
+        await using var markdown = DocumentFileHelper.MarkdownStream(converted.Markdown);
+        var created = await files.CreateAsync(userId, new CreateDocumentFileDto
         {
-            var created = await files.CreateAsync(userId, new CreateDocumentFileDto
-            {
-                FolderId = folder.Id,
-                Name = name,
-                OriginalFileName = attachment.FileName,
-                ContentType = DocumentFileHelper.ContentType(extension),
-                Extension = extension,
-                Source = DocumentSource.Mail,
-                Content = validated ?? (Stream)content.Content
-            }, cancellationToken);
-            var paths = await folders.GetPathsAsync(userId, [folder.Id], cancellationToken);
-            return MailResultDto<SavedAttachmentDto>.Success(new SavedAttachmentDto
-            {
-                FileId = created.Id,
-                Path = DocumentPath.Combine(paths.GetValueOrDefault(folder.Id, string.Empty), created.Name)
-            });
-        }
-        catch (InvalidDataException)
+            FolderId = folder.Id,
+            Name = name,
+            OriginalFileName = attachment.FileName,
+            ContentType = DocumentFileHelper.MarkdownContentType,
+            Extension = DocumentFileHelper.MarkdownExtension,
+            Source = DocumentSource.Mail,
+            Content = markdown,
+            ConvertedFrom = convertedFrom,
+            ConversionWarnings = warnings
+        }, cancellationToken);
+        var paths = await folders.GetPathsAsync(userId, [folder.Id], cancellationToken);
+        return MailResultDto<SavedAttachmentDto>.Success(new SavedAttachmentDto
         {
-            return MailResultDto<SavedAttachmentDto>.Fail(MailOutcome.Conflict, "Vedhæftningen er ikke en tekstfil i UTF-8, så den gemmes ikke.");
-        }
+            FileId = created.Id,
+            Path = DocumentPath.Combine(paths.GetValueOrDefault(folder.Id, string.Empty), created.Name),
+            ConvertedFrom = convertedFrom,
+            Warnings = warnings
+        });
     }
+
+    /// <summary>Vedhæftningen kan ikke laves om til Markdown: forklaringen, det der kan gemmes, og at den kan hentes i stedet.</summary>
+    private static MailResultDto<SavedAttachmentDto> CannotSave(string reason) =>
+        MailResultDto<SavedAttachmentDto>.Fail(MailOutcome.Conflict,
+            $"{reason} Filer i Dokumenter er Markdown, og vedhæftninger, der kan gemmes, er {DocumentFileHelper.UploadTypesText}. Hent vedhæftningen i stedet.");
 
     private sealed record FailedLookup(MailOutcome Outcome, string? Error);
 
@@ -193,11 +202,11 @@ public partial class MailManager
             : ((connection, message, attachment), null);
     }
 
-    /// <summary>Navnet i Dokumenter: vedhæftningens navn, når det er gyldigt, ellers "Vedhæftning" med endelsen.</summary>
-    private static string SafeName(string fileName, string extension)
+    /// <summary>Navnet i Dokumenter: vedhæftningens navn med endelsen .md (step 54), når det er gyldigt, ellers "Vedhæftning.md".</summary>
+    private static string SafeName(string fileName)
     {
-        var name = fileName.Trim();
-        return DocumentNames.Validate(name, isFile: true) is null ? name : "Vedhæftning" + extension;
+        var name = DocumentFileHelper.MarkdownName(Path.GetFileName(fileName.Replace('\\', '/')));
+        return DocumentNames.Validate(name, isFile: true) is null ? name : "Vedhæftning" + DocumentFileHelper.MarkdownExtension;
     }
 
     /// <summary>Finder mapperne i stien og opretter dem, der mangler (som leverancerne, step 16).</summary>

@@ -38,8 +38,8 @@ public partial class DocumentManager(
     /// <summary>Så meget af en tekstfil vises og kan rettes på siden (tegn).</summary>
     public const int MaxViewChars = 1_000_000;
 
-    /// <summary>Den længste tekst, der kan gemmes i en tekstfil fra editoren eller et værktøj (tegn).</summary>
-    public const int MaxTextChars = 1_000_000;
+    /// <summary>Den længste tekst, der kan gemmes i en fil fra editoren, et værktøj eller en konvertering til Markdown (tegn).</summary>
+    public const int MaxTextChars = DocumentFileHelper.MaxMarkdownChars;
 
     /// <summary>Uddraget af et afsnit i søgeresultater.</summary>
     public const int ExcerptChars = 300;
@@ -84,7 +84,8 @@ public partial class DocumentManager(
             return null;
         }
 
-        var isText = DocumentFileHelper.IsText(DocumentFileHelper.ExtensionOf(file.Name));
+        // Kun Markdown kan rettes. En fil, der endnu ikke er lavet om (step 54), vises med den tekst, der kan læses.
+        var isText = DocumentFileHelper.IsMarkdown(DocumentFileHelper.ExtensionOf(file.Name));
         var text = DocumentFileHelper.CanReadText(file.ContentType) ? await files.ReadTextAsync(userId, fileId, MaxViewChars, cancellationToken) : null;
         var all = await folders.GetAllAsync(userId, cancellationToken);
         var folderPath = (await folders.GetPathsAsync(userId, [file.FolderId], cancellationToken)).GetValueOrDefault(file.FolderId, string.Empty);
@@ -99,7 +100,8 @@ public partial class DocumentManager(
             TextTruncated = text?.Truncated ?? false,
             TextExtracted = text?.Extracted ?? false,
             ChunkCount = await chunks.CountForFileAsync(userId, fileId, cancellationToken),
-            VersionCount = (await files.GetVersionsAsync(userId, fileId, cancellationToken))?.Count ?? 0
+            VersionCount = (await files.GetVersionsAsync(userId, fileId, cancellationToken))?.Count ?? 0,
+            Conversion = await files.GetConversionAsync(userId, fileId, cancellationToken)
         };
     }
 
@@ -222,8 +224,6 @@ public partial class DocumentManager(
             .Concat((await files.GetInFolderAsync(userId, folderId, cancellationToken)).Where(x => x.Id != except).Select(x => x.Name));
         return siblings.Any(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase));
     }
-
-    private static MemoryStream TextStream(string content) => new(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
 
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 

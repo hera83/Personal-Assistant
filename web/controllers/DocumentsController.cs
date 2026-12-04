@@ -26,7 +26,11 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
         }
 
         var tree = Value(await assistantApi.GetDocumentTreeAsync(cancellationToken));
-        return View(Value(folder).ToIndexDocumentsViewModel(tree, TempData[MessageKey] as string, TempData[ErrorKey] as string));
+
+        // Listen over det, der kan uploades, kommer fra api (step 54). Uden den tager feltet alle filer, og api tjekker filen.
+        var uploadTypes = await assistantApi.GetDocumentUploadTypesAsync(cancellationToken);
+        return View(Value(folder).ToIndexDocumentsViewModel(tree, uploadTypes.IsSuccess ? uploadTypes.Value : null,
+            TempData[MessageKey] as string, TempData[ErrorKey] as string));
     }
 
     [HttpPost]
@@ -37,7 +41,10 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
         return RedirectToAction(nameof(Index), new { id });
     }
 
-    /// <summary>Uploader en fil til mappen. Størrelse og endelse tjekkes her for en hurtig besked, indholdet i api.</summary>
+    /// <summary>
+    /// Uploader en fil til mappen. api laver den til Markdown (step 54), og beskeden siger, hvad der skete. Her tjekkes kun, at der er en fil,
+    /// og størrelsen, for en hurtig besked. Typen og indholdet tjekker api.
+    /// </summary>
     [HttpPost]
     [RequestSizeLimit(DocumentsViewModelMapper.MaxUploadBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = DocumentsViewModelMapper.MaxUploadBytes + 1024 * 1024)]
@@ -52,7 +59,7 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
 
         await using var content = file!.OpenReadStream();
         var result = await assistantApi.UploadDocumentAsync(id, content, file.FileName, file.ContentType, cancellationToken);
-        Report(result, result.IsSuccess ? $"{result.Value?.File.Name} er uploadet." : null);
+        Report(result, result.IsSuccess ? result.Value!.UploadMessage(file.FileName) : null);
         return RedirectToAction(nameof(Index), new { id });
     }
 
@@ -300,7 +307,7 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
     public async Task<IActionResult> Version(Guid id, CancellationToken cancellationToken)
     {
         var version = await assistantApi.GetDocumentVersionAsync(id, cancellationToken);
-        return version.Outcome == ApiOutcome.NotFound ? NotFound() : View(Value(version).ToVersionDocumentsViewModel());
+        return version.Outcome == ApiOutcome.NotFound ? NotFound() : View(Value(version).ToVersionDocumentsViewModel(TempData[ErrorKey] as string));
     }
 
     [HttpPost]
@@ -310,6 +317,13 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
         if (result.Outcome == ApiOutcome.NotFound)
         {
             return NotFound();
+        }
+
+        // En original i et andet format end Markdown kan kun ses, ikke gendannes (409, step 54).
+        if (result.Outcome == ApiOutcome.Conflict)
+        {
+            TempData[ErrorKey] = result.Message ?? "Versionen kan ikke gendannes.";
+            return RedirectToAction(nameof(Version), new { id });
         }
 
         TempData[MessageKey] = "Versionen er gendannet. Det, der stod i filen før, er gemt som en ny version.";
@@ -345,9 +359,10 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
             return Json(DocumentsViewModelMapper.ToAttachResultDocumentsViewModel(ErrorText(result) ?? "Filen kunne ikke vedhæftes."));
         }
 
-        return Json(result.Value!.ToAttachResultDocumentsViewModel());
+        return Json(result.Value!.ToAttachResultDocumentsViewModel(file.FileName));
     }
 
+    /// <summary>Om der er en fil, og om den er for stor. Typen tjekker api, som også laver filen til Markdown (step 54).</summary>
     private static string? CheckUpload(IFormFile? file)
     {
         if (file is null || file.Length == 0)
@@ -355,14 +370,7 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
             return "Vælg en fil.";
         }
 
-        if (file.Length > DocumentsViewModelMapper.MaxUploadBytes)
-        {
-            return "Filen må højst være 25 MB.";
-        }
-
-        return DocumentsViewModelMapper.Extensions.Contains(Path.GetExtension(file.FileName).ToLowerInvariant())
-            ? null
-            : "Filen skal være Markdown (.md), tekst (.txt), CSV (.csv), PDF (.pdf) eller Word (.docx).";
+        return file.Length > DocumentsViewModelMapper.MaxUploadBytes ? "Filen må højst være 25 MB." : null;
     }
 
     private IActionResult MoveFailed(ApiResult result, MoveDocumentsViewModel model)

@@ -33,6 +33,10 @@ public partial class AssistantApiService
     public Task<ApiResult<DocumentFileResultDto>> AttachDocumentAsync(Stream content, string fileName, string contentType, CancellationToken cancellationToken = default) =>
         PostFileAsync("Documents/Attach", null, content, fileName, contentType, cancellationToken);
 
+    /// <summary>Det, der kan uploades og laves til Markdown (step 54), til accept på upload og vedhæftninger.</summary>
+    public Task<ApiResult<DocumentUploadTypesDto>> GetDocumentUploadTypesAsync(CancellationToken cancellationToken = default) =>
+        SendAsync<DocumentUploadTypesDto>(HttpMethod.Get, "Documents/GetUploadTypes", null, cancellationToken);
+
     public Task<ApiResult<DocumentFileDto>> GetDocumentFileAsync(Guid id, CancellationToken cancellationToken = default) =>
         SendAsync<DocumentFileDto>(HttpMethod.Get, $"Documents/GetFile/{id}", null, cancellationToken);
 

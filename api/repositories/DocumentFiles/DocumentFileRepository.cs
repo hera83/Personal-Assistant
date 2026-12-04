@@ -56,6 +56,18 @@ public class DocumentFileRepository(
         {
             var entity = dto.ToEntity(userId, relativePath, size, timeProvider.GetUtcNow().UtcDateTime);
             dbContext.DocumentFiles.Add(entity);
+            if (dto.ConvertedFrom is not null)
+            {
+                // Filen er lavet om til Markdown ved upload (step 54). Originalen gemmes ikke, så der er ingen version.
+                dbContext.DocumentFileConversions.Add(new DocumentFileConversion
+                {
+                    UserId = userId,
+                    DocumentFileId = entity.Id,
+                    ConvertedFrom = DocumentFileMapper.Truncate(dto.ConvertedFrom, 20),
+                    Warnings = DocumentFileMapper.JoinWarnings(dto.ConversionWarnings)
+                });
+            }
+
             await dbContext.SaveChangesAsync(cancellationToken);
             return entity.ToDto();
         }
@@ -233,11 +245,19 @@ public class DocumentFileRepository(
 
     public async Task<DocumentTextDto?> ReadVersionTextAsync(Guid userId, Guid versionId, int maxChars, CancellationToken cancellationToken = default)
     {
-        var relativePath = await dbContext.DocumentFileVersions.AsNoTracking()
+        var version = await dbContext.DocumentFileVersions.AsNoTracking()
             .Where(x => x.UserId == userId && x.Id == versionId && x.DocumentFile!.DeletedAt == null)
-            .Select(x => x.RelativePath)
+            .Select(x => new { x.RelativePath, x.ContentType })
             .FirstOrDefaultAsync(cancellationToken);
-        return relativePath is null ? null : await ReadTextFileAsync(relativePath, maxChars, cancellationToken);
+        if (version is null)
+        {
+            return null;
+        }
+
+        // En original i PDF eller DOCX, der er gemt som version ved migrationen (step 54), vises med den tekst, der kan læses ud af den.
+        return DocumentTextExtractor.CanExtract(version.ContentType)
+            ? await ExtractTextFileAsync(version.RelativePath, version.ContentType, maxChars, cancellationToken)
+            : await ReadTextFileAsync(version.RelativePath, maxChars, cancellationToken);
     }
 
     public async Task<DocumentFileDto?> RestoreVersionAsync(Guid userId, Guid versionId, DocumentSource contentSource, CancellationToken cancellationToken = default)
@@ -270,6 +290,121 @@ public class DocumentFileRepository(
         }
 
         return updated;
+    }
+
+    public async Task<DocumentFileConversionDto?> GetConversionAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default)
+    {
+        var conversion = await dbContext.DocumentFileConversions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.DocumentFileId == fileId, cancellationToken);
+        if (conversion is null)
+        {
+            return null;
+        }
+
+        var originalVersionId = conversion.OriginalVersion is { } version
+            ? await dbContext.DocumentFileVersions.AsNoTracking()
+                .Where(x => x.UserId == userId && x.DocumentFileId == fileId && x.Version == version)
+                .Select(x => (Guid?)x.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+        return conversion.ToConversionDto(originalVersionId);
+    }
+
+    public async Task<List<MarkdownMigrationFileDto>> GetMarkdownMigrationCandidatesAsync(int take, CancellationToken cancellationToken = default)
+    {
+        // Alle filer, der ikke er Markdown, også i papirkurven, undtagen mødelyden (.ogg), og ikke en version, der allerede er fejlet.
+        var found = await dbContext.DocumentFiles.AsNoTracking()
+            .Where(x => !EF.Functions.Like(x.Name, "%.md") && !EF.Functions.Like(x.Name, "%.ogg") && !x.ContentType.StartsWith("audio/"))
+            .Where(x => !dbContext.DocumentFileConversions.Any(c => c.DocumentFileId == x.Id && c.FailedVersion == x.Version))
+            .OrderBy(x => x.CreatedAt)
+            .Take(take)
+            .Select(x => new { x.Id, x.UserId, x.FolderId, x.Name, x.ContentType, x.Version, x.DeletedAt, x.RelativePath })
+            .ToListAsync(cancellationToken);
+        return found.Select(x => new MarkdownMigrationFileDto
+        {
+            Id = x.Id,
+            UserId = x.UserId,
+            FolderId = x.FolderId,
+            Name = x.Name,
+            ContentType = x.ContentType,
+            Version = x.Version,
+            IsTrashed = x.DeletedAt is not null,
+            AbsolutePath = AbsolutePath(x.RelativePath)
+        }).ToList();
+    }
+
+    public async Task<DocumentFileDto?> ConvertToMarkdownAsync(ConvertDocumentFileDto dto, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.DocumentFiles.FirstOrDefaultAsync(
+            x => x.UserId == dto.UserId && x.Id == dto.Id && x.Version == dto.ExpectedVersion && x.Name == dto.ExpectedName, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        // Navnet må ikke være taget af en anden fil i mappen, heller ikke en i papirkurven, som kan komme tilbage sammen med mappen.
+        var taken = await dbContext.DocumentFiles.AsNoTracking()
+            .Where(x => x.UserId == dto.UserId && x.FolderId == entity.FolderId && x.Id != entity.Id)
+            .Select(x => x.Name)
+            .ToListAsync(cancellationToken);
+        var name = DocumentPath.UniqueName(dto.Name, taken.Concat(dto.TakenNames), isFile: true, label: dto.NameLabel);
+
+        var (relativePath, size) = await WriteAsync(dto.Content, DocumentFileHelper.MarkdownExtension, cancellationToken);
+        try
+        {
+            // Originalen bliver en version med sin egen type, så intet går tabt. Den kan ses, men ikke gendannes (DocumentManager).
+            var originalVersion = entity.Version;
+            dbContext.DocumentFileVersions.Add(entity.ToVersion());
+            entity.Name = name;
+            entity.RelativePath = relativePath;
+            entity.ContentType = DocumentFileHelper.MarkdownContentType;
+            entity.SizeBytes = size;
+            entity.Version++;
+            entity.IndexState = DocumentIndexState.Pending;
+
+            var conversion = await dbContext.DocumentFileConversions.FirstOrDefaultAsync(x => x.DocumentFileId == entity.Id, cancellationToken);
+            if (conversion is null)
+            {
+                conversion = new DocumentFileConversion { UserId = entity.UserId, DocumentFileId = entity.Id };
+                dbContext.DocumentFileConversions.Add(conversion);
+            }
+
+            conversion.ConvertedFrom = DocumentFileMapper.Truncate(dto.ConvertedFrom, 20);
+            conversion.OriginalVersion = originalVersion;
+            conversion.Warnings = DocumentFileMapper.JoinWarnings(dto.Warnings);
+            conversion.Error = null;
+            conversion.FailedVersion = null;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            DeleteFile(relativePath);
+            throw;
+        }
+
+        await PruneVersionsAsync(entity.Id, cancellationToken);
+        return entity.ToDto();
+    }
+
+    public async Task<bool> MarkConversionFailedAsync(Guid userId, Guid fileId, int version, string convertedFrom, string error, CancellationToken cancellationToken = default)
+    {
+        if (!await dbContext.DocumentFiles.AnyAsync(x => x.UserId == userId && x.Id == fileId, cancellationToken))
+        {
+            return false;
+        }
+
+        var conversion = await dbContext.DocumentFileConversions.FirstOrDefaultAsync(x => x.DocumentFileId == fileId, cancellationToken);
+        if (conversion is null)
+        {
+            conversion = new DocumentFileConversion { UserId = userId, DocumentFileId = fileId };
+            dbContext.DocumentFileConversions.Add(conversion);
+        }
+
+        conversion.ConvertedFrom = DocumentFileMapper.Truncate(convertedFrom, 20);
+        conversion.Error = DocumentFileMapper.Truncate(error, DocumentFileMapper.MaxErrorLength);
+        conversion.FailedVersion = version;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public Task<List<PendingIndexFileDto>> GetPendingIndexAsync(int take, CancellationToken cancellationToken = default) =>

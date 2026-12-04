@@ -32,7 +32,8 @@ public partial class DocumentManager
             return null;
         }
 
-        var isText = DocumentFileHelper.IsTextContentType(version.ContentType);
+        // En original i PDF eller DOCX fra migrationen (step 54) vises med den tekst, der kan læses ud af den.
+        var isText = DocumentFileHelper.CanReadText(version.ContentType);
         var text = isText ? await files.ReadVersionTextAsync(userId, versionId, MaxViewChars, cancellationToken) : null;
         return new DocumentVersionViewDto
         {
@@ -47,6 +48,20 @@ public partial class DocumentManager
 
     public async Task<DocumentResultDto<DocumentFileDto>> RestoreVersionAsync(Guid userId, Guid versionId, CancellationToken cancellationToken = default)
     {
+        // En version i et andet format end filen (originalen fra før filen blev Markdown, step 54) kan kun ses, så filen altid er Markdown.
+        var version = await files.GetVersionAsync(userId, versionId, cancellationToken);
+        var file = version is null ? null : await files.GetByIdAsync(userId, version.DocumentFileId, cancellationToken);
+        if (version is null || file is null)
+        {
+            return NotFound<DocumentFileDto>("Versionen");
+        }
+
+        if (!string.Equals(version.ContentType, file.ContentType, StringComparison.OrdinalIgnoreCase))
+        {
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.OriginalFormat,
+                "Versionen er en original i et andet format end Markdown og kan ikke gendannes. Den kan kun ses.");
+        }
+
         var restored = await files.RestoreVersionAsync(userId, versionId, DocumentSource.User, cancellationToken);
         return restored is null
             ? NotFound<DocumentFileDto>("Versionen")

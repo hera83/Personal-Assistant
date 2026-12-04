@@ -53,11 +53,18 @@ public static class MailMapper
             FileName = x.FileName,
             ContentType = x.ContentType,
             SizeBytes = x.SizeBytes,
-            CanSaveToDocuments = DocumentFileHelper.IsAllowed(DocumentFileHelper.ExtensionOf(x.FileName)) && x.SizeBytes <= DocumentFileHelper.MaxUploadBytes
+            // Alt, der kan laves om til Markdown (step 54): ikke billeder og gamle Office-formater, og højst 25 MB. Indholdet tjekkes, når den gemmes.
+            CanSaveToDocuments = DocumentFileHelper.RejectionFor(x.FileName) is null && x.SizeBytes <= DocumentFileHelper.MaxUploadBytes
         }).ToList()
     };
 
-    public static SaveAttachmentMailResponseDto ToSaveAttachmentMailResponseDto(this SavedAttachmentDto saved) => new() { FileId = saved.FileId, Path = saved.Path };
+    public static SaveAttachmentMailResponseDto ToSaveAttachmentMailResponseDto(this SavedAttachmentDto saved) => new()
+    {
+        FileId = saved.FileId,
+        Path = saved.Path,
+        ConvertedFrom = saved.ConvertedFrom,
+        Warnings = saved.Warnings
+    };
 
     public static SendMailDto ToSendMailDto(this SendMailRequestDto request) => new()
     {

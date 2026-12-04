@@ -40,6 +40,12 @@ public partial class DocumentManager
             return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidName, "Skriv stien til filen, fx Dokumenthotel/Noter/Møde.md.");
         }
 
+        // Navnet tjekkes først, så en fil med en anden endelse end .md (step 54) ikke efterlader nye, tomme mapper.
+        if (DocumentNames.Validate(names[^1], isFile: true) is { } error)
+        {
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidName, error);
+        }
+
         var folder = await EnsureFolderPathAsync(userId, names.Take(names.Count - 1).ToList(), cancellationToken);
         return folder.IsSuccess
             ? await CreateTextFileAsync(userId, folder.Value!.Id, names[^1], content, source, cancellationToken)
@@ -66,7 +72,7 @@ public partial class DocumentManager
             return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidContent, "Giv enten content med hele det nye indhold eller find og replace.");
         }
 
-        if (!DocumentFileHelper.IsText(DocumentFileHelper.ExtensionOf(file.Name)))
+        if (!DocumentFileHelper.IsMarkdown(DocumentFileHelper.ExtensionOf(file.Name)))
         {
             return NotText<DocumentFileDto>();
         }

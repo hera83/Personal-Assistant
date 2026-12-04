@@ -10,11 +10,14 @@ public static class DocumentNames
 {
     public const int MaxLength = 200;
 
+    /// <summary>Fejlen, når en fil skal have en anden endelse end .md (step 54).</summary>
+    public const string NotMarkdown = "Filer i dokumenterne er Markdown (.md). Giv filen endelsen .md.";
+
     private static readonly char[] Invalid = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
     /// <summary>
-    /// Fejlen på dansk, eller null, når navnet er gyldigt. Filer skal have en af de tilladte endelser, eller den endelse, filen allerede
-    /// har (keepExtension), fx mødelyd (.ogg), som ikke kan uploades, men godt må flyttes og omdøbes.
+    /// Fejlen på dansk, eller null, når navnet er gyldigt. Filer skal have endelsen .md (step 54), eller den endelse, filen allerede
+    /// har (keepExtension), fx mødelyd (.ogg), som ikke er Markdown, men godt må flyttes og omdøbes.
     /// </summary>
     public static string? Validate(string? name, bool isFile, string? keepExtension = null)
     {
@@ -40,9 +43,9 @@ public static class DocumentNames
         }
 
         var extension = DocumentFileHelper.ExtensionOf(trimmed);
-        if (isFile && extension != keepExtension && !DocumentFileHelper.IsAllowed(extension))
+        if (isFile && extension != keepExtension && !DocumentFileHelper.IsMarkdown(extension))
         {
-            return $"Filen skal have en af endelserne {string.Join(", ", DocumentFileHelper.Extensions)}.";
+            return NotMarkdown;
         }
 
         return null;

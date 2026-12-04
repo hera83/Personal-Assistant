@@ -17,10 +17,11 @@
                 <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-plus"></use></svg>Ny fil
             </a>
             <form asp-action="Upload" asp-route-id="@Model.FolderId" method="post" enctype="multipart/form-data" class="doc-upload">
-                <label class="btn btn-secondary" for="doc-upload-file">
+                <label class="btn btn-secondary" for="doc-upload-file" title="@Model.UploadTypesText. Filen laves til Markdown.">
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#upload"></use></svg>Upload fil
                 </label>
-                <input id="doc-upload-file" name="file" type="file" class="sr-only" accept="@Model.Accept" required data-auto-submit />
+                <input id="doc-upload-file" name="file" type="file" class="sr-only" accept="@(Model.Accept.Length == 0 ? null : Model.Accept)" required data-auto-submit
+                       aria-describedby="doc-upload-hint" />
                 <button type="submit" class="btn btn-secondary" data-nojs>Upload</button>
             </form>
             <form asp-action="CreateFolder" asp-route-id="@Model.FolderId" method="post" class="doc-new-folder">
@@ -45,11 +46,12 @@
                 </div>
             }
         </div>
+        <p id="doc-upload-hint" class="field-hint doc-upload-hint">Alle filer gemmes som Markdown (.md). Du kan uploade @Model.UploadTypesText på højst 25 MB, og de laves om til Markdown. Originalen gemmes ikke.</p>
 
         <div class="card">
             @if (Model.Folders.Count == 0 && Model.Files.Count == 0)
             {
-                <p class="empty">Mappen er tom. Opret en fil eller en mappe, eller upload en fil (Markdown, tekst, CSV, PDF eller Word på højst 25 MB).</p>
+                <p class="empty">Mappen er tom. Opret en fil eller en mappe, eller upload en fil, som laves til Markdown.</p>
             }
             else
             {

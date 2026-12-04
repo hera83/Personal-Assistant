@@ -2,7 +2,7 @@ using api.Repositories.DocumentFiles.Dtos;
 
 namespace api.Managers.Documents.Dtos;
 
-/// <summary>En fil med sti og, for tekstfiler, indholdet (højst DocumentManager.MaxViewChars tegn).</summary>
+/// <summary>En fil med sti og indholdet (højst DocumentManager.MaxViewChars tegn). IsText er sat for Markdown, som kan rettes.</summary>
 public class DocumentFileViewDto
 {
     public DocumentFileDto File { get; set; } = new();
@@ -23,4 +23,7 @@ public class DocumentFileViewDto
     public int ChunkCount { get; set; }
 
     public int VersionCount { get; set; }
+
+    /// <summary>Hvordan filen blev Markdown, eller hvorfor den ikke kunne (step 54). null, når filen ikke er lavet om.</summary>
+    public DocumentFileConversionDto? Conversion { get; set; }
 }

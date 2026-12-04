@@ -15,4 +15,10 @@ public class CreateDocumentFileDto
 
     public DocumentSource Source { get; set; }
     public Stream Content { get; set; } = Stream.Null;
+
+    /// <summary>Endelsen på originalen, når filen er lavet om til Markdown (step 54), fx ".docx". Så gemmes en række i DocumentFileConversions.</summary>
+    public string? ConvertedFrom { get; set; }
+
+    /// <summary>Advarslerne fra konverteringen (step 54).</summary>
+    public List<string> ConversionWarnings { get; set; } = [];
 }

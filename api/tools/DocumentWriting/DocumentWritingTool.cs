@@ -10,8 +10,9 @@ using Microsoft.Extensions.AI;
 namespace api.Tools.DocumentWriting;
 
 /// <summary>
-/// Opret og ret dokumenter: opret mapper og tekstfiler og ret tekstfiler (hele indholdet eller en del). Det tidligere indhold gemmes
-/// som en version, så en rettelse kan fortrydes. Filerne får kilden "lavet af assistenten".
+/// Opret og ret dokumenter: opret mapper og Markdown-filer og ret Markdown-filer (hele indholdet eller en del). Alle filer i dokumenterne er
+/// Markdown (.md, step 54), så en anden endelse giver en fejl. Det tidligere indhold gemmes som en version, så en rettelse kan fortrydes.
+/// Filerne får kilden "lavet af assistenten".
 /// </summary>
 public class DocumentWritingTool(IDocumentManager documents) : ITool
 {
@@ -21,7 +22,7 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
 
     public string Name => "documents_write";
     public string DisplayName => Title;
-    public string Description => "Opretter mapper og tekstfiler og retter tekstfiler i dine dokumenter. Det tidligere indhold gemmes som en version.";
+    public string Description => "Opretter mapper og Markdown-filer og retter Markdown-filer i dine dokumenter. Det tidligere indhold gemmes som en version.";
     public ToolEffect Effect => ToolEffect.Change;
     public bool ReturnsExternalContent => false;
 
@@ -31,13 +32,14 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
             "Creates a folder in the user's documents, e.g. 'Dokumenthotel/Projekter/Kundeportal'. Missing parent folders are created too. " +
             "The path must start with Dokumenthotel, Møder or Projekter. The result has the full path, where it is and a link: tell the user the path."),
         AIFunctionFactory.Create(CreateFileAsync, "create_file",
-            "Saves a text file (.md, .txt or .csv) in the user's documents, where the user can see it under Dokumenter, e.g. 'Dokumenthotel/Noter/Møde.md'. " +
+            "Saves a Markdown file in the user's documents, where the user can see it under Dokumenter, e.g. 'Dokumenthotel/Noter/Møde.md'. " +
+            "All files in the documents are Markdown: the name must end with .md, also for tables and lists (write them as Markdown tables). " +
             "The path must start with Dokumenthotel, Møder or Projekter. Without another agreement, put a report in 'Dokumenthotel/Rapporter/'. " +
-            "Missing folders are created too. Use Markdown (.md) for notes and reports. " +
+            "Missing folders are created too. " +
             "A file is only saved by calling this function. The result has the full path, where it is and a link: tell the user the path, " +
             "and only after you have got the result."),
         AIFunctionFactory.Create(EditFileAsync, "edit_file",
-            "Changes a text file in the user's documents. Either give content with the complete new text, or find (text that occurs exactly once in the file) and replace. " +
+            "Changes a Markdown file in the user's documents. Either give content with the complete new text, or find (text that occurs exactly once in the file) and replace. " +
             "Read the file first. The previous text is kept as a version. The result has the full path, where it is and a link: tell the user the path.")
     ];
 
@@ -66,8 +68,8 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
 
     private async Task<DocumentChangeDto> CreateFileAsync(
         AIFunctionArguments arguments,
-        [Description("The file path with .md, .txt or .csv, e.g. 'Dokumenthotel/Noter/Møde.md'.")] string path,
-        [Description("The text in the file.")] string content,
+        [Description("The file path ending with .md, e.g. 'Dokumenthotel/Noter/Møde.md'.")] string path,
+        [Description("The text in the file as Markdown.")] string content,
         CancellationToken cancellationToken = default)
     {
         var result = await documents.CreateFileAtPathAsync(ToolContext.From(arguments).UserId, path, content, DocumentSource.Assistant, cancellationToken);

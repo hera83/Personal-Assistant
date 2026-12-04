@@ -366,8 +366,8 @@ public partial class MeetingManager
                 FolderId = folderId.Value,
                 Name = name,
                 OriginalFileName = name,
-                ContentType = DocumentFileHelper.ContentType(".md"),
-                Extension = ".md",
+                ContentType = DocumentFileHelper.MarkdownContentType,
+                Extension = DocumentFileHelper.MarkdownExtension,
                 Source = DocumentSource.Meeting,
                 Content = content
             }, cancellationToken);

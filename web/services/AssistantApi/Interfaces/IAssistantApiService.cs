@@ -158,6 +158,9 @@ public interface IAssistantApiService
     Task<ApiResult<DocumentFileResultDto>> CreateDocumentFileAsync(CreateDocumentFileRequestDto request, CancellationToken cancellationToken = default);
     Task<ApiResult<DocumentFileResultDto>> UploadDocumentAsync(Guid folderId, Stream content, string fileName, string contentType, CancellationToken cancellationToken = default);
     Task<ApiResult<DocumentFileResultDto>> AttachDocumentAsync(Stream content, string fileName, string contentType, CancellationToken cancellationToken = default);
+
+    /// <summary>Det, der kan uploades og laves til Markdown (step 54): endelserne, den største fil og en kort oversigt.</summary>
+    Task<ApiResult<DocumentUploadTypesDto>> GetDocumentUploadTypesAsync(CancellationToken cancellationToken = default);
     Task<ApiResult<DocumentFileDto>> GetDocumentFileAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ApiResult<DownloadDto>> OpenDocumentDownloadAsync(Guid id, CancellationToken cancellationToken = default);
 

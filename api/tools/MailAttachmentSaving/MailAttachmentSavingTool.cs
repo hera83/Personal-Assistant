@@ -9,8 +9,9 @@ using Microsoft.Extensions.AI;
 namespace api.Tools.MailAttachmentSaving;
 
 /// <summary>
-/// Gem vedhæftning (step 20): gemmer en vedhæftning fra en mail i Dokumenter, som standard i Dokumenthotel/Mail. Kun de typer, Dokumenter kan
-/// gemme (.md, .txt, .csv, .pdf og .docx), og højst 25 MB. Filen har kilden Mail og er indhold udefra. Vedhæftningen åbnes aldrig på serveren.
+/// Gem vedhæftning (step 20): gemmer en vedhæftning fra en mail i Dokumenter, som standard i Dokumenthotel/Mail. Fra step 54 laves den til
+/// Markdown som en upload ("Tilbud.pdf" bliver "Tilbud.md"), og kun de typer, der kan laves om, og højst 25 MB kan gemmes. Filen har kilden
+/// Mail og er indhold udefra. Vedhæftningen køres aldrig på serveren, den læses kun som data.
 /// </summary>
 public class MailAttachmentSavingTool(IMailManager mail) : ITool
 {
@@ -21,14 +22,16 @@ public class MailAttachmentSavingTool(IMailManager mail) : ITool
 
     public string Name => ToolName;
     public string DisplayName => Title;
-    public string Description => "Gemmer en vedhæftning fra en mail i Dokumenter (Markdown, tekst, CSV, PDF og Word).";
+    public string Description => "Gemmer en vedhæftning fra en mail i Dokumenter som Markdown (fx Word, Excel, PowerPoint, PDF og tekst).";
     public ToolEffect Effect => ToolEffect.Change;
     public bool ReturnsExternalContent => false;
 
     public IReadOnlyList<AIFunction> Functions => _functions ??=
     [
         AIFunctionFactory.Create(SaveMailAttachmentAsync, "save_mail_attachment",
-            "Saves an attachment from a mail in the user's documents. Give the mailId and the attachment's attachmentId or name from read_mail. " +
+            "Saves an attachment from a mail in the user's documents. It is stored as Markdown, so 'Tilbud.pdf' becomes 'Tilbud.md': " +
+            "tell the user the path from the result. Images and old Office formats (.doc, .xls, .ppt) cannot be saved. " +
+            "Give the mailId and the attachment's attachmentId or name from read_mail. " +
             $"folder is a path in the documents, e.g. 'Dokumenthotel/Projekter/Kundeportal'. Empty saves it in {MailManager.DefaultAttachmentFolder}.")
     ];
 
@@ -68,7 +71,14 @@ public class MailAttachmentSavingTool(IMailManager mail) : ITool
 
         var match = Find(found.Value!.Attachments, attachment) ?? throw new ToolException("Mailen har ingen vedhæftning med det id eller navn. Se read_mail.");
         var saved = await mail.SaveAttachmentAsync(context.UserId, id, match.Id, folder, cancellationToken);
-        return saved.IsSuccess ? new SavedMailAttachmentDto { Path = saved.Value!.Path } : throw MailToolTexts.Fail(saved);
+        return saved.IsSuccess
+            ? new SavedMailAttachmentDto
+            {
+                Path = saved.Value!.Path,
+                ConvertedFrom = saved.Value.ConvertedFrom,
+                Warnings = saved.Value.Warnings.Count == 0 ? null : saved.Value.Warnings
+            }
+            : throw MailToolTexts.Fail(saved);
     }
 
     private static Repositories.MailMessages.Dtos.MailAttachmentDto? Find(List<Repositories.MailMessages.Dtos.MailAttachmentDto> attachments, string? value) =>

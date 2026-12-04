@@ -5,6 +5,7 @@ using web.Extensions;
 using web.Services.AssistantApi.Dtos.Assistant;
 using web.Services.AssistantApi.Dtos.Common;
 using web.Services.AssistantApi.Dtos.Conversations;
+using web.Services.AssistantApi.Dtos.Documents;
 using web.Services.AssistantApi.Dtos.Projects;
 using web.ViewModels.Settings;
 
@@ -17,8 +18,9 @@ public static class AssistantViewModelMapper
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>uploadTypes er de filtyper, api kan lave til Markdown (step 54). Uden dem kan alle filer vælges, og api afviser dem, det ikke kan.</summary>
     public static IndexAssistantViewModel ToIndexAssistantViewModel(this ApiStatusDto status, ConversationDto? conversation, bool isAdmin, string conversationCookie,
-        bool saveHistory = true)
+        bool saveHistory = true, DocumentUploadTypesDto? uploadTypes = null)
     {
         var state = status.State != ApiConnectionState.Connected || status.Assistant is null ? "offline" : status.Assistant.State switch
         {
@@ -42,7 +44,7 @@ public static class AssistantViewModelMapper
             ConversationCookie = conversationCookie,
             SaveHistory = saveHistory,
             MaxMessageLength = MaxMessageLength,
-            AttachAccept = Documents.DocumentsViewModelMapper.Accept
+            AttachAccept = Documents.DocumentsViewModelMapper.Accept(uploadTypes)
         };
     }
 

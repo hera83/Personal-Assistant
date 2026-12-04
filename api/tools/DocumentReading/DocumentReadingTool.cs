@@ -32,12 +32,12 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
             "Lists the folders and files in a folder of the user's documents. Paths start with one of the roots Dokumenthotel, Møder or Projekter " +
             "and use / between names, e.g. 'Dokumenthotel/Projekter'. Use an empty path to list the three roots."),
         AIFunctionFactory.Create(SearchDocumentsAsync, "search_documents",
-            "Searches the text of the user's documents (Markdown, text and CSV files) and returns the best matching sections with the file path. " +
+            "Searches the text of the user's documents (all are Markdown files) and returns the best matching sections with the file path. " +
             "Use it only when the user mentions their documents, files or folders, or asks you to look in them, never on your own to find background " +
             "knowledge for an answer. Search with the important words, not a whole sentence."),
         AIFunctionFactory.Create(ReadFileAsync, "read_file",
-            "Reads a text file (Markdown, text or CSV) in the user's documents, e.g. 'Dokumenthotel/Noter/Møde.md'. Long files are returned in parts: " +
-            "call again with offset set to next_offset to read further. PDF and Word files are read as plain text without layout.")
+            "Reads a Markdown file in the user's documents, e.g. 'Dokumenthotel/Noter/Møde.md'. Files the user uploaded as Word, Excel, PDF and " +
+            "similar are stored as Markdown with the name ending in .md. Long files are returned in parts: call again with offset set to next_offset to read further.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) => null;
@@ -97,6 +97,7 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
             throw new ToolException($"Filen {path} findes ikke eller har ingen tekst, der kan læses. Brug list_folder eller search_documents for at finde den.");
         }
 
+        // En PDF eller DOCX fra før step 54, som endnu ikke er lavet om til Markdown (eller ikke kunne laves om), læses som tekst.
         if (segment.TotalChars == 0 && Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".docx")
         {
             throw new ToolException("Filen har ingen tekst, der kan læses. Det kan være en scannet PDF.");

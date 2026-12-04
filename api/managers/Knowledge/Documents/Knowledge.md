@@ -1,6 +1,6 @@
 # Knowledge (manager)
 
-**Formål:** Gør brugernes dokumenter søgbare: nye, rettede og gendannede tekstfiler, PDF og DOCX deles op i afsnit, som erstatter filens gamle afsnit i søgeindekset. Afsnittenes embeddings beregnes bagefter af `managers/Embeddings/` (step 25).
+**Formål:** Gør brugernes dokumenter søgbare: nye, rettede og gendannede Markdown-filer (fra step 54 er alle dokumenter Markdown, og filer, der lige er lavet om til Markdown, indekseres igen) og PDF og DOCX fra før step 54, der endnu ikke er lavet om, deles op i afsnit, som erstatter filens gamle afsnit i søgeindekset. Afsnittenes embeddings beregnes bagefter af `managers/Embeddings/` (step 25).
 **Brug det når:** baggrundsjobbet `DocumentIndexingWorker` skal behandle de filer, der venter (`IndexState = Pending`).
 **Brug det ikke til:** søgning (det er `IDocumentChunkRepository.SearchAsync`) eller ændringer af filerne (det er `managers/Documents/`).
 **Repositories og andet:** `IDocumentFileRepository`, `IDocumentChunkRepository` og den rene hjælper `DocumentChunker`.

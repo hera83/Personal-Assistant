@@ -149,7 +149,7 @@
                 <button type="button" class="btn btn-ghost btn-round" data-attach disabled aria-label="Vedhæft fil" title="Vedhæft fil">
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>
                 </button>
-                <input type="file" class="sr-only" data-attach-input accept="@Model.AttachAccept" multiple tabindex="-1" aria-hidden="true" />
+                <input type="file" class="sr-only" data-attach-input accept="@(Model.AttachAccept.Length == 0 ? null : Model.AttachAccept)" multiple tabindex="-1" aria-hidden="true" />
                 @* Den håndfri tilstand (step 50, js/assistant.js og js/voice.js): en lille bølge med fasens tekst inde i skrivefeltets ramme, så der kun er én
                    boks nederst. Teksten står også i statusmærket øverst, som skærmlæsere hører, så bjælken er skjult for dem. *@
                 <div class="voice-bar" data-voice-panel data-phase="loading" hidden aria-hidden="true">

@@ -30,6 +30,9 @@ public class FileDocumentsViewModel
     public string UpdatedText { get; set; } = string.Empty;
     public string IndexText { get; set; } = string.Empty;
     public SourceViewModel? Source { get; set; }
+
+    /// <summary>Hvad filen er lavet af (step 54), eller null for en fil, der altid har været Markdown.</summary>
+    public ConversionViewModel? Conversion { get; set; }
     public string? Message { get; set; }
     public string? Error { get; set; }
 }

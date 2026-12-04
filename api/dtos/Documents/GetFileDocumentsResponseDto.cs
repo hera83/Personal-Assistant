@@ -1,8 +1,9 @@
 namespace api.Dtos.Documents;
 
 /// <summary>
-/// En fil med sti og indholdet: teksten i tekstfiler og for PDF og DOCX teksten, der er læst ud af filen (TextExtracted, step 25).
-/// TextTruncated er sat, når teksten er afkortet.
+/// En fil med sti og indholdet: teksten i Markdown-filer og for en PDF eller DOCX, der endnu ikke er lavet om, teksten, der er læst ud af filen
+/// (TextExtracted, step 25). TextTruncated er sat, når teksten er afkortet. Conversion siger, hvad filen er lavet af, eller hvorfor den ikke
+/// kunne laves om til Markdown (step 54), og er null for en fil, der altid har været Markdown.
 /// </summary>
 public class GetFileDocumentsResponseDto
 {
@@ -16,4 +17,5 @@ public class GetFileDocumentsResponseDto
     public bool TextExtracted { get; set; }
     public int ChunkCount { get; set; }
     public int VersionCount { get; set; }
+    public ConversionItemDto? Conversion { get; set; }
 }

@@ -1,3 +1,4 @@
+using api.Extensions;
 using api.Managers.Documents.Dtos;
 using api.Repositories.DocumentChunks.Dtos;
 using api.Repositories.DocumentFiles.Dtos;
@@ -30,11 +31,28 @@ public static class DocumentsMapper
     public static CreateFileDocumentsResponseDto ToCreateFileDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) =>
         new() { File = result.Value!.ToFileItem(), Path = result.Path ?? string.Empty };
 
-    public static UploadFileDocumentsResponseDto ToUploadFileDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) =>
-        new() { File = result.Value!.ToFileItem(), Path = result.Path ?? string.Empty };
+    public static UploadFileDocumentsResponseDto ToUploadFileDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) => new()
+    {
+        File = result.Value!.ToFileItem(),
+        Path = result.Path ?? string.Empty,
+        ConvertedFrom = result.ConvertedFrom,
+        Warnings = result.Warnings.ToList()
+    };
 
-    public static AttachDocumentsResponseDto ToAttachDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) =>
-        new() { File = result.Value!.ToFileItem(), Path = result.Path ?? string.Empty };
+    public static AttachDocumentsResponseDto ToAttachDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) => new()
+    {
+        File = result.Value!.ToFileItem(),
+        Path = result.Path ?? string.Empty,
+        ConvertedFrom = result.ConvertedFrom,
+        Warnings = result.Warnings.ToList()
+    };
+
+    public static GetUploadTypesDocumentsResponseDto ToGetUploadTypesDocumentsResponseDto() => new()
+    {
+        Extensions = DocumentFileHelper.UploadExtensions.ToList(),
+        MaxUploadBytes = DocumentFileHelper.MaxUploadBytes,
+        Description = DocumentFileHelper.UploadTypesText
+    };
 
     public static UpdateFileContentDocumentsResponseDto ToUpdateFileContentDocumentsResponseDto(this DocumentResultDto<DocumentFileDto> result) =>
         new() { File = result.Value!.ToFileItem(), Path = result.Path ?? string.Empty };
@@ -59,7 +77,17 @@ public static class DocumentsMapper
         TextTruncated = view.TextTruncated,
         TextExtracted = view.TextExtracted,
         ChunkCount = view.ChunkCount,
-        VersionCount = view.VersionCount
+        VersionCount = view.VersionCount,
+        Conversion = view.Conversion is null ? null : new ConversionItemDto
+        {
+            ConvertedFrom = view.Conversion.ConvertedFrom,
+            OriginalFileName = view.File.OriginalFileName,
+            OriginalVersion = view.Conversion.OriginalVersion,
+            OriginalVersionId = view.Conversion.OriginalVersionId,
+            Warnings = view.Conversion.Warnings.ToList(),
+            Error = view.Conversion.Error,
+            ConvertedAt = view.Conversion.UpdatedAt
+        }
     };
 
     public static GetTrashDocumentsResponseDto ToGetTrashDocumentsResponseDto(this DocumentTrashDto trash) => new()

@@ -794,6 +794,53 @@ namespace api.data.Migrations
                     b.ToTable("DocumentFiles");
                 });
 
+            modelBuilder.Entity("api.Data.Models.DocumentFileConversion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConvertedFrom")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DocumentFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FailedVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OriginalVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Warnings")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentFileId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DocumentFileConversions");
+                });
+
             modelBuilder.Entity("api.Data.Models.DocumentFileVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2583,6 +2630,17 @@ namespace api.data.Migrations
                         .IsRequired();
 
                     b.Navigation("Folder");
+                });
+
+            modelBuilder.Entity("api.Data.Models.DocumentFileConversion", b =>
+                {
+                    b.HasOne("api.Data.Models.DocumentFile", "DocumentFile")
+                        .WithMany()
+                        .HasForeignKey("DocumentFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DocumentFile");
                 });
 
             modelBuilder.Entity("api.Data.Models.DocumentFileVersion", b =>

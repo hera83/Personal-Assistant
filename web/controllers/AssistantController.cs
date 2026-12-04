@@ -42,7 +42,11 @@ public class AssistantController(IAssistantApiService assistantApi) : Controller
         var settings = connected ? await assistantApi.GetSettingsAsync(cancellationToken) : null;
         var saveHistory = settings is not { IsSuccess: true, Value.SaveConversationHistory: false };
 
-        var model = status.ToIndexAssistantViewModel(conversation, User.IsInRole(UserClaimTypes.AdminRole), ConversationCookie, saveHistory);
+        // Filtyperne, api kan lave til Markdown, til filvælgeren under + (step 54).
+        var uploadTypes = connected ? await assistantApi.GetDocumentUploadTypesAsync(cancellationToken) : null;
+
+        var model = status.ToIndexAssistantViewModel(conversation, User.IsInRole(UserClaimTypes.AdminRole), ConversationCookie, saveHistory,
+            uploadTypes is { IsSuccess: true } ? uploadTypes.Value : null);
 
         // Projektet, en ny samtale startes i, eller som samtalen hører til. Et projekt, der ikke findes, giver bare en samtale uden projekt.
         if ((newInProject ? projectId : conversation?.ProjectId) is { } shownProjectId)

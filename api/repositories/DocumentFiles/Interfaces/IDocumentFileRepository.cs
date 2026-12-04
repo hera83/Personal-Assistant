@@ -48,6 +48,24 @@ public interface IDocumentFileRepository
 
     Task<DocumentFileDto?> RestoreVersionAsync(Guid userId, Guid versionId, DocumentSource contentSource, CancellationToken cancellationToken = default);
 
+    /// <summary>Hvordan filen blev Markdown, eller hvorfor den ikke kunne (step 54). null, når filen ikke er lavet om.</summary>
+    Task<DocumentFileConversionDto?> GetConversionAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Filer på tværs af brugere, der ikke er Markdown (step 54): alle undtagen .md og mødelyd (.ogg), også i papirkurven, og ikke en version,
+    /// der allerede er fejlet. De ældste først.
+    /// </summary>
+    Task<List<MarkdownMigrationFileDto>> GetMarkdownMigrationCandidatesAsync(int take, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Laver en eksisterende fil om til Markdown i ét hug (step 54): originalen bliver en version med sin egen type, filen får Markdown og
+    /// det nye navn og skal indekseres igen. null, når filen ikke findes, eller versionen er en anden end ExpectedVersion.
+    /// </summary>
+    Task<DocumentFileDto?> ConvertToMarkdownAsync(ConvertDocumentFileDto dto, CancellationToken cancellationToken = default);
+
+    /// <summary>Gemmer, at filens version ikke kunne laves om til Markdown, og hvorfor (step 54). false, når filen ikke findes.</summary>
+    Task<bool> MarkConversionFailedAsync(Guid userId, Guid fileId, int version, string convertedFrom, string error, CancellationToken cancellationToken = default);
+
     Task<List<PendingIndexFileDto>> GetPendingIndexAsync(int take, CancellationToken cancellationToken = default);
 
     Task<bool> SetIndexStateAsync(Guid id, int version, DocumentIndexState state, CancellationToken cancellationToken = default);

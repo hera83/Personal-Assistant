@@ -63,6 +63,12 @@ public interface IDocumentManager
 
     Task<EmptyTrashResultDto> PurgeExpiredTrashAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Laver op til take filer, der ikke er Markdown, om til Markdown på tværs af brugere (step 54, DocumentMarkdownMigrationWorker). Originalen
+    /// bliver en version. En fil, der ikke kan laves om, får fejlen gemt og prøves ikke igen. Mødelyd (.ogg) røres ikke.
+    /// </summary>
+    Task<MarkdownMigrationResultDto> MigrateToMarkdownAsync(int take, CancellationToken cancellationToken = default);
+
     Task<DocumentVersionsDto?> GetVersionsAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
 
     Task<DocumentVersionViewDto?> GetVersionAsync(Guid userId, Guid versionId, CancellationToken cancellationToken = default);

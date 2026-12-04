@@ -15,4 +15,7 @@ public class DocumentFileDto
     public bool TextExtracted { get; set; }
     public int ChunkCount { get; set; }
     public int VersionCount { get; set; }
+
+    /// <summary>Hvad filen er lavet af, eller null for en fil, der altid har været Markdown (step 54).</summary>
+    public DocumentConversionDto? Conversion { get; set; }
 }

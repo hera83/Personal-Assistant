@@ -57,6 +57,32 @@ public static class DocumentFileMapper
         IndexState = DocumentIndexState.Pending
     };
 
+    /// <summary>Den længste tekst med advarsler og fejl, der gemmes om en konvertering (kolonnernes længde).</summary>
+    public const int MaxWarningsLength = 2000;
+
+    public const int MaxErrorLength = 1000;
+
+    public static DocumentFileConversionDto ToConversionDto(this DocumentFileConversion entity, Guid? originalVersionId) => new()
+    {
+        DocumentFileId = entity.DocumentFileId,
+        ConvertedFrom = entity.ConvertedFrom,
+        OriginalVersion = entity.OriginalVersion,
+        OriginalVersionId = originalVersionId,
+        Warnings = string.IsNullOrEmpty(entity.Warnings) ? [] : entity.Warnings.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(),
+        Error = entity.Error,
+        CreatedAt = entity.CreatedAt,
+        UpdatedAt = entity.UpdatedAt
+    };
+
+    /// <summary>Advarslerne som én tekst med én pr. linje, afkortet til kolonnens længde, eller null.</summary>
+    public static string? JoinWarnings(IEnumerable<string> warnings)
+    {
+        var text = string.Join('\n', warnings.Select(x => x.ReplaceLineEndings(" ").Trim()).Where(x => x.Length > 0));
+        return text.Length == 0 ? null : text.Length > MaxWarningsLength ? text[..MaxWarningsLength] : text;
+    }
+
+    public static string Truncate(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] : text;
+
     /// <summary>Det nuværende indhold som en version, før filen får nyt indhold.</summary>
     public static DocumentFileVersion ToVersion(this DocumentFile entity) => new()
     {

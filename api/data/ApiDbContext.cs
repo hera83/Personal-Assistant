@@ -20,6 +20,7 @@ public class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbContext(op
     public DbSet<DocumentFolder> DocumentFolders => Set<DocumentFolder>();
     public DbSet<DocumentFile> DocumentFiles => Set<DocumentFile>();
     public DbSet<DocumentFileVersion> DocumentFileVersions => Set<DocumentFileVersion>();
+    public DbSet<DocumentFileConversion> DocumentFileConversions => Set<DocumentFileConversion>();
     public DbSet<DocumentChunk> DocumentChunks => Set<DocumentChunk>();
     public DbSet<WebSearchProvider> WebSearchProviders => Set<WebSearchProvider>();
     public DbSet<McpServer> McpServers => Set<McpServer>();

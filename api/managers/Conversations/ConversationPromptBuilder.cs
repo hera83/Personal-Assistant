@@ -101,7 +101,8 @@ public static class ConversationPromptBuilder
         {
             rules.Add($"En fil gemmes kun i brugerens dokumenter ved at kalde {DocumentWritingTool.Title}. Sig først, at filen er gemt, når funktionen har svaret, " +
                 "og nævn den fulde sti, den gav tilbage, fx Dokumenthotel/Rapporter/Rapport.md, så brugeren kan finde den under Dokumenter. " +
-                "Stien starter med Dokumenthotel, Møder eller Projekter, og en rapport lægges uden en anden aftale i Dokumenthotel/Rapporter.");
+                "Stien starter med Dokumenthotel, Møder eller Projekter, og en rapport lægges uden en anden aftale i Dokumenthotel/Rapporter. " +
+                "Alle filer i dokumenterne er Markdown, så navnet slutter altid med .md.");
         }
 
         if (tools.Contains(WorkspaceTool.Title))
@@ -426,7 +427,7 @@ public static class ConversationPromptBuilder
             foreach (var (path, content, truncated) in attachments)
             {
                 text.Append("\n\n--- ").Append(path).Append(" ---\n");
-                text.Append(content ?? "(Indholdet kan ikke læses: filen har ingen tekst, der kan læses, fx en scannet PDF, eller der er ikke plads til flere filer.)");
+                text.Append(content ?? "(Indholdet kan ikke læses, eller der er ikke plads til flere filer.)");
                 if (truncated)
                 {
                     text.Append("\n(… afkortet)");

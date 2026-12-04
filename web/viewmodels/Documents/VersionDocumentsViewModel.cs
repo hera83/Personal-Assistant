@@ -14,4 +14,11 @@ public class VersionDocumentsViewModel
     public bool IsText { get; set; }
     public string? Text { get; set; }
     public bool TextTruncated { get; set; }
+
+    /// <summary>Falsk for en original i et andet format end filen (step 54): den kan ses, men ikke gendannes.</summary>
+    public bool CanRestore { get; set; } = true;
+
+    /// <summary>Originalens type på dansk, fx "PDF", når versionen er en original i et andet format.</summary>
+    public string? OriginalFormatText { get; set; }
+    public string? Error { get; set; }
 }

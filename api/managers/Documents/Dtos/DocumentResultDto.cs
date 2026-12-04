@@ -10,6 +10,12 @@ public class DocumentResultDto<T>
     /// <summary>Stien til mappen eller filen efter handlingen, fx "Dokumenthotel/Noter/Møde.md".</summary>
     public string? Path { get; set; }
 
+    /// <summary>Endelsen på originalen, når en upload eller vedhæftning er lavet om til Markdown (step 54), fx ".docx". null for en .md.</summary>
+    public string? ConvertedFrom { get; set; }
+
+    /// <summary>Advarslerne fra konverteringen til Markdown (step 54), fx "2 billeder kom ikke med.".</summary>
+    public List<string> Warnings { get; set; } = [];
+
     public bool IsSuccess => Outcome == DocumentOutcome.Success;
 
     public static DocumentResultDto<T> Success(T value, string? path = null) => new() { Outcome = DocumentOutcome.Success, Value = value, Path = path };

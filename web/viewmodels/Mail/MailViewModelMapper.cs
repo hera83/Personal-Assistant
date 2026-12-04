@@ -104,6 +104,20 @@ public static class MailViewModelMapper
         ReplyTo = replyTo
     };
 
+    /// <summary>
+    /// Beskeden efter Gem i Dokumenter (step 54): en vedhæftning, der ikke er Markdown, laves til Markdown, og beskeden siger det og det, der
+    /// ikke kom med.
+    /// </summary>
+    public static string SavedMessage(this SavedMailAttachmentDto saved)
+    {
+        var message = saved.ConvertedFrom is null
+            ? $"Vedhæftningen er gemt som {saved.Path}."
+            : $"Vedhæftningen er lavet til Markdown og gemt som {saved.Path}.";
+        return saved.Warnings.Count == 0
+            ? message
+            : $"{message} {string.Join(" ", saved.Warnings.Select(x => x.Trim().TrimEnd('.') + "."))}";
+    }
+
     private static List<ShareRecipientViewModel> Recipients(MeetingDto meeting) =>
         meeting.Participants.Where(x => !string.IsNullOrWhiteSpace(x.Email))
             .Select(x => new ShareRecipientViewModel { Name = x.Name, Email = x.Email!, Selected = true })

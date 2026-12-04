@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace web.ViewModels.Documents;
 
-/// <summary>En ny tekstfil i en mappe.</summary>
+/// <summary>En ny Markdown-fil i en mappe (step 54: alle filer i dokumenterne er Markdown).</summary>
 public class NewDocumentsViewModel
 {
     public Guid FolderId { get; set; }

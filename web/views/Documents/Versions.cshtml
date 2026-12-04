@@ -37,6 +37,10 @@
                         <tr>
                             <td>
                                 Version @version.Version
+                                @if (version.OriginalText is not null)
+                                {
+                                    <span class="chip">@version.OriginalText</span>
+                                }
                                 <span class="doc-row-meta muted small">@version.SavedText · @version.SizeText</span>
                             </td>
                             <td class="muted nowrap">@version.SavedText</td>
@@ -48,11 +52,14 @@
                                     {
                                         <a class="btn btn-ghost btn-s" asp-action="Version" asp-route-id="@version.Id">Vis</a>
                                     }
-                                    <form asp-action="RestoreVersion" asp-route-id="@version.Id" method="post" class="inline-form">
-                                        <button type="submit" class="btn btn-secondary btn-s">
-                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan
-                                        </button>
-                                    </form>
+                                    @if (version.CanRestore)
+                                    {
+                                        <form asp-action="RestoreVersion" asp-route-id="@version.Id" method="post" class="inline-form">
+                                            <button type="submit" class="btn btn-secondary btn-s">
+                                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#undo-2"></use></svg>Gendan
+                                            </button>
+                                        </form>
+                                    }
                                 </div>
                             </td>
                         </tr>

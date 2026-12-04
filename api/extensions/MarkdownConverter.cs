@@ -46,6 +46,12 @@ public static class MarkdownConverter
     public static bool IsSupported(string extension) => Types.ContainsKey(NormalizeExtension(extension));
 
     /// <summary>
+    /// Afvises filer med navnet altid, uanset indholdet (gamle Office-formater og billeder)? Så gives den danske forklaring, ellers null. Bruges til at
+    /// sige det, før en fil hentes (step 54). Andre endelser kan stadig afvises, når indholdet læses.
+    /// </summary>
+    public static string? RejectionFor(string fileName) => Rejection(NormalizeExtension(Path.GetExtension(fileName ?? string.Empty)));
+
+    /// <summary>
     /// Laver en fil om til Markdown. Hele streamen læses fra begyndelsen (en stream, der ikke kan søges i, kopieres først). Giver <see cref="ConversionException"/>
     /// med en dansk besked, når filen ikke kan læses eller laves om, eller når teksten er længere end maxChars.
     /// </summary>
