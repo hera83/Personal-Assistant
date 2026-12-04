@@ -140,6 +140,25 @@ public class DocumentsController(IDocumentManager documentManager, ILogger<Docum
         return file is null ? NotFound() : PhysicalFile(file.AbsolutePath, file.ContentType, file.Name);
     }
 
+    /// <summary>
+    /// Et Markdown-dokument som Word (format=docx), Excel (format=xlsx) eller PDF (format=pdf) (step 55). I Excel bliver hver tabel et ark og resten
+    /// af teksten arket Tekst. Eksporten gemmes ikke i dokumenterne. 404, og 400 for et ukendt format, for andre filer end .md og for et dokument over
+    /// 1.000.000 tegn. Står i adgangsloggen som ExportDocument.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, MarkdownDocxWriter.ContentType, MarkdownXlsxWriter.ContentType, MarkdownPdfWriter.ContentType)]
+    public async Task<IActionResult> Export(Guid id, [FromQuery] ExportDocumentsRequestDto request, CancellationToken cancellationToken)
+    {
+        var result = await documentManager.ExportAsync(UserContext.RequireUserId(User), id, request.ToDocumentExportFormat(), cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return Failure(result, "id");
+        }
+
+        logger.LogAudit("ExportDocument", $"DocumentFile:{id}", UserContext.Describe(User));
+        return File(result.Value!.Content, result.Value.ContentType, result.Value.FileName);
+    }
+
     /// <summary>Et Markdown-dokument (fx en leverance) som Word (step 25). 404, og 400 for andre filer end .md og for et for langt dokument.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, MarkdownDocxWriter.ContentType)]

@@ -10,6 +10,7 @@ using api.Tools.CalendarEventUpdating;
 using api.Tools.CalendarReading;
 using api.Tools.ConversationSearching;
 using api.Tools.DateAndTime;
+using api.Tools.DocumentExporting;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentWriting;
 using api.Tools.MailReading;
@@ -103,6 +104,18 @@ public static class ConversationPromptBuilder
                 "og nævn den fulde sti, den gav tilbage, fx Dokumenthotel/Rapporter/Rapport.md, så brugeren kan finde den under Dokumenter. " +
                 "Stien starter med Dokumenthotel, Møder eller Projekter, og en rapport lægges uden en anden aftale i Dokumenthotel/Rapporter. " +
                 "Alle filer i dokumenterne er Markdown, så navnet slutter altid med .md.");
+        }
+
+        // Step 55: dokumenterne er altid Markdown, og en Word-, Excel- eller PDF-fil findes kun som et link fra Eksportér dokument. Modellen må ikke
+        // sige, at filen er klar, eller love en, uden at have kaldt funktionen (samme mønster som påmindelser og dokumenter, step 19 og 52).
+        if (tools.Contains(DocumentExportingTool.Title))
+        {
+            rules.Add($"Beder brugeren om et dokument som Word, Excel eller PDF, så lav filen med {DocumentExportingTool.Title}, og giv brugeren linket, " +
+                "den svarer med, som et Markdown-link. " +
+                (tools.Contains(DocumentWritingTool.Title)
+                    ? $"Er indholdet nyt, så gem det først som et Markdown-dokument med {DocumentWritingTool.Title}, og eksportér det bagefter. "
+                    : string.Empty) +
+                $"Sig først, at filen er klar, når {DocumentExportingTool.Title} har svaret, og lov aldrig en Word-, Excel- eller PDF-fil uden at have kaldt den.");
         }
 
         if (tools.Contains(WorkspaceTool.Title))

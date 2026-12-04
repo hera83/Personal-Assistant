@@ -149,6 +149,27 @@ public partial class DocumentManager
             : await TrashFolderAsync(userId, folder.Id, cancellationToken);
     }
 
+    public async Task<DocumentResultDto<DocumentExportTargetDto>> GetExportTargetAtPathAsync(Guid userId, string path, DocumentExportFormat format,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await ResolveFileAsync(userId, path, cancellationToken);
+        if (found is null)
+        {
+            return DocumentResultDto<DocumentExportTargetDto>.Fail(DocumentOutcome.NotFound, $"Filen {path} findes ikke.");
+        }
+
+        var (file, filePath) = found.Value;
+        var (text, outcome, error) = await ExportTextAsync(userId, file, format, cancellationToken);
+        return text is null
+            ? DocumentResultDto<DocumentExportTargetDto>.Fail(outcome, outcome == DocumentOutcome.NotFound ? $"Filen {path} findes ikke." : error!)
+            : DocumentResultDto<DocumentExportTargetDto>.Success(new DocumentExportTargetDto
+            {
+                FileId = file.Id,
+                FileName = Path.GetFileNameWithoutExtension(file.Name) + DocumentExport.Extension(format),
+                Format = format
+            }, filePath);
+    }
+
     /// <summary>Filen og dens sti, når stien peger på en fil.</summary>
     private async Task<(DocumentFileDto File, string Path)?> ResolveFileAsync(Guid userId, string path, CancellationToken cancellationToken)
     {

@@ -27,8 +27,15 @@
             </a>
             @if (Model.IsMarkdown)
             {
-                <a class="btn btn-secondary" asp-action="ExportDocx" asp-route-id="@Model.Id">
+                @* Step 55: dokumentet hentes som Word, Excel eller PDF. Filen laves, når den hentes, og gemmes ikke i dokumenterne. *@
+                <a class="btn btn-secondary" asp-action="Export" asp-route-id="@Model.Id" asp-route-format="docx" title="Hent dokumentet som Word">
                     <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-text"></use></svg>Word
+                </a>
+                <a class="btn btn-secondary" asp-action="Export" asp-route-id="@Model.Id" asp-route-format="xlsx" title="Hent tabellerne i dokumentet som Excel">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file-spreadsheet"></use></svg>Excel
+                </a>
+                <a class="btn btn-secondary" asp-action="Export" asp-route-id="@Model.Id" asp-route-format="pdf" title="Hent dokumentet som PDF">
+                    <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#file"></use></svg>PDF
                 </a>
             }
             <a class="btn btn-secondary" asp-action="Move" asp-route-id="@Model.Id" asp-route-kind="file">

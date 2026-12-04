@@ -24,7 +24,13 @@ public interface IDocumentManager
 
     Task<DocumentFileContentDto?> GetDownloadAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
 
-    /// <summary>Et Markdown-dokument (fx en leverance) som Word (step 25). NotFound, NotText for andre filer og TooLarge over MaxViewChars.</summary>
+    /// <summary>
+    /// Et Markdown-dokument som Word, Excel eller PDF (step 55) med filnavnet og indholdstypen. NotFound, NotText for andre filer end .md og TooLarge
+    /// over MaxViewChars. Eksporten gemmes ikke.
+    /// </summary>
+    Task<DocumentResultDto<DocumentExportDto>> ExportAsync(Guid userId, Guid fileId, DocumentExportFormat format, CancellationToken cancellationToken = default);
+
+    /// <summary>Et Markdown-dokument (fx en leverance) som Word (step 25). Samme som ExportAsync med Docx.</summary>
     Task<DocumentResultDto<DocumentDocxDto>> ExportDocxAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
 
     Task<DocumentChunkDto?> GetChunkAsync(Guid userId, Guid fileId, int ordinal, CancellationToken cancellationToken = default);
@@ -88,4 +94,11 @@ public interface IDocumentManager
     Task<DocumentResultDto<bool>> TrashFileAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
 
     Task<DocumentResultDto<bool>> TrashFolderAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tjekker, at dokumentet på stien kan eksporteres (step 55, export_document): filens id og navnet på eksporten, og stien i Path. Samme udfald som
+    /// ExportAsync. Selve eksporten laves først, når linket åbnes.
+    /// </summary>
+    Task<DocumentResultDto<DocumentExportTargetDto>> GetExportTargetAtPathAsync(Guid userId, string path, DocumentExportFormat format,
+        CancellationToken cancellationToken = default);
 }

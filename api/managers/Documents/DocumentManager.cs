@@ -135,36 +135,57 @@ public partial class DocumentManager(
     public Task<DocumentFileContentDto?> GetDownloadAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default) =>
         files.GetContentAsync(userId, fileId, cancellationToken);
 
-    public async Task<DocumentResultDto<DocumentDocxDto>> ExportDocxAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default)
+    public async Task<DocumentResultDto<DocumentExportDto>> ExportAsync(Guid userId, Guid fileId, DocumentExportFormat format,
+        CancellationToken cancellationToken = default)
     {
         var file = await files.GetByIdAsync(userId, fileId, cancellationToken);
         if (file is null)
         {
-            return DocumentResultDto<DocumentDocxDto>.Fail(DocumentOutcome.NotFound, "Filen findes ikke.");
+            return DocumentResultDto<DocumentExportDto>.Fail(DocumentOutcome.NotFound, "Filen findes ikke.");
         }
 
-        if (DocumentFileHelper.ExtensionOf(file.Name) != ".md")
+        var (text, outcome, error) = await ExportTextAsync(userId, file, format, cancellationToken);
+        if (text is null)
         {
-            return DocumentResultDto<DocumentDocxDto>.Fail(DocumentOutcome.NotText, "Kun Markdown-dokumenter (.md) kan hentes som Word.");
-        }
-
-        var text = await files.ReadTextAsync(userId, fileId, MaxViewChars, cancellationToken);
-        if (text is null || text.Unreadable)
-        {
-            return DocumentResultDto<DocumentDocxDto>.Fail(DocumentOutcome.NotFound, "Filen findes ikke.");
-        }
-
-        if (text.Truncated)
-        {
-            return DocumentResultDto<DocumentDocxDto>.Fail(DocumentOutcome.TooLarge, "Dokumentet er for langt til at blive lavet om til Word.");
+            return DocumentResultDto<DocumentExportDto>.Fail(outcome, error!);
         }
 
         var title = Path.GetFileNameWithoutExtension(file.Name);
-        return DocumentResultDto<DocumentDocxDto>.Success(new DocumentDocxDto
+        return DocumentResultDto<DocumentExportDto>.Success(new DocumentExportDto
         {
-            FileName = title + ".docx",
-            Content = MarkdownDocxWriter.Write(text.Text, title)
+            FileName = title + DocumentExport.Extension(format),
+            ContentType = DocumentExport.ContentType(format),
+            Content = DocumentExport.Write(format, text, title)
         });
+    }
+
+    public async Task<DocumentResultDto<DocumentDocxDto>> ExportDocxAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default)
+    {
+        var result = await ExportAsync(userId, fileId, DocumentExportFormat.Docx, cancellationToken);
+        return result.IsSuccess
+            ? DocumentResultDto<DocumentDocxDto>.Success(new DocumentDocxDto { FileName = result.Value!.FileName, Content = result.Value.Content })
+            : DocumentResultDto<DocumentDocxDto>.Fail(result.Outcome, result.Error!);
+    }
+
+    /// <summary>Teksten i et Markdown-dokument, der skal eksporteres, eller hvorfor det ikke kan: NotText for andre filer og TooLarge over MaxViewChars.</summary>
+    private async Task<(string? Text, DocumentOutcome Outcome, string? Error)> ExportTextAsync(Guid userId, DocumentFileDto file, DocumentExportFormat format,
+        CancellationToken cancellationToken)
+    {
+        var name = DocumentExport.Name(format);
+        if (DocumentFileHelper.ExtensionOf(file.Name) != ".md")
+        {
+            return (null, DocumentOutcome.NotText, $"Kun Markdown-dokumenter (.md) kan hentes som {name}.");
+        }
+
+        var text = await files.ReadTextAsync(userId, file.Id, MaxViewChars, cancellationToken);
+        if (text is null || text.Unreadable)
+        {
+            return (null, DocumentOutcome.NotFound, "Filen findes ikke.");
+        }
+
+        return text.Truncated
+            ? (null, DocumentOutcome.TooLarge, $"Dokumentet er for langt til at blive lavet om til {name}.")
+            : (text.Text, DocumentOutcome.Success, null);
     }
 
     public Task<DocumentChunkDto?> GetChunkAsync(Guid userId, Guid fileId, int ordinal, CancellationToken cancellationToken = default) =>

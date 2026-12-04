@@ -31,4 +31,31 @@ public static class StringExtensions
 
         return text[..cut];
     }
+
+    /// <summary>Teksten uden de tegn, XML ikke kan rumme (kontroltegn og surrogater uden par), så den altid kan gemmes i et Word- eller Excel-dokument.</summary>
+    public static string ToXmlSafe(this string text)
+    {
+        if (text.All(IsXmlChar) && !text.Any(char.IsSurrogate))
+        {
+            return text;
+        }
+
+        var result = new System.Text.StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                result.Append(c).Append(text[++i]);
+            }
+            else if (!char.IsSurrogate(c) && IsXmlChar(c))
+            {
+                result.Append(c);
+            }
+        }
+
+        return result.ToString();
+    }
+
+    private static bool IsXmlChar(char c) => c is '\t' or '\n' or '\r' || (c >= 0x20 && c != '￾' && c != '￿');
 }

@@ -166,6 +166,9 @@ public interface IAssistantApiService
 
     /// <summary>Et Markdown-dokument som Word (step 25). BadRequest for andre filer end .md.</summary>
     Task<ApiResult<DownloadDto>> OpenDocumentDocxAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Et Markdown-dokument som Word, Excel eller PDF (step 55, format docx, xlsx eller pdf). BadRequest for et andet format og andre filer end .md.</summary>
+    Task<ApiResult<DownloadDto>> OpenDocumentExportAsync(Guid id, string format, CancellationToken cancellationToken = default);
     Task<ApiResult<DocumentFileResultDto>> UpdateDocumentContentAsync(Guid id, UpdateDocumentContentRequestDto request, CancellationToken cancellationToken = default);
     Task<ApiResult<DocumentFileResultDto>> UpdateDocumentFileAsync(Guid id, UpdateDocumentFileRequestDto request, CancellationToken cancellationToken = default);
     Task<ApiResult> DeleteDocumentFileAsync(Guid id, CancellationToken cancellationToken = default);

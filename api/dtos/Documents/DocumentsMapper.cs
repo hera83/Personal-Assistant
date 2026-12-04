@@ -1,4 +1,5 @@
 using api.Extensions;
+using api.Managers.Documents;
 using api.Managers.Documents.Dtos;
 using api.Repositories.DocumentChunks.Dtos;
 using api.Repositories.DocumentFiles.Dtos;
@@ -8,6 +9,10 @@ namespace api.Dtos.Documents;
 
 public static class DocumentsMapper
 {
+    /// <summary>Formatet fra adressen (docx, xlsx eller pdf), som RequestDto'en allerede har tjekket.</summary>
+    public static DocumentExportFormat ToDocumentExportFormat(this ExportDocumentsRequestDto request) =>
+        DocumentExport.TryParse(request.Format, out var format) ? format : DocumentExportFormat.Pdf;
+
     public static GetTreeDocumentsResponseDto ToGetTreeDocumentsResponseDto(this List<DocumentTreeNodeDto> roots) => new() { Roots = roots.Select(ToTreeItem).ToList() };
 
     public static GetFolderDocumentsResponseDto ToGetFolderDocumentsResponseDto(this DocumentFolderViewDto view) => new()

@@ -42,9 +42,17 @@
     <!-- Assistentens postkasse: IMAP og SMTP (services/Mail/) -->
     <PackageReference Include="MailKit" Version="5.0.0" />
 
-    <!-- Teksten i PDF og DOCX og eksport til DOCX (step 25, extensions/DocumentTextExtractor og MarkdownDocxWriter) -->
+    <!-- Teksten i PDF og DOCX og eksport til DOCX (step 25, extensions/DocumentTextExtractor og MarkdownDocxWriter),
+         og eksport til XLSX og PDF (step 55, extensions/MarkdownXlsxWriter og MarkdownPdfWriter) -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+  </ItemGroup>
+
+  <!-- Skrifterne i PDF-eksporten (step 55, extensions/MarkdownPdfWriter): Liberation Sans og Liberation Mono 2.1.5 under SIL Open Font License 1.1
+       (fonts/LICENSE). De ligger i assembly'en, så PDF'en ikke afhænger af skrifter på maskinen (heller ikke i Docker). Licensen følger med i publish. -->
+  <ItemGroup>
+    <EmbeddedResource Include="fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
+    <None Update="fonts/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -181,6 +181,32 @@ public class DocumentsController(IAssistantApiService assistantApi) : Controller
         return File(value.Content, value.ContentType, value.FileName);
     }
 
+    /// <summary>
+    /// Et Markdown-dokument som Word, Excel eller PDF (step 55, format docx, xlsx eller pdf). Streames fra api. Linket bruges af knapperne på filsiden
+    /// og af assistenten (værktøjet Eksportér dokument), så et ukendt format giver 400 her uden at kalde api.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Export(Guid id, string? format, CancellationToken cancellationToken)
+    {
+        if (format is not ("docx" or "xlsx" or "pdf"))
+        {
+            return BadRequest();
+        }
+
+        var download = await assistantApi.OpenDocumentExportAsync(id, format, cancellationToken);
+        switch (download.Outcome)
+        {
+            case ApiOutcome.NotFound:
+                return NotFound();
+            case ApiOutcome.BadRequest:
+                return BadRequest();
+        }
+
+        var value = Value(download);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(value.Content, value.ContentType, value.FileName);
+    }
+
     /// <summary>Omdøb eller flyt en fil (kind=file) eller en mappe (kind=folder).</summary>
     [HttpGet]
     public async Task<IActionResult> Move(Guid id, string? kind, CancellationToken cancellationToken)

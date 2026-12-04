@@ -48,6 +48,10 @@ public partial class AssistantApiService
     public Task<ApiResult<DownloadDto>> OpenDocumentDocxAsync(Guid id, CancellationToken cancellationToken = default) =>
         OpenDownloadAsync($"Documents/ExportDocx/{id}", cancellationToken);
 
+    /// <summary>Et Markdown-dokument som Word, Excel eller PDF (step 55), som OpenDocumentDownloadAsync. BadRequest for et ukendt format og andre filer end .md.</summary>
+    public Task<ApiResult<DownloadDto>> OpenDocumentExportAsync(Guid id, string format, CancellationToken cancellationToken = default) =>
+        OpenDownloadAsync($"Documents/Export/{id}?format={Uri.EscapeDataString(format)}", cancellationToken);
+
     /// <summary>En fil fra api som en stream, der først læses, når den sendes videre (ResponseHeadersRead).</summary>
     private async Task<ApiResult<DownloadDto>> OpenDownloadAsync(string path, CancellationToken cancellationToken)
     {

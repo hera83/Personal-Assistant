@@ -1946,6 +1946,35 @@
         }
       }
     },
+    "/Documents/GetUploadTypes": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetUploadTypesDocumentsResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetUploadTypesDocumentsResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetUploadTypesDocumentsResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/Documents/GetFile/{id}": {
       "get": {
         "tags": [
@@ -2005,6 +2034,53 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/Documents/Export/{id}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResult"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResult"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResult"
+                }
+              }
+            }
           }
         }
       }
@@ -7364,6 +7440,18 @@
           },
           "path": {
             "type": "string"
+          },
+          "convertedFrom": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7844,6 +7932,12 @@
           "displayName": {
             "type": "string"
           },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "arguments": {
             "$ref": "#/components/schemas/JsonElement"
           },
@@ -7875,6 +7969,49 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ConversionItemDto": {
+        "type": "object",
+        "properties": {
+          "convertedFrom": {
+            "type": "string"
+          },
+          "originalFileName": {
+            "type": "string"
+          },
+          "originalVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "originalVersionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "convertedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -11271,6 +11408,16 @@
               "string"
             ],
             "format": "int32"
+          },
+          "conversion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConversionItemDto"
+              }
+            ]
           }
         }
       },
@@ -12035,6 +12182,28 @@
           },
           "requiresAddress": {
             "type": "boolean"
+          }
+        }
+      },
+      "GetUploadTypesDocumentsResponseDto": {
+        "type": "object",
+        "properties": {
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxUploadBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "description": {
+            "type": "string"
           }
         }
       },
@@ -13605,6 +13774,18 @@
           },
           "path": {
             "type": "string"
+          },
+          "convertedFrom": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -16501,6 +16682,18 @@
           },
           "path": {
             "type": "string"
+          },
+          "convertedFrom": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -16,8 +16,19 @@ marked.use({
   }
 });
 
+// Et link til et dokument som Word, Excel eller PDF (step 55, værktøjet Eksportér dokument giver /Documents/Export/<id>?format=pdf).
+// Det er et relativt link til appen selv og hentes som en fil med navnet fra api i stedet for at åbne en tom fane.
+const EXPORT_LINK = /^\/Documents\/(?:Export\/[0-9a-f-]{36}\?format=(?:docx|xlsx|pdf)|ExportDocx\/[0-9a-f-]{36})$/i;
+
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A' && node.hasAttribute('href')) {
+    if (EXPORT_LINK.test(node.getAttribute('href'))) {
+      node.setAttribute('download', '');
+      node.removeAttribute('target');
+      node.removeAttribute('rel');
+      return;
+    }
+
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   }
