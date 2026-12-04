@@ -21,6 +21,7 @@ using api.Repositories.TaskItems.Interfaces;
 using api.Repositories.ToolPermissions.Interfaces;
 using api.Repositories.TranscriptSegments.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
+using api.Repositories.WorkFiles.Interfaces;
 
 namespace api.Managers.UserData;
 
@@ -50,7 +51,8 @@ public class UserDataManager(
     INotificationSettingRepository notificationSettings,
     IKnownUserRepository knownUsers,
     IMailboxRepository mailboxes,
-    IMailMessageRepository mailMessages) : IUserDataManager
+    IMailMessageRepository mailMessages,
+    IWorkFileRepository workFiles) : IUserDataManager
 {
     public async Task<DeletedUserDataDto> DeleteAllAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -60,6 +62,9 @@ public class UserDataManager(
         // Postkassen er stadig Systemets afsender, til en administrator vælger en ny ejer.
         result.Deleted["MailboxOwner"] = await mailboxes.ClearOwnerAsync(userId, cancellationToken);
         result.Deleted["MailMessages"] = await mailMessages.DeleteAllForUserAsync(userId, cancellationToken);
+
+        // Assistentens arbejdsmappe (step 52): rækkerne og filerne i app_files/Workspace/.
+        result.Deleted["WorkFiles"] = await workFiles.DeleteAllForUserAsync(userId, cancellationToken);
 
         // Notifikationer, enheder med push, påmindelser, indstillingerne for notifikationer og brugeren som kendt bruger (step 19).
         result.Deleted["Notifications"] = await notifications.DeleteAllForUserAsync(userId, cancellationToken);

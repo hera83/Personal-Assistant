@@ -44,6 +44,8 @@ using api.Managers.UserData;
 using api.Managers.UserData.Interfaces;
 using api.Managers.WebSearch;
 using api.Managers.WebSearch.Interfaces;
+using api.Managers.Workspace;
+using api.Managers.Workspace.Interfaces;
 using api.Repositories.AiServerModels;
 using api.Repositories.AiServerModels.Interfaces;
 using api.Repositories.AiServers;
@@ -104,6 +106,8 @@ using api.Repositories.UserSettings;
 using api.Repositories.UserSettings.Interfaces;
 using api.Repositories.WebSearchProviders;
 using api.Repositories.WebSearchProviders.Interfaces;
+using api.Repositories.WorkFiles;
+using api.Repositories.WorkFiles.Interfaces;
 using api.Services.KoboldCpp;
 using api.Services.LiteLlm;
 using api.Services.LlamaCpp;
@@ -163,6 +167,7 @@ using api.Tools.TaskCreating;
 using api.Tools.TranscriptReading;
 using api.Tools.WebReading;
 using api.Tools.WebSearching;
+using api.Tools.Workspace;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -303,6 +308,7 @@ builder.Services.AddScoped<INotificationSettingRepository, NotificationSettingRe
 builder.Services.AddScoped<IMailboxRepository, MailboxRepository>();
 builder.Services.AddScoped<IMailMessageRepository, MailMessageRepository>();
 builder.Services.AddScoped<ICalendarEventRepository, CalendarEventRepository>();
+builder.Services.AddScoped<IWorkFileRepository, WorkFileRepository>();
 
 // Managers
 builder.Services.AddScoped<IUserDataManager, UserDataManager>();
@@ -322,6 +328,7 @@ builder.Services.AddScoped<IProjectManager, ProjectManager>();
 builder.Services.AddScoped<INotificationManager, NotificationManager>();
 builder.Services.AddScoped<IMailManager, MailManager>();
 builder.Services.AddScoped<IEmbeddingManager, EmbeddingManager>();
+builder.Services.AddScoped<IWorkspaceManager, WorkspaceManager>();
 
 // Eksterne services
 // Søgetjenesten til websøgning (connections.md): adressen gives med ved hvert kald, kort connect-timeout og ingen redirects (regel 7 og 11).
@@ -438,6 +445,7 @@ builder.Services.AddScoped<ITool, FreeTimeFindingTool>();
 builder.Services.AddScoped<ITool, CalendarEventCreatingTool>();
 builder.Services.AddScoped<ITool, CalendarEventUpdatingTool>();
 builder.Services.AddScoped<ITool, CalendarEventDeletingTool>();
+builder.Services.AddScoped<ITool, WorkspaceTool>();
 // Værktøjerne fra eksterne MCP-servere bygges ud fra databasen (tools/Mcp/).
 builder.Services.AddScoped<IToolSource, McpToolSource>();
 builder.Services.AddScoped<ToolRegistry>();
@@ -455,6 +463,7 @@ builder.Services.AddHostedService<LiveSuggestionWorker>();
 builder.Services.AddHostedService<NotificationWorker>();
 builder.Services.AddHostedService<MailWorker>();
 builder.Services.AddHostedService<EmbeddingWorker>();
+builder.Services.AddHostedService<WorkspaceCleanupWorker>();
 
 var app = builder.Build();
 

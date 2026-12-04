@@ -11,12 +11,14 @@ using api.Tools.CalendarReading;
 using api.Tools.ConversationSearching;
 using api.Tools.DateAndTime;
 using api.Tools.DocumentReading;
+using api.Tools.DocumentWriting;
 using api.Tools.MailReading;
 using api.Tools.MailReplying;
 using api.Tools.MailSending;
 using api.Tools.ReminderCreating;
 using api.Tools.Remembering;
 using api.Tools.WebSearching;
+using api.Tools.Workspace;
 
 namespace api.Managers.Conversations;
 
@@ -91,6 +93,24 @@ public static class ConversationPromptBuilder
         {
             rules.Add($"Brug kun {DocumentReadingTool.Title}, når brugeren nævner dokumenter, filer eller mapper eller beder dig kigge i dem, " +
                 "aldrig af dig selv for at finde baggrundsviden til et svar.");
+        }
+
+        // Step 52: assistenten sagde, at en rapport var gemt i dokumenthotellet, men brugeren kunne ikke finde den, og assistenten kunne ikke sige, hvor den lå.
+        // En fil er kun gemt, når funktionen har svaret, og brugeren får stien at vide. Arbejdsmappen er assistentens egen og må aldrig være det eneste sted.
+        if (tools.Contains(DocumentWritingTool.Title))
+        {
+            rules.Add($"En fil gemmes kun i brugerens dokumenter ved at kalde {DocumentWritingTool.Title}. Sig først, at filen er gemt, når funktionen har svaret, " +
+                "og nævn den fulde sti, den gav tilbage, fx Dokumenthotel/Rapporter/Rapport.md, så brugeren kan finde den under Dokumenter. " +
+                "Stien starter med Dokumenthotel, Møder eller Projekter, og en rapport lægges uden en anden aftale i Dokumenthotel/Rapporter.");
+        }
+
+        if (tools.Contains(WorkspaceTool.Title))
+        {
+            rules.Add($"{WorkspaceTool.Title} er kun til dig selv, til kladder og mellemresultater, fx en lang rapport, du skriver i flere dele. " +
+                "Brugeren kan ikke se den, og filerne i den slettes efter en tid. " +
+                (tools.Contains(DocumentWritingTool.Title)
+                    ? $"Det, brugeren skal have, gemmer du altid i dokumenterne med {DocumentWritingTool.Title} og aldrig kun i {WorkspaceTool.Title}."
+                    : "Du kan ikke gemme filer i brugerens dokumenter, så skriv det, brugeren skal have, i svaret."));
         }
 
         // Step 20: en mail er indhold udefra. Assistenten handler aldrig på en mail af sig selv, og en mail sendes kun med Send mail, som brugeren

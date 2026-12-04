@@ -3,7 +3,7 @@
 **Formål:** Sletter alle data, der tilhører en bruger, på tværs af repositories. Bruges, når en bruger slettes i web.
 **Brug det når:** en bruger skal slettes helt.
 **Brug det ikke til:** at slette enkelte ting (det gør hvert område selv).
-**Repositories:** `IMailboxRepository`, `IMailMessageRepository`, `INotificationRepository`, `IPushDeviceRepository`, `IReminderRepository`, `ICalendarEventRepository`, `INotificationSettingRepository`, `IKnownUserRepository`, `IProjectRepository`, `IMemoryItemRepository`, `IConversationRepository`, `IToolPermissionRepository`, `IUserSettingRepository`, `IAvatarRepository`, `IMeetingRepository`, `ITranscriptSegmentRepository`, `IMeetingReportRepository`, `ITaskItemRepository`, `IDeliverableRepository`, `IDocumentFileRepository` og `IDocumentFolderRepository`. Hvert step, der laver en tabel med `UserId` eller gemmer filer for brugeren, tilføjer sit repository her.
+**Repositories:** `IMailboxRepository`, `IMailMessageRepository`, `IWorkFileRepository`, `INotificationRepository`, `IPushDeviceRepository`, `IReminderRepository`, `ICalendarEventRepository`, `INotificationSettingRepository`, `IKnownUserRepository`, `IProjectRepository`, `IMemoryItemRepository`, `IConversationRepository`, `IToolPermissionRepository`, `IUserSettingRepository`, `IAvatarRepository`, `IMeetingRepository`, `ITranscriptSegmentRepository`, `IMeetingReportRepository`, `ITaskItemRepository`, `IDeliverableRepository`, `IDocumentFileRepository` og `IDocumentFolderRepository`. Hvert step, der laver en tabel med `UserId` eller gemmer filer for brugeren, tilføjer sit repository her.
 
 ## Metoder
 | Metode | Beskrivelse |
@@ -15,6 +15,7 @@
 |---|---|---|
 | `MailboxOwner` (postkassen mister brugeren som ejer, men er stadig **Systemets afsender**) | `IMailboxRepository.ClearOwnerAsync` | 20 |
 | `MailMessages` (de hentede mails og deres rækker i søgeindekset; intet slettes på mailserveren) | `IMailMessageRepository.DeleteAllForUserAsync` | 20 |
+| `WorkFiles` (assistentens arbejdsmappe: rækkerne og filerne i `app_files/Workspace/`) | `IWorkFileRepository.DeleteAllForUserAsync` | 52 |
 | `Notifications` (notifikationerne, også dem, der er delt ud til en administrator) | `INotificationRepository.DeleteAllForUserAsync` | 19 |
 | `PushDevices` (enhederne med push og deres abonnementer) | `IPushDeviceRepository.DeleteAllForUserAsync` | 19 |
 | `Reminders` (påmindelserne) | `IReminderRepository.DeleteAllForUserAsync` | 19 |

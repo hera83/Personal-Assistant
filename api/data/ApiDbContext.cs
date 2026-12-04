@@ -51,6 +51,7 @@ public class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbContext(op
     public DbSet<MemoryItemEmbedding> MemoryItemEmbeddings => Set<MemoryItemEmbedding>();
     public DbSet<ConversationEmbedding> ConversationEmbeddings => Set<ConversationEmbedding>();
     public DbSet<MailMessageEmbedding> MailMessageEmbeddings => Set<MailMessageEmbedding>();
+    public DbSet<WorkFile> WorkFiles => Set<WorkFile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
