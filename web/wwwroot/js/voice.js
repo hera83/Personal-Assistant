@@ -90,8 +90,14 @@ export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeech
     onPlaybackEnd?.();
   });
 
+  // Oplæsningen af et dokument (step 56) har sin egen kø, så et svar kan læses op imellem uden at blande sig med den. Den tæller med, når
+  // taleregistreringen og ekko-filteret skal vide, om assistentens stemme kan høres.
+  const reading = createPlayback(ensureContext, () => {
+    tailUntil = performance.now() + PLAYBACK_TAIL_MS;
+  });
+
   // Assistentens stemme kan høres i rummet: der er lyd i højttaleren nu, eller den er lige holdt op.
-  const isPlaying = () => playback.playing || performance.now() < tailUntil;
+  const isPlaying = () => playback.playing || reading.playing || performance.now() < tailUntil;
 
   async function start(deviceId) {
     if (microphone) return;
@@ -135,6 +141,8 @@ export function createVoice({ onSpeechStart, onAudioFrame, onSpeechEnd, onSpeech
     resumePlayback: () => playback.resume(),
     // api sagde, at den seneste ytring var ekko: tærsklen under oplæsning hæves over den.
     markEcho: () => detector.markEcho(),
+    // Køen til oplæsningen af et dokument (step 56, js/read-aloud.js): extend, play, end, mark, pause, resume og stop.
+    reading,
     get listening() {
       return microphone !== null;
     },

@@ -6,7 +6,6 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Infrastructure.Connections;
 using api.Managers.Conversations.Dtos;
-using api.Repositories.UserSettings;
 
 namespace api.Managers.Conversations;
 
@@ -343,33 +342,8 @@ public partial class ConversationManager
     }
 
     /// <summary>Serveren og stemmen til oplæsning: rollen Tale ud med brugerens stemme og hastighed. null, når der ingen er.</summary>
-    private async Task<SpeechTarget?> SpeechTargetAsync(Guid userId, CancellationToken cancellationToken)
-    {
-        var selection = await modelRoles.GetSelectionAsync(AiModelRoles.SpeechOut, cancellationToken);
-        if (selection is null || !selection.ServerIsActive)
-        {
-            return null;
-        }
-
-        var adapter = adapters.Get(selection.ServerType);
-        if (!adapter.CapabilitiesFor(selection.ServerCapabilities).HasFlag(AiServerCapabilities.TextToSpeech))
-        {
-            return null;
-        }
-
-        // Brugerens egen stemme bruges, når den stadig er aktiveret på samme server. Ellers rollens.
-        var settings = await userSettings.GetAsync(userId, cancellationToken);
-        var voice = selection.ModelName;
-        if (!string.IsNullOrWhiteSpace(settings.Voice) && settings.Voice != voice &&
-            await aiServerModels.FindAsync(selection.AiServerId, settings.Voice, cancellationToken) is { } chosen &&
-            chosen.Capabilities.Contains(AiModelCapabilities.Speech))
-        {
-            voice = chosen.Name;
-        }
-
-        return new SpeechTarget(adapter, Connection(selection), voice,
-            Math.Clamp(settings.SpeechRate, UserSettingDefaults.MinSpeechRate, UserSettingDefaults.MaxSpeechRate));
-    }
+    private Task<SpeechTarget?> SpeechTargetAsync(Guid userId, CancellationToken cancellationToken) =>
+        SpeechTargets.ResolveAsync(userId, modelRoles, adapters, userSettings, aiServerModels, cancellationToken);
 
     private static string ConfirmationQuestion(string description) =>
         $"Jeg skal have din godkendelse: {description.Trim().TrimEnd('.')}. Sig ja eller nej.";
@@ -377,6 +351,4 @@ public partial class ConversationManager
     /// <summary>I et møde: handlingen skal godkendes på skærmen af den, der ejer mødet (step 15).</summary>
     private static string ScreenConfirmationMessage(string description) =>
         $"{description.Trim().TrimEnd('.')} skal godkendes på skærmen.";
-
-    private sealed record SpeechTarget(IAiServerAdapter Adapter, AiServerConnection Connection, string Voice, double Rate);
 }

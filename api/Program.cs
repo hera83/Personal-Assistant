@@ -44,6 +44,8 @@ using api.Managers.UserData;
 using api.Managers.UserData.Interfaces;
 using api.Managers.WebSearch;
 using api.Managers.WebSearch.Interfaces;
+using api.Managers.ReadAloud;
+using api.Managers.ReadAloud.Interfaces;
 using api.Managers.Workspace;
 using api.Managers.Workspace.Interfaces;
 using api.Repositories.AiServerModels;
@@ -147,6 +149,7 @@ using api.Tools.DocumentDeleting;
 using api.Tools.DocumentExporting;
 using api.Tools.DocumentMoving;
 using api.Tools.DocumentReading;
+using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
 using api.Tools.FreeTimeFinding;
 using api.Tools.Mcp;
@@ -244,6 +247,9 @@ builder.Services.AddSingleton<PromptPrimeCache>();
 // De åbne forbindelser på realtidskanalen pr. bruger (infrastructure/Realtime/), så baggrundsjob kan sende til brugerens sider (step 17).
 builder.Services.AddSingleton<RealtimeConnections>();
 
+// Svaret på realtidskanalen i dette scope, så værktøjet Læs dokument op kan nå forbindelsens oplæsning (infrastructure/Realtime/, step 56).
+builder.Services.AddScoped<RealtimeAnswerContext>();
+
 // Opdelingen af mødets lyd i ytringer (infrastructure/Meetings/, step 33): Silero VAD, når modelfilen er hentet, ellers opdeling efter lydniveau.
 builder.Services.AddSingleton<MeetingSegmenters>();
 
@@ -330,6 +336,7 @@ builder.Services.AddScoped<INotificationManager, NotificationManager>();
 builder.Services.AddScoped<IMailManager, MailManager>();
 builder.Services.AddScoped<IEmbeddingManager, EmbeddingManager>();
 builder.Services.AddScoped<IWorkspaceManager, WorkspaceManager>();
+builder.Services.AddScoped<IReadAloudManager, ReadAloudManager>();
 
 // Eksterne services
 // Søgetjenesten til websøgning (connections.md): adressen gives med ved hvert kald, kort connect-timeout og ingen redirects (regel 7 og 11).
@@ -448,6 +455,7 @@ builder.Services.AddScoped<ITool, CalendarEventCreatingTool>();
 builder.Services.AddScoped<ITool, CalendarEventUpdatingTool>();
 builder.Services.AddScoped<ITool, CalendarEventDeletingTool>();
 builder.Services.AddScoped<ITool, WorkspaceTool>();
+builder.Services.AddScoped<ITool, DocumentReadingAloudTool>();
 // Værktøjerne fra eksterne MCP-servere bygges ud fra databasen (tools/Mcp/).
 builder.Services.AddScoped<IToolSource, McpToolSource>();
 builder.Services.AddScoped<ToolRegistry>();

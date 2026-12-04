@@ -37,4 +37,13 @@ public class IncomingMessageDto
 
     /// <summary>Mødet til meeting_start (step 15).</summary>
     public Guid? MeetingId { get; set; }
+
+    /// <summary>read_aloud_control og read_aloud_played: oplæsningen, beskeden gælder (step 56).</summary>
+    public Guid? ReadId { get; set; }
+
+    /// <summary>read_aloud_control: pause, resume eller stop.</summary>
+    public string? Action { get; set; }
+
+    /// <summary>read_aloud_played: sætningen (0-baseret), browseren har spillet færdig.</summary>
+    public int? Index { get; set; }
 }

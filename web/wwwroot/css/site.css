@@ -493,6 +493,20 @@ progress.progress::-moz-progress-bar { background: var(--primary); border-radius
 /* Mens et kort venter på brugeren, tænker assistenten ikke: prikkerne og statussen skjules. */
 .msg-bubble:has(.confirm-card:not([data-closed])) .thinking { display: none; }
 
+/* Oplæsningen af et dokument (step 56): kortet står i samtalen på linje med assistentens svar (js/read-aloud.js). */
+.read-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; max-width: min(46rem, calc(100% - 3rem)); margin-left: 3rem; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.read-card-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.read-card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 50%; background: var(--primary-soft); color: var(--primary-soft-text); }
+.read-card-text { display: flex; flex-direction: column; min-width: 0; }
+.read-card-label { font-size: .75rem; font-weight: 600; color: var(--text-muted); }
+.read-card-title { font-weight: 600; overflow-wrap: anywhere; }
+.read-card-path { font-size: .8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.read-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.read-card-count { font-size: .85rem; color: var(--text-muted); }
+.read-card-error { margin: 0; font-size: .9rem; color: var(--danger); }
+.read-card[data-state="paused"] .read-card-icon, .read-card[data-state="stopped"] .read-card-icon, .read-card[data-state="error"] .read-card-icon { background: var(--surface-2); color: var(--text-muted); }
+.read-card[data-state="finished"] .read-card-icon { color: var(--success); }
+
 /* Indstillinger → Funktioner */
 .function-list { display: flex; flex-direction: column; }
 .function-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }

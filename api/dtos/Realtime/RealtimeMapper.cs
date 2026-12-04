@@ -1,4 +1,5 @@
 using api.Data.Models;
+using api.Infrastructure.Realtime;
 using api.Managers.Conversations;
 using api.Managers.Conversations.Dtos;
 using api.Managers.MeetingReports.Dtos;
@@ -287,4 +288,38 @@ public static class RealtimeMapper
     };
 
     public static NotificationCountMessageDto ToNotificationCountMessageDto(int unreadCount) => new() { UnreadCount = unreadCount };
+
+    /// <summary>En hændelse fra oplæsningen af et dokument som besked til klienten (step 56). Lyden sendes som binære rammer.</summary>
+    public static object ToRealtimeMessageDto(this ReadAloudEvent readAloudEvent) => readAloudEvent.Kind switch
+    {
+        ReadAloudEventKind.Start => new ReadAloudStartMessageDto
+        {
+            ReadId = readAloudEvent.ReadId,
+            FileId = readAloudEvent.FileId,
+            Path = readAloudEvent.Path,
+            Title = readAloudEvent.Name,
+            Sentences = readAloudEvent.Sentences
+        },
+        ReadAloudEventKind.Progress => new ReadAloudProgressMessageDto
+        {
+            ReadId = readAloudEvent.ReadId,
+            Index = readAloudEvent.Index,
+            Sentences = readAloudEvent.Sentences,
+            State = readAloudEvent.State
+        },
+        ReadAloudEventKind.End => new ReadAloudEndMessageDto
+        {
+            ReadId = readAloudEvent.ReadId,
+            Reason = readAloudEvent.Reason,
+            Message = readAloudEvent.Message
+        },
+        ReadAloudEventKind.AudioStart => new AudioStartMessageDto
+        {
+            ReadId = readAloudEvent.ReadId,
+            Index = readAloudEvent.Index,
+            SampleRate = readAloudEvent.SampleRate
+        },
+        ReadAloudEventKind.AudioEnd => new AudioEndMessageDto { ReadId = readAloudEvent.ReadId, Index = readAloudEvent.Index },
+        _ => throw new InvalidOperationException("Lyd sendes som binære rammer og ikke som JSON.")
+    };
 }

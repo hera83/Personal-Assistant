@@ -12,6 +12,7 @@ using api.Tools.ConversationSearching;
 using api.Tools.DateAndTime;
 using api.Tools.DocumentExporting;
 using api.Tools.DocumentReading;
+using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
 using api.Tools.MailReading;
 using api.Tools.MailReplying;
@@ -116,6 +117,15 @@ public static class ConversationPromptBuilder
                     ? $"Er indholdet nyt, så gem det først som et Markdown-dokument med {DocumentWritingTool.Title}, og eksportér det bagefter. "
                     : string.Empty) +
                 $"Sig først, at filen er klar, når {DocumentExportingTool.Title} har svaret, og lov aldrig en Word-, Excel- eller PDF-fil uden at have kaldt den.");
+        }
+
+        // Step 56: et dokument læses kun op med Læs dokument op. Teksten går aldrig til modellen, så modellen må ikke selv læse det op i sit svar,
+        // og den må først sige, at oplæsningen er startet, når funktionen har svaret (samme mønster som step 19, 52 og 55).
+        if (tools.Contains(DocumentReadingAloudTool.Title))
+        {
+            rules.Add($"Beder brugeren dig læse et dokument op, så start oplæsningen med {DocumentReadingAloudTool.Title}, og sig først, at den er startet, " +
+                "når funktionen har svaret. Læs aldrig selv dokumentets tekst op i dit svar. Beder brugeren om pause, at fortsætte eller at stoppe, " +
+                $"mens et dokument læses op, så brug {DocumentReadingAloudTool.Title} til det, og svar kort.");
         }
 
         if (tools.Contains(WorkspaceTool.Title))

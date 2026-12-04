@@ -12,6 +12,7 @@ using api.Infrastructure.Realtime;
 using api.Managers.Conversations;
 using api.Managers.Conversations.Dtos;
 using api.Managers.Conversations.Interfaces;
+using api.Managers.ReadAloud.Interfaces;
 using api.Tools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,8 @@ namespace api.Controllers;
 /// <summary>
 /// Realtidskanalen (WebSocket) mellem web og api. Protokollen står i api/.claude/CLAUDE.md under Realtidsprotokol.
 /// Hver beskedtype går til højst én manager: user_message, speech_end, cancel, interrupt, warmup, voice_start og confirmation_response
-/// går til samtalemotoren (IConversationManager), og møderne (meeting_*) til møde-manageren (RealtimeController.Meetings.cs). Et svar, en ytring og en opvarmning kører i baggrunden i deres eget scope, så
+/// går til samtalemotoren (IConversationManager), møderne (meeting_*) til møde-manageren (RealtimeController.Meetings.cs), og oplæsningen af
+/// dokumenter (read_aloud_*, step 56) til forbindelsens ReadAloudSession, som laver lyden med IReadAloudManager. Et svar, en ytring og en opvarmning kører i baggrunden i deres eget scope, så
 /// beskedløkken kan modtage cancel og lyd imens. Lyd (PCM16 i 16 kHz) mellem speech_start og speech_end samles i hukommelsen og
 /// gemmes aldrig (step 12). Skjult i OpenAPI, fordi Swagger UI ikke kan bruge WebSockets.
 /// </summary>
@@ -39,7 +41,7 @@ public partial class RealtimeController(
     IConfiguration configuration,
     ILogger<RealtimeController> logger) : ControllerBase
 {
-    public const int ProtocolVersion = 6;
+    public const int ProtocolVersion = 7;
     public const int MaxMessageBytes = 64 * 1024;
 
     /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>
@@ -88,6 +90,18 @@ public partial class RealtimeController(
 
         // Mødet, forbindelsen optager (step 15). Mens det findes, hører lyden fra mikrofonen til mødet og ikke til en ytring.
         MeetingSession? meeting = null;
+
+        // Oplæsningen af et dokument (step 56). Den hører til forbindelsen og stopper, når den lukkes, eller et møde begynder at optage.
+        await using var readAloud = new ReadAloudSession(
+            readAloudEvent => readAloudEvent.Kind == ReadAloudEventKind.Audio
+                ? channel.SendAsync(readAloudEvent.Audio, WebSocketMessageType.Binary, cancellationToken)
+                : channel.SendJsonAsync(readAloudEvent.ToRealtimeMessageDto(), cancellationToken),
+            (text, token) => SynthesizeSentenceAsync(userId, text, token),
+            assistantSpeech,
+            configuration.GetValue("ReadAloud:SentencesAhead", ReadAloudSession.DefaultSentencesAhead),
+            () => meeting is not null,
+            logger,
+            cancellationToken);
 
         // Ytringen, der optages lige nu (mellem speech_start og speech_end), og samtalen, den hører til.
         MemoryStream? utterance = null;
@@ -163,12 +177,25 @@ public partial class RealtimeController(
                     case RealtimeMessageTypes.UserMessage:
                         var typed = turns.Begin(cancellationToken);
                         turns.Attach(typed, AnswerAsync(channel, userId, isAdmin, message.ConversationId, message.Text ?? string.Empty, message.AttachmentIds,
-                            new VoiceOptionsDto { Speak = message.Speak == true }, message.ProjectId, confirmations, assistantSpeech, typed.Token,
+                            new VoiceOptionsDto { Speak = message.Speak == true }, message.ProjectId, confirmations, assistantSpeech, readAloud, typed.Token,
                             cancellationToken));
                         break;
                     case RealtimeMessageTypes.Cancel:
                     case RealtimeMessageTypes.Interrupt:
+                        // Stop gælder svaret. En oplæsning af et dokument har sine egne knapper (read_aloud_control).
                         turns.CancelAll();
+                        break;
+                    case RealtimeMessageTypes.ReadAloudControl when message.ReadId is { } readId && ParseReadAloudAction(message.Action) is { } action:
+                        await readAloud.ControlAsync(action, readId);
+                        break;
+                    case RealtimeMessageTypes.ReadAloudControl:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("read_aloud_control skal have readId og action (pause, resume eller stop)."), cancellationToken);
+                        break;
+                    case RealtimeMessageTypes.ReadAloudPlayed when message.ReadId is { } playedId && message.Index is { } playedIndex:
+                        await readAloud.PlayedAsync(playedId, playedIndex);
+                        break;
+                    case RealtimeMessageTypes.ReadAloudPlayed:
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("read_aloud_played skal have readId og index."), cancellationToken);
                         break;
                     case RealtimeMessageTypes.ConfirmationResponse:
                         if (message.CallId is { } callId && confirmations.TryRemove(callId, out var pending))
@@ -206,6 +233,9 @@ public partial class RealtimeController(
                             {
                                 await meeting.DisposeAsync();
                             }
+
+                            // Et møde optages ikke, mens et dokument læses op på samme forbindelse.
+                            await readAloud.StopAsync();
 
                             meeting = new MeetingSession(this, channel, userId, isAdmin, meetingId, confirmations, cancellationToken);
                             if (!await meeting.StartAsync())
@@ -315,26 +345,37 @@ public partial class RealtimeController(
             lastTranscribed = transcribed.Task;
             var turn = turns.Begin(cancellationToken);
             turns.Attach(turn, SpeechTurnAsync(channel, userId, isAdmin, pcm, playback, conversationId, projectId, turn, turns, previousTranscribed,
-                transcribed, confirmations, assistantSpeech, cancellationToken));
+                transcribed, confirmations, assistantSpeech, readAloud, cancellationToken));
         }
     }
 
-    /// <summary>Streamer svaret på en besked. Kaster aldrig: fejl sendes som error (afvigelsen i api/.claude/CLAUDE.md).</summary>
+    /// <summary>
+    /// Streamer svaret på en besked. Kaster aldrig: fejl sendes som error (afvigelsen i api/.claude/CLAUDE.md). Svaret og forbindelsens oplæsning
+    /// (step 56) deler lyden: når svaret begynder at læse op, venter det på, at sætningen fra oplæsningen er sendt, og oplæsningen holder pause.
+    /// Værktøjet Læs dokument op når oplæsningen gennem RealtimeAnswerContext i svarets scope.
+    /// </summary>
     private async Task AnswerAsync(RealtimeChannel channel, Guid userId, bool isAdmin, Guid? conversationId, string text, IReadOnlyList<Guid>? attachmentIds,
         VoiceOptionsDto voice, Guid? projectId, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech,
-        CancellationToken answerToken, CancellationToken connectionToken)
+        ReadAloudSession readAloud, CancellationToken answerToken, CancellationToken connectionToken)
     {
         Guid? messageId = null;
+        var answerKey = new object();
         var timeout = ToolSettings.From(configuration).ConfirmationTimeout;
         Task<bool> ConfirmAsync(ToolConfirmationDto request, CancellationToken token) =>
             ConfirmToolCallAsync(channel, confirmations, request, timeout, token, connectionToken);
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<RealtimeAnswerContext>().Set(readAloud, answerKey, voice.Speak);
             var conversationManager = scope.ServiceProvider.GetRequiredService<IConversationManager>();
             await foreach (var conversationEvent in conversationManager.SendMessageAsync(userId, conversationId, text, attachmentIds, ConfirmAsync, voice, projectId, answerToken))
             {
                 messageId = conversationEvent.AssistantMessageId ?? messageId;
+                if (conversationEvent.Kind == ConversationEventKind.AudioStart)
+                {
+                    await readAloud.BeginAnswerAudioAsync(answerKey, answerToken);
+                }
+
                 if (conversationEvent.Kind == ConversationEventKind.Audio)
                 {
                     // Sætningen, der læses op, huskes til ekko-filteret (step 27).
@@ -349,6 +390,10 @@ public partial class RealtimeController(
                 }
 
                 await channel.SendJsonAsync(conversationEvent.ToRealtimeMessageDto(), connectionToken);
+                if (conversationEvent.Kind == ConversationEventKind.AudioEnd)
+                {
+                    readAloud.EndAnswer(answerKey);
+                }
             }
         }
         catch (OperationCanceledException) when (answerToken.IsCancellationRequested)
@@ -364,7 +409,28 @@ public partial class RealtimeController(
         {
             await SendErrorAsync(channel, RealtimeMessageTypes.UserMessage, messageId, ex, isAdmin, connectionToken);
         }
+        finally
+        {
+            // En oplæsning, svaret startede eller fortsatte, går i gang nu, og lyden er fri igen.
+            readAloud.EndAnswer(answerKey);
+        }
     }
+
+    /// <summary>Lyden til én sætning i en oplæsning (step 56), i sit eget scope. null, når rollen Tale ud ikke kan bruges.</summary>
+    private async Task<ReadAloudAudio?> SynthesizeSentenceAsync(Guid userId, string text, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var audio = await scope.ServiceProvider.GetRequiredService<IReadAloudManager>().SynthesizeAsync(userId, text, cancellationToken);
+        return audio is null ? null : new ReadAloudAudio(audio.SampleRate, audio.Pcm16);
+    }
+
+    private static ReadAloudAction? ParseReadAloudAction(string? action) => action?.Trim().ToLowerInvariant() switch
+    {
+        "pause" => ReadAloudAction.Pause,
+        "resume" => ReadAloudAction.Resume,
+        "stop" => ReadAloudAction.Stop,
+        _ => null
+    };
 
     /// <summary>
     /// En ytring, der bliver til en ny besked: tale ind, transcript_final og så svaret, som læses op. Ytringerne transskriberes i
@@ -375,7 +441,8 @@ public partial class RealtimeController(
     /// </summary>
     private async Task SpeechTurnAsync(RealtimeChannel channel, Guid userId, bool isAdmin, byte[] pcm, bool playback, Guid? conversationId, Guid? projectId,
         AnswerTurn turn, AnswerTurns turns, Task previousTranscribed, TaskCompletionSource transcribed,
-        ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech, CancellationToken connectionToken)
+        ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech, ReadAloudSession readAloud,
+        CancellationToken connectionToken)
     {
         var answerToken = turn.Token;
         TranscriptionResultDto transcript;
@@ -434,7 +501,7 @@ public partial class RealtimeController(
         }
 
         await AnswerAsync(channel, userId, isAdmin, conversationId, transcript.Text, null, new VoiceOptionsDto { Speak = true, Spoken = true },
-            projectId, confirmations, assistantSpeech, answerToken, connectionToken);
+            projectId, confirmations, assistantSpeech, readAloud, answerToken, connectionToken);
     }
 
     /// <summary>

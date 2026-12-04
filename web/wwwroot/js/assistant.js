@@ -8,8 +8,12 @@
 // svarer, stopper afspilningen med det samme, og svaret stoppes med interrupt. Kun tale gør det: et klik eller et fjernsyn bliver
 // aldrig til en ytring (js/speech-detection.js). Venter et kald på godkendelse, er ytringen svaret på det (ja eller nej).
 // Projekter (step 18): en ny samtale fra projektsiden sender projectId med den første besked eller ytring (data-project-id).
+// Oplæsning af dokumenter (step 56): beder brugeren assistenten læse et dokument op, kommer read_aloud_start, og kortet med fremdriften og
+// knapperne Pause, Fortsæt og Stop står i samtalen (js/read-aloud.js). Sætningernes lyd har readId på audio_start og audio_end og spilles i
+// sin egen kø. Lyden holdes tilbage, mens et svar læses op, og mens brugeren taler. Siger brugeren noget, sættes oplæsningen på pause.
 // Al tekst fra serveren sættes med textContent eller renses, før den vises.
 import { connectRealtime } from './realtime.js';
+import { createReadAloud } from './read-aloud.js';
 import { renderMarkdown } from './markdown.js';
 import { currentAvatarUrl, setAvatar } from './appearance.js';
 import { postJson, requestToken } from './api.js';
@@ -150,6 +154,13 @@ function start(root) {
   let bargeTimer = 0;
   const BARGE_TIMEOUT_MS = 20000;
   const NO_WORDS_REASONS = ['echo', 'not_danish', 'repeats', 'credit', 'no_speech'];
+  // Oplæsningen af et dokument (step 56): de binære rammer hører til svaret ('answer'), til oplæsningen ('reading') eller til en sætning,
+  // kortet ikke spiller ('skip'). Startede eller fortsatte et svar oplæsningen, venter lyden, til svaret er læst op (readTurn), højst
+  // READ_TURN_WAIT_MS efter svaret, hvis der ingen lyd kommer.
+  let audioRoute = null;
+  let readTurn = null;
+  let readTurnTimer = 0;
+  const READ_TURN_WAIT_MS = 8000;
 
   const voice = createVoice({
     onSpeechStart: speechStarted,
@@ -164,6 +175,15 @@ function start(root) {
       audioFor = null;
       update();
     }
+  });
+
+  const readAloud = createReadAloud({
+    log,
+    send: (message) => channel.send(message),
+    player: voice.reading,
+    ensureContext: voice.ensureContext,
+    documentUrl,
+    focusFallback: input
   });
 
   const channel = connectRealtime({
@@ -186,6 +206,9 @@ function start(root) {
       utteranceOpen = false;
       endBarge(false);
       stopSpeaking();
+      audioRoute = null;
+      releaseReadTurn();
+      readAloud.disconnect();
       if (answer) failAnswer({ message: 'Forbindelsen til serveren blev afbrudt.' });
       idle = 'offline';
       update();
@@ -195,7 +218,8 @@ function start(root) {
       update();
     },
     onAudio(buffer) {
-      if (audioFor !== null) voice.playAudio(buffer);
+      if (audioRoute === 'reading') readAloud.audio(buffer);
+      else if (audioRoute !== 'skip' && audioFor !== null) voice.playAudio(buffer);
     }
   });
 
@@ -310,6 +334,9 @@ function start(root) {
     conversationId = null;
     forgetConversation();
     leaveProject();
+    // En oplæsning stoppes, og kortet forsvinder med samtalen (step 56).
+    readAloud.stop();
+    releaseReadTurn();
     log.replaceChildren();
     welcome.hidden = false;
     update();
@@ -367,6 +394,7 @@ function start(root) {
         if (answer && message.messageId === answer.id) finishToolCall(answer, message);
         break;
       case 'assistant_done':
+        waitForReadTurn(message.messageId);
         if (ignoreDone.delete(message.messageId ?? '')) break;
         if (message.status === 'complete') idle = 'ready';
         finishAnswer(message.status);
@@ -380,7 +408,26 @@ function start(root) {
       case 'transcript_final':
         transcript(message);
         break;
+      case 'read_aloud_start':
+        readAloud.start(message);
+        holdReadTurn();
+        scrollToEnd(false);
+        break;
+      case 'read_aloud_progress':
+        if (readAloud.progress(message)) holdReadTurn();
+        break;
+      case 'read_aloud_end':
+        readAloud.end(message);
+        if (audioRoute === 'reading' || audioRoute === 'skip') audioRoute = null;
+        break;
       case 'audio_start':
+        // En sætning fra oplæsningen af et dokument (step 56) har readId. Den spilles i oplæsningens egen kø, også når højttaleren er slået fra.
+        if (message.readId) {
+          audioRoute = readAloud.audioStart(message) ? 'reading' : 'skip';
+          break;
+        }
+
+        audioRoute = 'answer';
         // Svaret læses op, når den håndfri tilstand og højttaleren er slået til, og brugeren ikke har afbrudt det.
         if (voiceMode && speakerOn && message.messageId === speakingId) {
           audioFor = message.messageId;
@@ -392,6 +439,13 @@ function start(root) {
         }
         break;
       case 'audio_end':
+        if (message.readId) {
+          if (audioRoute === 'reading') readAloud.audioEnd(message);
+          audioRoute = null;
+          break;
+        }
+
+        audioRoute = null;
         if (audioFor !== null && message.messageId === audioFor) voice.endPlayback();
         else if (message.messageId === speakingId) speakingId = null; // intet blev afspillet (fx højttaleren er slået fra)
         break;
@@ -661,6 +715,8 @@ function start(root) {
   function speechStarted() {
     if (!voiceMode || !voiceReady) return;
     utteranceOpen = true;
+    // Oplæsningen af et dokument holdes tilbage, til ytringen er afgjort (step 56).
+    readAloud.hold('speech', true);
 
     // Var assistentens stemme hørbar, da ytringen begyndte? Så sammenligner api teksten med det, assistenten har sagt (ekko).
     utterancePlayback = voice.playing;
@@ -703,6 +759,7 @@ function start(root) {
   // og oplæsningen stoppes (api stopper svaret, når teksten er gyldig).
   function endBarge(resume) {
     clearTimeout(bargeTimer);
+    readAloud.hold('speech', false);
     if (!barge) return;
     barge = false;
     if (resume) {
@@ -803,6 +860,7 @@ function start(root) {
     // Ytringen er skrevet ned: assistenten lytter igen, også når den var svaret på en godkendelse.
     voicePhase = 'listening';
     if (message.forConfirmation) {
+      if (!utteranceOpen) readAloud.hold('speech', false);
       if (answer && typeof message.confirmation === 'boolean') {
         for (const callId of [...pending]) closeConfirmation(answer, callId, message.confirmation ? 'Godkendt' : 'Afvist');
         voiceNote = '';
@@ -823,6 +881,8 @@ function start(root) {
       return;
     }
 
+    // Brugeren sagde noget, mens et dokument blev læst op: oplæsningen sættes på pause, og brugeren kan bede assistenten fortsætte den.
+    readAloud.pause();
     endBarge(false);
     if (answer) {
       // Det afbrudte svar er ikke meldt færdigt endnu: det afsluttes her, og serverens assistant_done ignoreres.
@@ -902,6 +962,36 @@ function start(root) {
       newButton.hidden = log.childElementCount === 0;
       newButton.disabled = busy;
     }
+
+    // Oplæsningen af et dokument (step 56) holdes tilbage, mens et svar læses op, og til det svar, der startede eller fortsatte den, er læst op.
+    if (readTurn !== null && speakingId !== readTurn && audioFor !== readTurn) releaseReadTurn();
+    readAloud.hold('answer', audioFor !== null);
+    readAloud.hold('turn', readTurn !== null);
+  }
+
+  // Et svar startede eller fortsatte oplæsningen, og svaret læses op: dokumentet venter, til svaret er læst op, så de ikke taler i munden
+  // på hinanden. api sender ikke oplæsningens lyd før, men en sætning, der var på pause her, kunne ellers fortsætte med det samme.
+  function holdReadTurn() {
+    if (!readAloud.playing || !voiceMode || !speakerOn || !answer?.id) return;
+    readTurn = answer.id;
+    clearTimeout(readTurnTimer);
+  }
+
+  function releaseReadTurn() {
+    readTurn = null;
+    clearTimeout(readTurnTimer);
+  }
+
+  // Svaret er færdigt. Begynder dets lyd ikke inden for READ_TURN_WAIT_MS (fx fordi oplæsningen af svaret fejlede), fortsætter dokumentet.
+  function waitForReadTurn(messageId) {
+    if (readTurn === null || messageId !== readTurn || audioFor !== null) return;
+    clearTimeout(readTurnTimer);
+    readTurnTimer = setTimeout(() => {
+      if (readTurn !== null && audioFor !== readTurn) {
+        releaseReadTurn();
+        update();
+      }
+    }, READ_TURN_WAIT_MS);
   }
 
   // Markdown vises igen højst én gang pr. skærmbillede, mens svaret streames.

@@ -55,4 +55,13 @@ public static class RealtimeMessageTypes
     // Notifikationer (step 19, protokol version 5).
     public const string Notification = "notification";
     public const string NotificationCount = "notification_count";
+
+    // Oplæsning af dokumenter (step 56, protokol version 7). Server → klient:
+    public const string ReadAloudStart = "read_aloud_start";
+    public const string ReadAloudProgress = "read_aloud_progress";
+    public const string ReadAloudEnd = "read_aloud_end";
+
+    // Klient → server:
+    public const string ReadAloudControl = "read_aloud_control";
+    public const string ReadAloudPlayed = "read_aloud_played";
 }

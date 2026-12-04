@@ -4,10 +4,13 @@
 //
 // Step 27: pause() sætter oplæsningen på pause, når brugeren begynder at tale, og resume() fortsætter, hvor den slap, hvis ytringen viste
 // sig at være ekko eller støj. Det, der ikke er spillet, gemmes (også lyd, der kommer under pausen), og stop() kasserer det.
+//
+// Step 56: oplæsningen af et dokument kommer sætning for sætning. extend() åbner køen igen uden at stoppe det, der spiller, og mark() kalder
+// tilbage, når alt, der er lagt i køen indtil nu, er spillet færdig (også gennem en pause). stop() glemmer markeringerne.
 export function createPlayback(ensureContext, onEnd) {
   let context = null;
-  let entries = []; // { node, audio, at }: det, der er planlagt, og hvornår det begynder
-  let queued = []; // AudioBuffer: det, der venter på resume()
+  let entries = []; // { node, audio, at, marks }: det, der er planlagt, og hvornår det begynder
+  let queued = []; // { audio, marks }: det, der venter på resume()
   let nextTime = 0;
   let sampleRate = 22050;
   let open = false;
@@ -22,17 +25,26 @@ export function createPlayback(ensureContext, onEnd) {
     active = true;
   }
 
-  function schedule(audio) {
+  // Mere lyd følger efter det, der allerede er i køen (næste sætning i en oplæsning). En pause gælder stadig.
+  function extend(rate) {
+    context = ensureContext();
+    sampleRate = rate || sampleRate;
+    open = true;
+    active = true;
+  }
+
+  function schedule(audio, marks = []) {
     const node = context.createBufferSource();
     node.buffer = audio;
     node.connect(context.destination);
     const at = Math.max(context.currentTime + 0.03, nextTime);
     node.start(at);
     nextTime = at + audio.duration;
-    const entry = { node, audio, at };
+    const entry = { node, audio, at, marks };
     entries.push(entry);
     node.onended = () => {
       entries = entries.filter((x) => x !== entry);
+      fire(entry.marks);
       finishIfDone();
     };
   }
@@ -44,8 +56,19 @@ export function createPlayback(ensureContext, onEnd) {
     const audio = context.createBuffer(1, pcm.length, sampleRate);
     const data = audio.getChannelData(0);
     for (let i = 0; i < pcm.length; i++) data[i] = pcm[i] / 32768;
-    if (paused) queued.push(audio);
+    if (paused) queued.push({ audio, marks: [] });
     else schedule(audio);
+  }
+
+  // callback kaldes, når alt i køen indtil nu er spillet færdig. Er køen tom, kaldes den med det samme (efter dette kald).
+  function mark(callback) {
+    const last = queued.length > 0 ? queued[queued.length - 1] : entries[entries.length - 1];
+    if (last) last.marks.push(callback);
+    else queueMicrotask(callback);
+  }
+
+  function fire(marks) {
+    for (const callback of marks.splice(0)) callback();
   }
 
   // Der kommer ikke mere lyd. Køen spilles færdig (efter en pause, når den genoptages).
@@ -88,6 +111,7 @@ export function createPlayback(ensureContext, onEnd) {
     if (!context) return;
     const now = context.currentTime;
     const rest = [];
+    const done = [];
     for (const entry of entries) {
       entry.node.onended = null;
       try {
@@ -97,23 +121,32 @@ export function createPlayback(ensureContext, onEnd) {
       }
 
       const end = entry.at + entry.audio.duration;
-      if (end <= now) continue; // Var færdig
+      if (end <= now) {
+        done.push(...entry.marks); // Var færdig
+        continue;
+      }
+
       const played = Math.max(0, Math.floor((now - entry.at) * entry.audio.sampleRate));
       if (played === 0) {
-        rest.push(entry.audio);
+        rest.push({ audio: entry.audio, marks: entry.marks });
         continue;
       }
 
       const left = entry.audio.length - played;
-      if (left <= 0) continue;
+      if (left <= 0) {
+        done.push(...entry.marks);
+        continue;
+      }
+
       const tail = context.createBuffer(1, left, entry.audio.sampleRate);
       tail.getChannelData(0).set(entry.audio.getChannelData(0).subarray(played));
-      rest.push(tail);
+      rest.push({ audio: tail, marks: entry.marks });
     }
 
     entries = [];
     queued = [...rest, ...queued];
     nextTime = 0;
+    fire(done);
   }
 
   function resume() {
@@ -121,17 +154,19 @@ export function createPlayback(ensureContext, onEnd) {
     paused = false;
     const rest = queued;
     queued = [];
-    for (const audio of rest) schedule(audio);
+    for (const item of rest) schedule(item.audio, item.marks);
     finishIfDone();
   }
 
   return {
     start,
+    extend,
     play,
     end,
     stop,
     pause,
     resume,
+    mark,
     get paused() {
       return paused;
     },
