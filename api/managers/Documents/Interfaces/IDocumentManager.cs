@@ -20,7 +20,26 @@ public interface IDocumentManager
 
     Task<DocumentFileViewDto?> GetFileAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
 
-    Task<DocumentTextSegmentDto?> ReadTextAtPathAsync(Guid userId, string path, int offset, int length, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Et stykke af en fils tekst ud fra stien eller bare navnet. Findes stien ikke, bruges et navn, der sikkert ligner (step 62, MatchedFrom), og
+    /// ellers er Error en besked med de navne, der ligner. NotText, når filen ingen tekst har.
+    /// </summary>
+    Task<DocumentResultDto<DocumentTextSegmentDto>> ReadTextAtPathAsync(Guid userId, string path, int offset, int length, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Titeltræet (step 62): mapperne og Markdown-dokumenterne under Dokumenthotel, Møder og Projekter som en indrykket tekst på højst maxChars
+    /// tegn uden papirkurven og uden indhold. Er der for mange, vises de nyeste dokumenter i hver mappe og antallet af de andre.
+    /// </summary>
+    Task<string> GetOverviewAsync(Guid userId, int maxChars, CancellationToken cancellationToken = default);
+
+    /// <summary>De Markdown-dokumenter, hvis navn passer til eller ligner query, det bedste først (step 62, DocumentLookup.Find).</summary>
+    Task<List<DocumentNameMatchDto>> FindAsync(Guid userId, string query, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Den fil, en sti eller et navn fører til (step 62): den samme sti eller det samme navn (Exact), et navn, der sikkert ligner (Sure), eller
+    /// forslag.
+    /// </summary>
+    Task<DocumentFileResolutionDto> ResolveFileForReadingAsync(Guid userId, string query, CancellationToken cancellationToken = default);
 
     Task<DocumentFileContentDto?> GetDownloadAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default);
 

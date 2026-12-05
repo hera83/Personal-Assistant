@@ -14,6 +14,9 @@ public interface IDocumentFileRepository
 
     Task<List<DocumentFileDto>> GetInFolderAsync(Guid userId, Guid folderId, CancellationToken cancellationToken = default);
 
+    /// <summary>Id, mappe og navn for alle brugerens filer uden for papirkurven, uden indhold (step 62: titeltræet og navnesøgningen).</summary>
+    Task<List<DocumentFileNameDto>> GetNamesAsync(Guid userId, CancellationToken cancellationToken = default);
+
     Task<DocumentFileDto> CreateAsync(Guid userId, CreateDocumentFileDto dto, CancellationToken cancellationToken = default);
 
     Task<DocumentFileDto?> UpdateContentAsync(Guid userId, Guid id, UpdateDocumentFileContentDto dto, CancellationToken cancellationToken = default);

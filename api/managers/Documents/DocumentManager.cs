@@ -72,7 +72,7 @@ public partial class DocumentManager(
 
     public async Task<DocumentFolderViewDto?> GetFolderByPathAsync(Guid userId, string path, CancellationToken cancellationToken = default)
     {
-        var folder = await folders.ResolvePathAsync(userId, path, cancellationToken);
+        var folder = await LookUpFolderAsync(userId, path, cancellationToken);
         return folder is null ? null : await FolderViewAsync(userId, folder, cancellationToken);
     }
 
@@ -105,31 +105,32 @@ public partial class DocumentManager(
         };
     }
 
-    public async Task<DocumentTextSegmentDto?> ReadTextAtPathAsync(Guid userId, string path, int offset, int length, CancellationToken cancellationToken = default)
+    public async Task<DocumentResultDto<DocumentTextSegmentDto>> ReadTextAtPathAsync(Guid userId, string path, int offset, int length,
+        CancellationToken cancellationToken = default)
     {
-        var found = await ResolveFileAsync(userId, path, cancellationToken);
-        if (found is null || !DocumentFileHelper.CanReadText(found.Value.File.ContentType))
+        // Læsning ændrer intet, så et navn, der sikkert ligner, bruges også (step 62), og MatchedFrom siger det.
+        var found = await LookUpFileAsync(userId, path, allowSimilar: true, cancellationToken);
+        if (found.File is not { } file)
         {
-            return null;
+            return DocumentResultDto<DocumentTextSegmentDto>.Fail(DocumentOutcome.NotFound, FileNotFound(path, found.Suggestions));
         }
 
-        var (file, filePath) = found.Value;
-        offset = Math.Max(0, offset);
-        var text = await files.ReadTextAsync(userId, file.Id, MaxViewChars, cancellationToken);
+        var text = DocumentFileHelper.CanReadText(file.ContentType) ? await files.ReadTextAsync(userId, file.Id, MaxViewChars, cancellationToken) : null;
         if (text is null)
         {
-            return null;
+            return DocumentResultDto<DocumentTextSegmentDto>.Fail(DocumentOutcome.NotText, $"{found.Path} har ingen tekst, der kan læses.");
         }
 
-        var start = Math.Min(offset, text.Text.Length);
-        return new DocumentTextSegmentDto
+        var start = Math.Min(Math.Max(0, offset), text.Text.Length);
+        return DocumentResultDto<DocumentTextSegmentDto>.Success(new DocumentTextSegmentDto
         {
             File = file,
-            Path = filePath,
+            Path = found.Path,
+            MatchedFrom = found.IsGuess ? path : null,
             Offset = start,
             Text = text.Text.Substring(start, Math.Min(Math.Max(0, length), text.Text.Length - start)),
             TotalChars = text.Text.Length
-        };
+        }, found.Path);
     }
 
     public Task<DocumentFileContentDto?> GetDownloadAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default) =>

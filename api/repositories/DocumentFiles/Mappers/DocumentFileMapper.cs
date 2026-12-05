@@ -26,6 +26,14 @@ public static class DocumentFileMapper
         UpdatedAt = x.UpdatedAt
     };
 
+    public static readonly Expression<Func<DocumentFile, DocumentFileNameDto>> ToNameDtoExpression = x => new DocumentFileNameDto
+    {
+        Id = x.Id,
+        FolderId = x.FolderId,
+        Name = x.Name,
+        ContentUpdatedAt = x.ContentUpdatedAt
+    };
+
     public static readonly Expression<Func<DocumentFileVersion, DocumentFileVersionDto>> ToVersionDtoExpression = x => new DocumentFileVersionDto
     {
         Id = x.Id,

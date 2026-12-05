@@ -16,7 +16,8 @@ namespace api.Tools.DocumentReadingAloud;
 /// systembeskeden er den samme, uanset om siden Assistent er åben. Uden forbindelse giver kaldet en fejl, modellen kan forklare. Step 60: har
 /// dokumentet dele, brugeren ikke har svaret på (indholdsfortegnelse, tabeller, kildeliste og bilag), starter oplæsningen ikke, men giver
 /// modellen et spørgsmål. Svaret kommer tilbage som skip og huskes i oplæsningsprofilen. Spørgsmålet huskes på forbindelsen, så modellen
-/// ikke kan spørge i ring.
+/// ikke kan spørge i ring. Step 62: path kan være bare navnet, som brugeren sagde det. Et navn, der sikkert ligner, læses op, og beskeden siger
+/// hvilket. Ligner flere, eller er det ikke sikkert, starter oplæsningen ikke, og resultatet har forslagene og et spørgsmål til brugeren.
 /// </summary>
 public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswerContext answer) : ITool
 {
@@ -37,8 +38,11 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
     [
         AIFunctionFactory.Create(ReadDocumentAloudAsync, "read_document_aloud",
             "Reads a Markdown document from the user's documents aloud in the chat, with the voice from the role Tale ud. The reading plays in " +
-            "the browser sentence by sentence, and a card in the chat shows how far it is and has buttons to pause, resume and stop. Use it when " +
-            "the user asks you to read a document aloud. Give fromHeading to start at a heading. Only one document is read at a time: a new " +
+            "the browser sentence by sentence, and a card in the chat shows how far it is and has buttons to pause, resume and stop. Use it at " +
+            "once when the user asks you to read a document aloud (læs op, læs højt, oplæs): path can be the full path or just the document's " +
+            "name as the user said it, also when it is misheard (e.g. 'rabarber tærte'). If no document has that name but one clearly does, it " +
+            "is read and the message says which: tell the user. If only similar documents exist, the reading does not start and the result " +
+            "has suggestions and a question: ask the user, and call again with the path the user chooses. Give fromHeading to start at a heading. Only one document is read at a time: a new " +
             "reading replaces the one in progress. The document's text is not returned to you: never read or repeat the document yourself. " +
             "If the document has a table of contents, tables, a reference list or appendices the user has not decided about, the reading does " +
             "not start and the result has a question (started is false): ask the user that question briefly in your own words, and when the " +
@@ -88,7 +92,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
     private async Task<ReadAloudStartedDto> ReadDocumentAloudAsync(
         AIFunctionArguments arguments,
-        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Planer/Plan.md'.")] string path,
+        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Planer/Plan.md', or just its name as the user said it, e.g. 'budget 2027'.")] string path,
         [Description("Optional: a heading in the document to start at, e.g. 'Budget'. Leave it out to start from the beginning.")] string? fromHeading = null,
         [Description("Optional: the user's answer to the question about what to skip: any of 'indholdsfortegnelse', 'tabeller', 'kildeliste' " +
             "(also notes and footnotes) and 'bilag' (or table of contents, tables, references, appendices). An empty list reads everything. " +
@@ -119,6 +123,20 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             AskAgain = askAgain,
             RecentlyAsked = session.RecentlyAsked()
         }, cancellationToken);
+        if (document.Outcome == ReadAloudOutcome.NeedsChoice)
+        {
+            return new ReadAloudStartedDto
+            {
+                Path = path,
+                Started = false,
+                Question = document.Question,
+                Suggestions = document.Suggestions,
+                Message = $"Oplæsningen er ikke startet. {document.Error} Dokumenter, der ligner: {string.Join("; ", document.Suggestions)}. Spørg " +
+                    $"brugeren kort: \"{document.Question}\" Når brugeren har svaret, så kald read_document_aloud igen med stien til det " +
+                    "dokument, brugeren valgte. Sig ikke, at oplæsningen er startet."
+            };
+        }
+
         if (document.Outcome == ReadAloudOutcome.NeedsAnswer)
         {
             session.MarkAsked(document.FileId);
@@ -130,7 +148,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                 StartHeading = document.StartHeading,
                 Started = false,
                 Question = document.Question,
-                Message = $"Oplæsningen er ikke startet. Spørg først brugeren kort med dine egne ord: \"{document.Question}\" Når brugeren har " +
+                Message = Guessed(document) + $"Oplæsningen er ikke startet. Spørg først brugeren kort med dine egne ord: \"{document.Question}\" Når brugeren har " +
                     $"svaret, så kald read_document_aloud igen med path \"{document.Path}\"{heading} og skip med det, der skal springes over " +
                     $"({ReadAloudSkipping.ValidNames}), eller en tom liste, hvis det hele skal læses op."
             };
@@ -163,7 +181,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             Skipping = document.Skipping,
             Sentences = status.Sentences,
             EstimatedMinutes = document.EstimatedMinutes,
-            Message = $"Oplæsningen af {document.Path}{from} er startet: {status.Sentences} sætninger, cirka {document.EstimatedMinutes} min. " +
+            Message = Guessed(document) + $"Oplæsningen af {document.Path}{from} er startet: {status.Sentences} sætninger, cirka {document.EstimatedMinutes} min. " +
                 skipping +
                 "Brugeren kan holde pause, fortsætte, springe en tabel eller et afsnit over og stoppe med knapperne på kortet i chatten eller ved at bede dig om det (control_read_aloud). " +
                 "Sig kort, at oplæsningen er startet. Læs ikke selv dokumentets tekst op, og gengiv den ikke."
@@ -227,6 +245,13 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
         return answer.ReadAloud ?? throw new ToolException(NoConnection);
     }
+
+    /// <summary>Step 62: dokumentet blev fundet, fordi navnet ligner. Modellen skal sige, hvilket dokument det er.</summary>
+    private static string Guessed(ReadAloudPreparationDto document) =>
+        document.MatchedFrom is null
+            ? string.Empty
+            : $"Der findes ikke et dokument, der hedder præcis \"{document.MatchedFrom}\", så {document.Path} bruges, fordi navnet ligner. " +
+              $"Sig navnet på dokumentet ({System.IO.Path.GetFileNameWithoutExtension(document.Name)}) til brugeren. ";
 
     private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 

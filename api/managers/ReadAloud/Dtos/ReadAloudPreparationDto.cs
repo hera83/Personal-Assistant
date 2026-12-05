@@ -4,6 +4,7 @@ namespace api.Managers.ReadAloud.Dtos;
 /// Et dokument, der er gjort klar til oplæsning (step 56): filen, dens fulde sti og navn, sætningerne fra der, hvor oplæsningen starter, og
 /// et skøn over, hvor lang tid den tager. Fra step 59 også dokumentets dele. Error er beskeden til modellen, når Outcome ikke er Success.
 /// Fra step 60 er det, der springes over, allerede taget ud af sætningerne, og NeedsAnswer har spørgsmålet til brugeren i Question.
+/// Fra step 62 kan Path være bare navnet: et navn, der sikkert ligner, læses op (MatchedFrom), og ellers har NeedsChoice forslagene.
 /// </summary>
 public class ReadAloudPreparationDto
 {
@@ -33,6 +34,12 @@ public class ReadAloudPreparationDto
 
     /// <summary>Valget kom fra et svar, brugeren gav en tidligere gang, og ikke fra kaldet nu.</summary>
     public bool AnsweredBefore { get; set; }
+
+    /// <summary>Det, der blev bedt om, når dokumentet blev fundet, fordi navnet ligner (step 62). null, når stien eller navnet passede.</summary>
+    public string? MatchedFrom { get; set; }
+
+    /// <summary>NeedsChoice: stierne til de dokumenter, der ligner, det bedste først (step 62).</summary>
+    public List<string> Suggestions { get; set; } = [];
 
     public bool IsSuccess => Outcome == ReadAloudOutcome.Success;
 

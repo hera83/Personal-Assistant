@@ -49,6 +49,12 @@ public class DocumentFileRepository(
             .Select(DocumentFileMapper.ToDtoExpression)
             .ToListAsync(cancellationToken);
 
+    public Task<List<DocumentFileNameDto>> GetNamesAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        dbContext.DocumentFiles.AsNoTracking()
+            .Where(x => x.UserId == userId && x.DeletedAt == null)
+            .Select(DocumentFileMapper.ToNameDtoExpression)
+            .ToListAsync(cancellationToken);
+
     public async Task<DocumentFileDto> CreateAsync(Guid userId, CreateDocumentFileDto dto, CancellationToken cancellationToken = default)
     {
         var (relativePath, size) = await WriteAsync(dto.Content, dto.Extension, cancellationToken);

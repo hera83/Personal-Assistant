@@ -51,7 +51,7 @@ public class DocumentExportingTool(IDocumentManager documents) : ITool
 
     private async Task<DocumentExportLinkDto> ExportDocumentAsync(
         AIFunctionArguments arguments,
-        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Rapporter/Rapport.md'.")] string path,
+        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Rapporter/Rapport.md', or just its name as the user said it. The result has the real path.")] string path,
         [Description("The format: docx (Word), xlsx (Excel) or pdf.")] string format,
         CancellationToken cancellationToken = default)
     {

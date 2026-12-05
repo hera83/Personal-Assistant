@@ -2,6 +2,7 @@ using api.Extensions;
 using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations;
+using api.Managers.Documents;
 using api.Managers.ReadAloud.Dtos;
 using api.Managers.ReadAloud.Interfaces;
 using api.Repositories.AiServerModels.Interfaces;
@@ -17,7 +18,8 @@ using api.Repositories.UserSettings.Interfaces;
 namespace api.Managers.ReadAloud;
 
 /// <summary>
-/// Oplæsning af dokumenter (step 56). Dokumentet findes ud fra stien som i filværktøjerne og deles i sætninger af ReadAloudText. Sætningerne
+/// Oplæsning af dokumenter (step 56). Dokumentet findes ud fra stien som i filværktøjerne, eller fra step 62 ud fra navnet, også når det er
+/// skrevet lidt forkert (DocumentLookup, kaldt med managerens egne repositories), og deles i sætninger af ReadAloudText. Sætningerne
 /// laves til tale én ad gangen med rollen Tale ud og brugerens stemme og hastighed (den fælles hjælper SpeechTargets), så en ændring af stemmen
 /// slår igennem i næste sætning. Dokumentets tekst går aldrig til modellen. Step 60: før oplæsningen spørges brugeren, om dele skal springes over
 /// (kun det, dokumentet har), og svaret og dokumentets data gemmes i oplæsningsprofilen efter skabelonen ReadAloudProfileData.
@@ -47,13 +49,35 @@ public class ReadAloudManager(
         var file = folder is null
             ? null
             : (await files.GetInFolderAsync(userId, folder.Id, cancellationToken)).FirstOrDefault(x => string.Equals(x.Name, names[^1], StringComparison.OrdinalIgnoreCase));
-        if (file is null)
+        string? matchedFrom = null;
+        string filePath;
+        if (file is not null)
         {
-            return ReadAloudPreparationDto.Fail(ReadAloudOutcome.NotFound,
-                $"Filen {path} findes ikke. Find den rigtige sti med list_folder eller search_documents, og prøv igen.");
+            filePath = DocumentPath.Combine((await folders.GetPathsAsync(userId, [folder!.Id], cancellationToken)).GetValueOrDefault(folder.Id, string.Empty), file.Name);
+        }
+        else
+        {
+            // Step 62: stien eller bare navnet, som brugeren sagde det. Et navn, der sikkert ligner, læses op, ellers spørges brugeren.
+            var resolution = DocumentLookup.Resolve(await DocumentLookup.LoadAsync(userId, folders, files, cancellationToken), path, allowSimilar: true);
+            file = resolution.File is { } match ? await files.GetByIdAsync(userId, match.FileId, cancellationToken) : null;
+            if (file is null)
+            {
+                return resolution.Suggestions.Count == 0
+                    ? ReadAloudPreparationDto.Fail(ReadAloudOutcome.NotFound,
+                        $"Der er intet dokument, der hedder eller ligner \"{path}\". Find det med find_document, eller se alle dokumenter med list_folder uden sti.")
+                    : new ReadAloudPreparationDto
+                    {
+                        Outcome = ReadAloudOutcome.NeedsChoice,
+                        Error = $"Der er intet dokument, der hedder \"{path}\".",
+                        Question = DocumentLookup.Question(resolution.Suggestions),
+                        Suggestions = [.. resolution.Suggestions.Select(x => x.Path)]
+                    };
+            }
+
+            filePath = resolution.File!.Path;
+            matchedFrom = resolution.IsGuess ? path : null;
         }
 
-        var filePath = DocumentPath.Combine((await folders.GetPathsAsync(userId, [folder!.Id], cancellationToken)).GetValueOrDefault(folder.Id, string.Empty), file.Name);
         if (!DocumentFileHelper.IsMarkdown(DocumentFileHelper.ExtensionOf(file.Name)))
         {
             return ReadAloudPreparationDto.Fail(ReadAloudOutcome.NotMarkdown, $"{filePath} er ikke et dokument, der kan læses op. Kun Markdown-dokumenter (.md) kan læses op.");
@@ -132,7 +156,8 @@ public class ReadAloudManager(
                 Name = file.Name,
                 StartHeading = startHeading,
                 Parts = content.Parts,
-                Question = ReadAloudSkipping.Question(askable, data.Choices)
+                Question = ReadAloudSkipping.Question(askable, data.Choices),
+                MatchedFrom = matchedFrom
             };
         }
 
@@ -158,7 +183,8 @@ public class ReadAloudManager(
             Parts = content.Parts,
             EstimatedMinutes = Minutes(ReadAloudProfileTemplate.Words(content.Sentences), target.Rate),
             Skipping = [.. present.Where(skip.Contains).Select(x => ReadAloudSkipping.Definite(x, askable))],
-            AnsweredBefore = request.Skip is null && present.Any(x => ReadAloudSkipping.Get(data.Choices, x) is not null)
+            AnsweredBefore = request.Skip is null && present.Any(x => ReadAloudSkipping.Get(data.Choices, x) is not null),
+            MatchedFrom = matchedFrom
         };
     }
 

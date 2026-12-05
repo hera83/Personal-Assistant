@@ -8,4 +8,7 @@ public class FileTextDto
     public int Offset { get; set; }
     public int TotalChars { get; set; }
     public int? NextOffset { get; set; }
+
+    /// <summary>Når filen blev fundet, fordi navnet ligner (step 62): en besked om, hvilken fil der blev læst, som modellen skal sige til brugeren.</summary>
+    public string? Note { get; set; }
 }

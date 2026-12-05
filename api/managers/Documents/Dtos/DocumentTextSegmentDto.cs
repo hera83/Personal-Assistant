@@ -7,6 +7,9 @@ public class DocumentTextSegmentDto
 {
     public DocumentFileDto File { get; set; } = new();
     public string Path { get; set; } = string.Empty;
+
+    /// <summary>Det, der blev bedt om, når filen blev fundet, fordi navnet ligner (step 62). null, når stien eller navnet passede.</summary>
+    public string? MatchedFrom { get; set; }
     public string Text { get; set; } = string.Empty;
     public int Offset { get; set; }
     public int TotalChars { get; set; }

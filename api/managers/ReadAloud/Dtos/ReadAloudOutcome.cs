@@ -21,5 +21,11 @@ public enum ReadAloudOutcome
     NoSpeechOut,
 
     /// <summary>Brugeren skal først svare på, om noget skal springes over (step 60). Spørgsmålet står i Question.</summary>
-    NeedsAnswer
+    NeedsAnswer,
+
+    /// <summary>
+    /// Intet dokument hedder det, der blev bedt om, men nogen ligner (step 62). Suggestions har dem, og Question spørger brugeren, om det er et
+    /// af dem.
+    /// </summary>
+    NeedsChoice
 }

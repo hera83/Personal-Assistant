@@ -12,6 +12,7 @@
 | `GetInTrashAsync(Guid userId, Guid id)` | En fil, der selv er lagt i papirkurven (ikke en, der fulgte med en mappe), eller `null`. |
 | `GetByIdsAsync(Guid userId, IReadOnlyCollection<Guid> ids)` | Filerne uden for papirkurven blandt id'erne. Bruges til vedhæftninger. |
 | `GetInFolderAsync(Guid userId, Guid folderId)` | Filerne i mappen uden for papirkurven. |
+| `GetNamesAsync(Guid userId)` | Id, mappe, navn og `ContentUpdatedAt` for alle brugerens filer uden for papirkurven, uden indhold (step 62): titeltræet og navnesøgningen (`managers/Documents/DocumentLookup`). |
 | `CreateAsync(Guid userId, CreateDocumentFileDto dto)` | Streamer indholdet til en ny fil og gemmer derefter rækken med version 1 og `IndexState = Pending`. Er `ConvertedFrom` sat (step 54: filen er lavet til Markdown), gemmes også en række i `DocumentFileConversions` med endelsen og advarslerne (`ConversionWarnings`). Fejler databasen, slettes filen igen. |
 | `GetConversionAsync(Guid userId, Guid fileId)` | Hvad filen er lavet af (step 54): endelsen, originalens versionsnummer og id (når versionen stadig findes), advarslerne og fejlen, når filen ikke kunne laves om. `null` for en fil, der altid har været Markdown. |
 | `GetMarkdownMigrationCandidatesAsync(int take)` | Filer for alle brugere, også i papirkurven, der ikke er Markdown (`.md`) og ikke er mødelyd (`.ogg` eller en `audio/`-type), ældste først (step 54). Filer, hvis nuværende version ikke kunne laves om (`FailedVersion`), springes over. Kun til `DocumentMarkdownMigrationWorker` via `managers/Documents/`. |

@@ -10,6 +10,8 @@ namespace api.Managers.Documents;
 /// <summary>
 /// Handlinger ud fra stier som "Dokumenthotel/Projekter/Kundeportal/POC.md" til filværktøjerne. Mapper, der mangler, når en mappe
 /// eller fil oprettes, oprettes også (som mkdir -p). Ved flytning skal målmappen findes, så en stavefejl ikke laver nye mapper.
+/// Step 62: en fil eller mappe findes også ud fra den samme sti uden forskel på mellemrum, bindestreger, tegn og endelse (DocumentLookup), og
+/// en fil, der ikke findes, giver en fejl med de navne, der ligner. Kun eksporten bruger et navn, der ligner (se DocumentManager.Overview).
 /// </summary>
 public partial class DocumentManager
 {
@@ -55,13 +57,12 @@ public partial class DocumentManager
     public async Task<DocumentResultDto<DocumentFileDto>> EditFileAtPathAsync(Guid userId, string path, string? content, string? find, string? replace, DocumentSource source,
         CancellationToken cancellationToken = default)
     {
-        var found = await ResolveFileAsync(userId, path, cancellationToken);
-        if (found is null)
+        var found = await LookUpFileAsync(userId, path, allowSimilar: false, cancellationToken);
+        if (found.File is not { } file)
         {
-            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.NotFound, $"Filen {path} findes ikke.");
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.NotFound, FileNotFound(path, found.Suggestions));
         }
 
-        var file = found.Value.File;
         if (content is not null)
         {
             return await UpdateTextAsync(userId, file.Id, content, file.Version, source, cancellationToken);
@@ -107,24 +108,24 @@ public partial class DocumentManager
 
     public async Task<DocumentResultDto<DocumentFileDto>> MoveFileAtPathAsync(Guid userId, string path, string newPath, CancellationToken cancellationToken = default)
     {
-        var found = await ResolveFileAsync(userId, path, cancellationToken);
-        if (found is null)
+        var found = await LookUpFileAsync(userId, path, allowSimilar: false, cancellationToken);
+        if (found.File is not { } file)
         {
-            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.NotFound, $"Filen {path} findes ikke.");
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.NotFound, FileNotFound(path, found.Suggestions));
         }
 
         var target = await TargetFolderAsync(userId, newPath, cancellationToken);
         return target.Folder is null
             ? DocumentResultDto<DocumentFileDto>.Fail(target.Outcome, target.Error!)
-            : await UpdateFileAsync(userId, found.Value.File.Id, target.Folder.Id, target.Name, cancellationToken);
+            : await UpdateFileAsync(userId, file.Id, target.Folder.Id, target.Name, cancellationToken);
     }
 
     public async Task<DocumentResultDto<DocumentFolderDto>> MoveFolderAtPathAsync(Guid userId, string path, string newPath, CancellationToken cancellationToken = default)
     {
-        var folder = await folders.ResolvePathAsync(userId, path, cancellationToken);
+        var folder = await LookUpFolderAsync(userId, path, cancellationToken);
         if (folder is null)
         {
-            return DocumentResultDto<DocumentFolderDto>.Fail(DocumentOutcome.NotFound, $"Mappen {path} findes ikke.");
+            return DocumentResultDto<DocumentFolderDto>.Fail(DocumentOutcome.NotFound, FolderNotFound(path));
         }
 
         var target = await TargetFolderAsync(userId, newPath, cancellationToken);
@@ -135,33 +136,34 @@ public partial class DocumentManager
 
     public async Task<DocumentResultDto<bool>> TrashFileAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default)
     {
-        var found = await ResolveFileAsync(userId, path, cancellationToken);
-        return found is null
-            ? DocumentResultDto<bool>.Fail(DocumentOutcome.NotFound, $"Filen {path} findes ikke.")
-            : await TrashFileAsync(userId, found.Value.File.Id, cancellationToken);
+        var found = await LookUpFileAsync(userId, path, allowSimilar: false, cancellationToken);
+        return found.File is not { } file
+            ? DocumentResultDto<bool>.Fail(DocumentOutcome.NotFound, FileNotFound(path, found.Suggestions))
+            : await TrashFileAsync(userId, file.Id, cancellationToken);
     }
 
     public async Task<DocumentResultDto<bool>> TrashFolderAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default)
     {
-        var folder = await folders.ResolvePathAsync(userId, path, cancellationToken);
+        var folder = await LookUpFolderAsync(userId, path, cancellationToken);
         return folder is null
-            ? DocumentResultDto<bool>.Fail(DocumentOutcome.NotFound, $"Mappen {path} findes ikke.")
+            ? DocumentResultDto<bool>.Fail(DocumentOutcome.NotFound, FolderNotFound(path))
             : await TrashFolderAsync(userId, folder.Id, cancellationToken);
     }
 
     public async Task<DocumentResultDto<DocumentExportTargetDto>> GetExportTargetAtPathAsync(Guid userId, string path, DocumentExportFormat format,
         CancellationToken cancellationToken = default)
     {
-        var found = await ResolveFileAsync(userId, path, cancellationToken);
-        if (found is null)
+        // Eksporten ændrer intet, så et navn, der sikkert ligner, bruges også (step 62). Stien i resultatet er den rigtige.
+        var found = await LookUpFileAsync(userId, path, allowSimilar: true, cancellationToken);
+        if (found.File is not { } file)
         {
-            return DocumentResultDto<DocumentExportTargetDto>.Fail(DocumentOutcome.NotFound, $"Filen {path} findes ikke.");
+            return DocumentResultDto<DocumentExportTargetDto>.Fail(DocumentOutcome.NotFound, FileNotFound(path, found.Suggestions));
         }
 
-        var (file, filePath) = found.Value;
+        var filePath = found.Path;
         var (text, outcome, error) = await ExportTextAsync(userId, file, format, cancellationToken);
         return text is null
-            ? DocumentResultDto<DocumentExportTargetDto>.Fail(outcome, outcome == DocumentOutcome.NotFound ? $"Filen {path} findes ikke." : error!)
+            ? DocumentResultDto<DocumentExportTargetDto>.Fail(outcome, outcome == DocumentOutcome.NotFound ? FileNotFound(path, []) : error!)
             : DocumentResultDto<DocumentExportTargetDto>.Success(new DocumentExportTargetDto
             {
                 FileId = file.Id,
@@ -185,6 +187,21 @@ public partial class DocumentManager
             : (await files.GetInFolderAsync(userId, folder.Id, cancellationToken)).FirstOrDefault(x => string.Equals(x.Name, names[^1], StringComparison.OrdinalIgnoreCase));
         return file is null ? null : (file, DocumentPath.Combine(await FolderPathAsync(userId, folder!.Id, cancellationToken), file.Name));
     }
+
+    /// <summary>Mappen ud fra stien: den præcise sti, ellers den samme sti uden forskel på store og små bogstaver, mellemrum, bindestreger og tegn (step 62).</summary>
+    private async Task<DocumentFolderDto?> LookUpFolderAsync(Guid userId, string path, CancellationToken cancellationToken)
+    {
+        if (await folders.ResolvePathAsync(userId, path, cancellationToken) is { } folder)
+        {
+            return folder;
+        }
+
+        return DocumentLookup.ResolveFolder(await DocumentLookup.LoadAsync(userId, folders, files, cancellationToken), path) is { } match
+            ? await folders.GetByIdAsync(userId, match.Id, cancellationToken)
+            : null;
+    }
+
+    private static string FolderNotFound(string path) => $"Mappen {path} findes ikke. Se alle mapper og dokumenter med list_folder uden sti.";
 
     /// <summary>Mappen, der skal flyttes til, og det nye navn ud fra den sidste del af stien.</summary>
     private async Task<(DocumentFolderDto? Folder, string Name, DocumentOutcome Outcome, string? Error)> TargetFolderAsync(Guid userId, string newPath,
