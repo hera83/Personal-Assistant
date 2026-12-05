@@ -16,4 +16,7 @@ public class ReadAloudSentenceDto
 
     /// <summary>Sætningen er en overskrift. Bruges, når oplæsningen skal starte ved en bestemt overskrift.</summary>
     public bool IsHeading { get; set; }
+
+    /// <summary>Den inderste del, sætningen hører til (plads i <see cref="ReadAloudContentDto.Parts"/>), fx tabellen og ikke afsnittet med den (step 59).</summary>
+    public int Part { get; set; }
 }

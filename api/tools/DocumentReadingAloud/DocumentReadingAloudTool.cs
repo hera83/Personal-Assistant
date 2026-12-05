@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using api.Infrastructure.Realtime;
+using api.Managers.ReadAloud.Dtos;
 using api.Managers.ReadAloud.Interfaces;
 using api.Tools.DocumentReadingAloud.Dtos;
 using Microsoft.Extensions.AI;
@@ -84,7 +85,8 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
         }
 
         var status = await session.StartAsync(new ReadAloudDocument(document.FileId, document.Path, document.Name,
-            [.. document.Sentences.Select(x => new ReadAloudSentence(x.Text, x.PauseAfterMs, x.Spoken))]), answer.HoldFor)
+            [.. document.Sentences.Select(x => new ReadAloudSentence(x.Text, x.PauseAfterMs, x.Spoken, x.Part))],
+            [.. document.Parts.Select(ToPart)]), answer.HoldFor)
             ?? throw new ToolException(NoConnection);
 
         var from = document.StartHeading is null ? string.Empty : $" fra overskriften \"{document.StartHeading}\"";
@@ -145,4 +147,16 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
         "stop" => ReadAloudAction.Stop,
         _ => null
     };
+
+    /// <summary>En del af dokumentet til oplæsningen (step 59) med slagsen som tekst.</summary>
+    private static ReadAloudPart ToPart(ReadAloudPartDto part) => new(
+        part.Kind switch
+        {
+            ReadAloudPartKind.TableOfContents => ReadAloudPart.TableOfContents,
+            ReadAloudPartKind.Table => ReadAloudPart.Table,
+            ReadAloudPartKind.References => ReadAloudPart.References,
+            ReadAloudPartKind.Appendix => ReadAloudPart.Appendix,
+            _ => ReadAloudPart.Section
+        },
+        part.Title, part.FirstSentence, part.LastSentence, part.Count, part.Parent);
 }

@@ -63,7 +63,8 @@ public class ReadAloudManager(
         var text = await files.ReadTextAsync(userId, file.Id, DocumentFileHelper.MaxMarkdownChars, cancellationToken);
         // Brugerens egne forkortelser går før de indbyggede (step 58).
         var vocabulary = await SpeechVocabulary.ForUserAsync(userId, speechAbbreviations, cancellationToken);
-        var sentences = text is null ? [] : ReadAloudText.Sentences(text.Text, vocabulary);
+        var content = text is null ? new ReadAloudContentDto() : ReadAloudText.Read(text.Text, vocabulary);
+        var sentences = content.Sentences;
         if (sentences.Count == 0)
         {
             return ReadAloudPreparationDto.Fail(ReadAloudOutcome.Empty, $"Der er ingen tekst at læse op i {filePath}.");
@@ -82,7 +83,8 @@ public class ReadAloudManager(
             }
 
             startHeading = sentences[start].Text;
-            sentences = sentences[start..];
+            content = ReadAloudText.From(content, start);
+            sentences = content.Sentences;
         }
 
         // Skønnet regnes på det, stemmen siger: "1.250 kr." er fem ord.
@@ -95,6 +97,7 @@ public class ReadAloudManager(
             Name = file.Name,
             StartHeading = startHeading,
             Sentences = sentences,
+            Parts = content.Parts,
             EstimatedMinutes = Math.Max(1, (int)Math.Ceiling(words / (WordsPerMinute * target.Rate)))
         };
     }
