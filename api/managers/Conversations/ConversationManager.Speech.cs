@@ -254,8 +254,11 @@ public partial class ConversationManager
                         continue;
                     }
 
+                    // Stemmen får det, et menneske ville sige: forkortelser skrevet ud og tal som ord (step 57). Ekko-filteret får den
+                    // skrevne tekst nedenfor, fordi Tale ind skriver tal med cifre.
+                    var voiceText = SpeechNormalizer.Normalize(spoken);
                     var audio = await target.Adapter.SynthesizeAsync(target.Connection,
-                        new AiSpeechRequestDto { Model = target.Voice, Text = spoken, Speed = target.Rate }, stop.Token);
+                        new AiSpeechRequestDto { Model = target.Voice, Text = voiceText.Length > 0 ? voiceText : spoken, Speed = target.Rate }, stop.Token);
                     if (audio.Pcm16.Length == 0)
                     {
                         continue;

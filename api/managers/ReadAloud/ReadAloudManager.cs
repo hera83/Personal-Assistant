@@ -78,7 +78,8 @@ public class ReadAloudManager(
             sentences = sentences[start..];
         }
 
-        var words = sentences.Sum(x => x.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+        // Skønnet regnes på det, stemmen siger: "1.250 kr." er fem ord.
+        var words = sentences.Sum(x => x.Spoken.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
         return new ReadAloudPreparationDto
         {
             Outcome = ReadAloudOutcome.Success,

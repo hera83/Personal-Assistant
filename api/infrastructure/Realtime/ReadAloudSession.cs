@@ -289,7 +289,7 @@ public sealed class ReadAloudSession(
 
                 // Sætningen laves til lyd med det samme, også under pause, så den er klar, når browseren er.
                 var sentence = sentences[index];
-                var audio = await synthesize(sentence.Text, token);
+                var audio = await synthesize(sentence.ToSpeak, token);
                 if (audio is null)
                 {
                     await EndWithErrorAsync(reading, "Oplæsningen stoppede, fordi rollen Tale ud ikke er sat, eller dens server er slået fra.");

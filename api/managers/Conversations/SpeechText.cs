@@ -78,9 +78,12 @@ public static partial class SpeechText
     /// <summary>Variationsvælgeren, der gør et tegn til en emoji (U+FE0F).</summary>
     private const char EmojiPresentation = (char)0xFE0F;
 
-    /// <summary>Emojis og andre symboler, der ikke kan læses op. Valuta og matematiske tegn (%, kr, +) bliver.</summary>
+    /// <summary>
+    /// Emojis og andre symboler, der ikke kan læses op. Valuta og matematiske tegn (%, kr, +) bliver, og gradtegnet (°) bliver, så
+    /// <see cref="SpeechNormalizer"/> kan læse "20 °C" som "tyve grader" (step 57).
+    /// </summary>
     private static bool IsDecoration(char c) =>
-        char.IsSurrogate(c) || c == EmojiPresentation || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.OtherSymbol;
+        char.IsSurrogate(c) || c == EmojiPresentation || c != '°' && CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.OtherSymbol;
 
     [GeneratedRegex(@"!\[[^\]]*\]\([^)]*\)")]
     private static partial Regex Image();

@@ -84,7 +84,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
         }
 
         var status = await session.StartAsync(new ReadAloudDocument(document.FileId, document.Path, document.Name,
-            [.. document.Sentences.Select(x => new ReadAloudSentence(x.Text, x.PauseAfterMs))]), answer.HoldFor)
+            [.. document.Sentences.Select(x => new ReadAloudSentence(x.Text, x.PauseAfterMs, x.Spoken))]), answer.HoldFor)
             ?? throw new ToolException(NoConnection);
 
         var from = document.StartHeading is null ? string.Empty : $" fra overskriften \"{document.StartHeading}\"";

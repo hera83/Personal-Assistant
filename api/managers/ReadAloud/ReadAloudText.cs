@@ -8,7 +8,8 @@ namespace api.Managers.ReadAloud;
 /// Et Markdown-dokument som sætninger til oplæsning (step 56). Ren hjælper ovenpå <see cref="MarkdownReader"/>: overskrifter læses som en
 /// sætning med en pause efter, punkter i lister og afsnit deles i sætninger, en tabel læses række for række som "kolonne: værdi", en kodeblok
 /// nævnes kun, og et link læses som sin tekst. Det, der kun er til at se på (fremhævning, adresser, kildehenvisninger og emojis), fjernes af
-/// <see cref="SpeechText.FromMarkdown"/>, ligesom i svarene.
+/// <see cref="SpeechText.FromMarkdown"/>, ligesom i svarene. Hver sætning får også det, stemmen siger (<see cref="SpeechNormalizer"/>,
+/// step 57): forkortelser skrevet ud, tal som ord og tegn som pauser.
 /// </summary>
 public static class ReadAloudText
 {
@@ -24,8 +25,11 @@ public static class ReadAloudText
     /// <summary>Det, der siges i stedet for en kodeblok.</summary>
     public const string CodeBlockText = "Her er en kodeblok, som springes over.";
 
-    /// <summary>Dokumentets sætninger i rækkefølge. Tom, når der intet er at læse op.</summary>
-    public static List<ReadAloudSentenceDto> Sentences(string markdown)
+    /// <summary>
+    /// Dokumentets sætninger i rækkefølge. Tom, når der intet er at læse op. <paramref name="abbreviations"/> er forkortelserne, der skrives
+    /// ud (standard: de indbyggede).
+    /// </summary>
+    public static List<ReadAloudSentenceDto> Sentences(string markdown, SpeechAbbreviationMatcher? abbreviations = null)
     {
         var sentences = new List<ReadAloudSentenceDto>();
         foreach (var block in MarkdownReader.Read(markdown))
@@ -61,6 +65,12 @@ public static class ReadAloudText
                     AddPause(sentences, HeadingPauseMs);
                     break;
             }
+        }
+
+        foreach (var sentence in sentences)
+        {
+            var spoken = SpeechNormalizer.Normalize(sentence.Text, abbreviations);
+            sentence.Spoken = spoken.Length > 0 ? spoken : sentence.Text;
         }
 
         return sentences;
