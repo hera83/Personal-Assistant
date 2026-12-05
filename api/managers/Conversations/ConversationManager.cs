@@ -23,6 +23,7 @@ using api.Repositories.Projects.Interfaces;
 using api.Repositories.ToolPermissions.Interfaces;
 using api.Repositories.TranscriptSegments.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
+using api.Repositories.SpeechAbbreviations.Interfaces;
 using api.Tools;
 
 namespace api.Managers.Conversations;
@@ -49,6 +50,7 @@ public partial class ConversationManager(
     IMeetingRepository meetings,
     ITranscriptSegmentRepository transcriptSegments,
     IProjectRepository projects,
+    ISpeechAbbreviationRepository speechAbbreviations,
     ToolRegistry tools,
     AiAdapterFactory adapters,
     VoiceActivity voiceActivity,

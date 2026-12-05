@@ -1,6 +1,6 @@
 @model string
-@* Fanerne på Indstillinger. Modellen er den aktive fane (General, Soul, Privacy, Devices, Notifications, Functions, AiServers, ModelRoles, WebSearch,
-   McpServers eller Mailbox). Generelt, Soul, Privatliv, Enheder, Notifikationer og Funktioner kan alle se. AI-servere, Modelroller, Websøgning,
+@* Fanerne på Indstillinger. Modellen er den aktive fane (General, Soul, Privacy, Devices, Notifications, ReadAloud, Functions, AiServers, ModelRoles,
+   WebSearch, McpServers eller Mailbox). Generelt, Soul, Privatliv, Enheder, Notifikationer, Oplæsning og Funktioner kan alle se. AI-servere, Modelroller, Websøgning,
    MCP-servere og Postkasse kun administratorer. *@
 @{
     var isAdmin = User.IsInRole(UserClaimTypes.AdminRole);
@@ -28,6 +28,9 @@
     </a>
     <a class="tab @Active("Notifications")" asp-controller="Notifications" asp-action="Settings" aria-current="@Current("Notifications")">
         <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#bell"></use></svg>Notifikationer
+    </a>
+    <a class="tab @Active("ReadAloud")" asp-controller="ReadAloud" asp-action="Index" aria-current="@Current("ReadAloud")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>Oplæsning
     </a>
     <a class="tab @Active("Functions")" asp-controller="Functions" asp-action="Index" aria-current="@Current("Functions")">
         <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#wrench"></use></svg>Funktioner

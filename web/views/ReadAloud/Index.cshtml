@@ -1,0 +1,160 @@
+@model web.ViewModels.ReadAloud.IndexReadAloudViewModel
+@{
+    ViewData["Title"] = "Oplæsning";
+}
+<partial name="_SettingsTabs" model='"ReadAloud"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+
+<section class="card" data-read-aloud-try>
+    <div class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
+        <div>
+            <h2>Prøv oplæsningen</h2>
+            <p class="muted small">Skriv eller indsæt en tekst. <strong>Vis</strong> viser, hvad stemmen siger, og <strong>Lyt</strong> læser teksten op med din stemme og hastighed. Forkortelser skrives ud, tal læses som hele tal, og tegn som parenteser siges ikke, ligesom når et dokument læses op.</p>
+        </div>
+    </div>
+    <form asp-action="Preview" method="post" class="form" data-read-aloud-form>
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="field">
+            <label asp-for="Preview.Text"></label>
+            <textarea asp-for="Preview.Text" rows="4" maxlength="@web.ViewModels.ReadAloud.PreviewReadAloudViewModel.MaxLength"
+                      placeholder="Mvh pa. Statistik (2020 - 2026) viser f.eks. en stigning på 12,5 %." data-read-aloud-text></textarea>
+            <span class="field-hint">Højst @web.ViewModels.ReadAloud.PreviewReadAloudViewModel.MaxLength tegn. Markdown virker som i et dokument: en linje med # er en overskrift.</span>
+            <span asp-validation-for="Preview.Text"></span>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#eye"></use></svg>Vis
+            </button>
+            <button type="button" class="btn btn-primary" data-read-aloud-listen hidden>
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#play"></use></svg><span data-read-aloud-listen-label>Lyt</span>
+            </button>
+            <span class="muted small" role="status" aria-live="polite" data-read-aloud-status></span>
+        </div>
+    </form>
+    @if (Model.Preview.Sentences is { } sentences)
+    {
+        <div class="read-preview" data-read-aloud-result>
+            <h3>Sådan læses teksten op</h3>
+            @if (sentences.Count == 0)
+            {
+                <p class="muted">Der er intet at læse op i teksten.</p>
+            }
+            else
+            {
+                <ol class="read-preview-list">
+                    @foreach (var sentence in sentences)
+                    {
+                        <li class="@(sentence.IsHeading ? "read-preview-heading" : null)">
+                            <span class="read-preview-spoken">@sentence.Spoken</span>
+                            @if (sentence.Changed)
+                            {
+                                <span class="muted small read-preview-written">Står der: @sentence.Text</span>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>Mine forkortelser</h2>
+            <p class="muted small">Dine egne forkortelser går før de indbyggede, både når et dokument og et svar læses op. Skriv forkortelsen med store bogstaver (fx EU), hvis den kun skal passe med store bogstaver.</p>
+        </div>
+        <a class="btn btn-primary" asp-action="Create">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj
+        </a>
+    </div>
+    @if (Model.Own.Count == 0)
+    {
+        <div class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#volume-2"></use></svg>
+            <p>Du har ingen egne forkortelser endnu. Tilføj fx »pa«, der læses op som »personaleafdelingen«.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table" data-own-abbreviations>
+                <thead>
+                    <tr>
+                        <th>Forkortelse</th>
+                        <th>Siges som</th>
+                        <th class="col-actions"><span class="sr-only">Handlinger</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var abbreviation in Model.Own)
+                    {
+                        <tr data-abbreviation="@abbreviation.Abbreviation">
+                            <td>
+                                <strong>@abbreviation.Abbreviation</strong>
+                                @if (abbreviation.MatchCase)
+                                {
+                                    <div class="muted small">Kun med store bogstaver</div>
+                                }
+                            </td>
+                            <td>@abbreviation.Expansion</td>
+                            <td class="col-actions">
+                                <div class="actions actions-end-inline">
+                                    <a class="btn btn-ghost btn-s" asp-action="Edit" asp-route-id="@abbreviation.Id">
+                                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+                                    </a>
+                                    <form asp-action="Delete" asp-route-id="@abbreviation.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-s"
+                                                data-confirm="»@abbreviation.Abbreviation« læses op som den står, eller som den indbyggede forkortelse, hvis der er en."
+                                                data-confirm-title="Slet forkortelsen?" data-confirm-ok="Slet">
+                                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<details class="card read-builtin" data-builtin>
+    <summary>
+        <h2>Indbyggede forkortelser</h2>
+        <span class="muted small">@Model.BuiltIn.Count forkortelser, som altid skrives ud. Klik for at se dem.</span>
+    </summary>
+    <div class="field read-builtin-search" data-builtin-search-field hidden>
+        <label for="builtin-search" class="sr-only">Søg i de indbyggede forkortelser</label>
+        <div class="input-icon">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#search"></use></svg>
+            <input id="builtin-search" type="search" class="input" placeholder="Søg, fx f.eks. eller hilsen" autocomplete="off" data-builtin-search />
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Står der</th>
+                    <th>Siges som</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var abbreviation in Model.BuiltIn)
+                {
+                    <tr data-builtin-row>
+                        <td><strong>@abbreviation.Abbreviations</strong></td>
+                        <td>@abbreviation.Expansion</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="muted" data-builtin-none hidden>Ingen indbyggede forkortelser passer på søgningen.</p>
+</details>
+
+@section Scripts {
+    <script type="module" src="~/js/read-aloud-settings.js" asp-append-version="true"></script>
+}

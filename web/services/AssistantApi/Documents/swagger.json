@@ -6219,6 +6219,94 @@
         }
       }
     },
+    "/ReadAloud/Preview": {
+      "post": {
+        "tags": [
+          "ReadAloud"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewReadAloudRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewReadAloudRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewReadAloudRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewReadAloudResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewReadAloudResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewReadAloudResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ReadAloud/Speak": {
+      "post": {
+        "tags": [
+          "ReadAloud"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakReadAloudRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakReadAloudRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakReadAloudRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/Reminders/GetAll": {
       "get": {
         "tags": [
@@ -6627,6 +6715,254 @@
       "delete": {
         "tags": [
           "Settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/GetAll": {
+      "get": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetAllSpeechAbbreviationsResponseDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetAllSpeechAbbreviationsResponseDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetAllSpeechAbbreviationsResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/GetBuiltIn": {
+      "get": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetBuiltInSpeechAbbreviationsResponseDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetBuiltInSpeechAbbreviationsResponseDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GetBuiltInSpeechAbbreviationsResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/GetById/{id}": {
+      "get": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetByIdSpeechAbbreviationsResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetByIdSpeechAbbreviationsResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetByIdSpeechAbbreviationsResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/Create": {
+      "post": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSpeechAbbreviationsRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSpeechAbbreviationsRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSpeechAbbreviationsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSpeechAbbreviationsResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSpeechAbbreviationsResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSpeechAbbreviationsResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/Update/{id}": {
+      "put": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSpeechAbbreviationsRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSpeechAbbreviationsRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSpeechAbbreviationsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSpeechAbbreviationsResponseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSpeechAbbreviationsResponseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSpeechAbbreviationsResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SpeechAbbreviations/Delete/{id}": {
+      "delete": {
+        "tags": [
+          "SpeechAbbreviations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -9102,6 +9438,52 @@
           }
         }
       },
+      "CreateSpeechAbbreviationsRequestDto": {
+        "required": [
+          "abbreviation",
+          "expansion"
+        ],
+        "type": "object",
+        "properties": {
+          "abbreviation": {
+            "maxLength": 50,
+            "minLength": 0,
+            "pattern": "^\\s*[\\p{L}\\p{N}][\\p{L}\\p{N}./&'\\s-]*$",
+            "type": "string"
+          },
+          "expansion": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "CreateSpeechAbbreviationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "abbreviation": {
+            "type": "string"
+          },
+          "expansion": {
+            "type": "string"
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "DecideMeetingReportsRequestDto": {
         "type": "object",
         "properties": {
@@ -10226,6 +10608,32 @@
           }
         }
       },
+      "GetAllSpeechAbbreviationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "abbreviation": {
+            "type": "string"
+          },
+          "expansion": {
+            "type": "string"
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "GetAllToolsResponseDto": {
         "type": "object",
         "properties": {
@@ -10289,6 +10697,20 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "GetBuiltInSpeechAbbreviationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "abbreviations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expansion": {
+            "type": "string"
           }
         }
       },
@@ -11039,6 +11461,32 @@
             "type": "string"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GetByIdSpeechAbbreviationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "abbreviation": {
+            "type": "string"
+          },
+          "expansion": {
+            "type": "string"
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -13025,6 +13473,30 @@
           }
         }
       },
+      "PreviewReadAloudRequestDto": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "PreviewReadAloudResponseDto": {
+        "type": "object",
+        "properties": {
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadAloudSentenceItemDto"
+            }
+          }
+        }
+      },
       "ProjectConversationItemDto": {
         "type": "object",
         "properties": {
@@ -13350,6 +13822,20 @@
           },
           "displayName": {
             "type": "string"
+          }
+        }
+      },
+      "ReadAloudSentenceItemDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "spoken": {
+            "type": "string"
+          },
+          "isHeading": {
+            "type": "boolean"
           }
         }
       },
@@ -14525,6 +15011,19 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SpeakReadAloudRequestDto": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
           }
         }
       },
@@ -16571,6 +17070,52 @@
           }
         }
       },
+      "UpdateSpeechAbbreviationsRequestDto": {
+        "required": [
+          "abbreviation",
+          "expansion"
+        ],
+        "type": "object",
+        "properties": {
+          "abbreviation": {
+            "maxLength": 50,
+            "minLength": 0,
+            "pattern": "^\\s*[\\p{L}\\p{N}][\\p{L}\\p{N}./&'\\s-]*$",
+            "type": "string"
+          },
+          "expansion": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "UpdateSpeechAbbreviationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "abbreviation": {
+            "type": "string"
+          },
+          "expansion": {
+            "type": "string"
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "UpdateSummaryMeetingReportsRequestDto": {
         "required": [
           "summary"
@@ -16881,10 +17426,16 @@
       "name": "Projects"
     },
     {
+      "name": "ReadAloud"
+    },
+    {
       "name": "Reminders"
     },
     {
       "name": "Settings"
+    },
+    {
+      "name": "SpeechAbbreviations"
     },
     {
       "name": "SystemMail"

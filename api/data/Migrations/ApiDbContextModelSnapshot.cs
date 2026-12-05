@@ -2181,6 +2181,40 @@ namespace api.data.Migrations
                     b.ToTable("Reminders");
                 });
 
+            modelBuilder.Entity("api.Data.Models.SpeechAbbreviation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Abbreviation")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Expansion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Abbreviation")
+                        .IsUnique();
+
+                    b.ToTable("SpeechAbbreviations");
+                });
+
             modelBuilder.Entity("api.Data.Models.TaskItem", b =>
                 {
                     b.Property<Guid>("Id")

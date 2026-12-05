@@ -187,6 +187,8 @@ public partial class ConversationManager
             yield break;
         }
 
+        // Brugerens egne forkortelser går før de indbyggede (step 58). Hentes én gang pr. svar.
+        var vocabulary = await SpeechVocabulary.ForUserAsync(userId, speechAbbreviations, cancellationToken);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var output = Channel.CreateUnbounded<ConversationEventDto>(new UnboundedChannelOptions { SingleReader = true });
         var sentences = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
@@ -256,7 +258,7 @@ public partial class ConversationManager
 
                     // Stemmen får det, et menneske ville sige: forkortelser skrevet ud og tal som ord (step 57). Ekko-filteret får den
                     // skrevne tekst nedenfor, fordi Tale ind skriver tal med cifre.
-                    var voiceText = SpeechNormalizer.Normalize(spoken);
+                    var voiceText = SpeechNormalizer.Normalize(spoken, vocabulary);
                     var audio = await target.Adapter.SynthesizeAsync(target.Connection,
                         new AiSpeechRequestDto { Model = target.Voice, Text = voiceText.Length > 0 ? voiceText : spoken, Speed = target.Rate }, stop.Token);
                     if (audio.Pcm16.Length == 0)

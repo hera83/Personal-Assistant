@@ -16,6 +16,7 @@ using web.Services.AssistantApi.Dtos.Meetings;
 using web.Services.AssistantApi.Dtos.Memory;
 using web.Services.AssistantApi.Dtos.Notifications;
 using web.Services.AssistantApi.Dtos.ModelRoles;
+using web.Services.AssistantApi.Dtos.ReadAloud;
 using web.Services.AssistantApi.Dtos.Reminders;
 using web.Services.AssistantApi.Dtos.Settings;
 using web.Services.AssistantApi.Dtos.Tools;
@@ -335,6 +336,28 @@ public interface IAssistantApiService
     Task<ApiResult<ReminderDto>> SnoozeReminderAsync(Guid id, SnoozeReminderRequestDto request, CancellationToken cancellationToken = default);
 
     Task<ApiResult> DeleteReminderAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Brugerens egne forkortelser til oplæsning, sorteret efter forkortelsen (step 58).</summary>
+    Task<ApiResult<List<SpeechAbbreviationDto>>> GetSpeechAbbreviationsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>De indbyggede forkortelser med alle stavemåder.</summary>
+    Task<ApiResult<List<BuiltInSpeechAbbreviationDto>>> GetBuiltInSpeechAbbreviationsAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<SpeechAbbreviationDto>> GetSpeechAbbreviationAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Conflict, når brugeren allerede har forkortelsen.</summary>
+    Task<ApiResult<SpeechAbbreviationDto>> CreateSpeechAbbreviationAsync(SaveSpeechAbbreviationRequestDto request, CancellationToken cancellationToken = default);
+
+    /// <summary>NotFound, når den ikke findes, og Conflict, når den nye stavemåde er en anden af brugerens forkortelser.</summary>
+    Task<ApiResult<SpeechAbbreviationDto>> UpdateSpeechAbbreviationAsync(Guid id, SaveSpeechAbbreviationRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteSpeechAbbreviationAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Prøv oplæsningen: teksten delt i sætninger, som den står, og som stemmen siger den.</summary>
+    Task<ApiResult<ReadAloudPreviewDto>> PreviewReadAloudAsync(ReadAloudTextRequestDto request, CancellationToken cancellationToken = default);
+
+    /// <summary>Prøv oplæsningen: teksten som WAV med brugerens stemme. BadRequest uden noget at læse op, Conflict uden Tale ud.</summary>
+    Task<ApiResult<DownloadDto>> SpeakReadAloudAsync(ReadAloudTextRequestDto request, CancellationToken cancellationToken = default);
 
     // Kalenderen (step 21, AssistantApiService.Calendar.cs)
 

@@ -108,6 +108,8 @@ using api.Repositories.UserSettings;
 using api.Repositories.UserSettings.Interfaces;
 using api.Repositories.WebSearchProviders;
 using api.Repositories.WebSearchProviders.Interfaces;
+using api.Repositories.SpeechAbbreviations;
+using api.Repositories.SpeechAbbreviations.Interfaces;
 using api.Repositories.WorkFiles;
 using api.Repositories.WorkFiles.Interfaces;
 using api.Services.KoboldCpp;
@@ -316,6 +318,7 @@ builder.Services.AddScoped<IMailboxRepository, MailboxRepository>();
 builder.Services.AddScoped<IMailMessageRepository, MailMessageRepository>();
 builder.Services.AddScoped<ICalendarEventRepository, CalendarEventRepository>();
 builder.Services.AddScoped<IWorkFileRepository, WorkFileRepository>();
+builder.Services.AddScoped<ISpeechAbbreviationRepository, SpeechAbbreviationRepository>();
 
 // Managers
 builder.Services.AddScoped<IUserDataManager, UserDataManager>();

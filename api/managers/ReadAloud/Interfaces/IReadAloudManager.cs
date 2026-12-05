@@ -11,6 +11,15 @@ public interface IReadAloudManager
     /// <summary>Finder dokumentet ud fra stien og gør det klar. fromHeading starter ved den overskrift, der passer bedst.</summary>
     Task<ReadAloudPreparationDto> PrepareAsync(Guid userId, string path, string? fromHeading, CancellationToken cancellationToken = default);
 
+    /// <summary>Prøv oplæsningen (step 58): teksten delt i sætninger, som den læses op, med brugerens egne forkortelser.</summary>
+    Task<List<ReadAloudSentenceDto>> PreviewAsync(Guid userId, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Prøv oplæsningen (step 58): hele teksten som lyd med brugerens stemme, hastighed og forkortelser og de samme pauser som et dokument.
+    /// NoSpeechOut, når rollen Tale ud ikke kan bruges, og Empty, når der intet er at læse op.
+    /// </summary>
+    Task<ReadAloudSampleDto> SpeakAsync(Guid userId, string text, CancellationToken cancellationToken = default);
+
     /// <summary>Én sætning som lyd med brugerens stemme og hastighed. null, når rollen Tale ud ikke kan bruges.</summary>
     Task<ReadAloudAudioDto?> SynthesizeAsync(Guid userId, string text, CancellationToken cancellationToken = default);
 }

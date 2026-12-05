@@ -28,6 +28,7 @@
 | `ToolPermissions` (brugerens tilladelser til værktøjerne) | `IToolPermissionRepository.DeleteAllForUserAsync` | 08 |
 | `UserSettings` (brugerens indstillinger) | `IUserSettingRepository.DeleteAllForUserAsync` | 10 |
 | `Avatars` (assistentens billede, rækken og filen i `app_files/Avatars/`) | `IAvatarRepository.DeleteAllForUserAsync` | 10 |
+| `SpeechAbbreviations` (brugerens egne forkortelser til oplæsning) | `ISpeechAbbreviationRepository.DeleteAllForUserAsync` | 58 |
 | Mødelyd uden række (en optagelse, der blev afbrudt af en genstart, slettes på disken) | `IMeetingRepository.GetRecordingPathsAsync` og `IDocumentFileRepository.DeleteRecordingAsync` | 15 |
 | `Deliverables` (leverancerne; filerne ligger i dokumenterne og slettes med dem) | `IDeliverableRepository.DeleteAllForUserAsync` | 16 |
 | `TaskItems` (opgaverne) | `ITaskItemRepository.DeleteAllForUserAsync` | 16 |

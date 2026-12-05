@@ -1372,3 +1372,21 @@ a.toast-body:hover span { text-decoration: underline; }
   .dialog-actions .btn { width: 100%; }
   .dialog-actions [data-new-delete] { margin-right: 0; }
 }
+
+/* ---------- Indstillinger: Oplæsning (step 58) ---------- */
+.read-preview { margin-top: var(--space-5); border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.read-preview h3 { margin: 0 0 var(--space-3); font-size: 1rem; }
+.read-preview-list { display: grid; gap: var(--space-3); margin: 0; padding-left: var(--space-5); }
+.read-preview-list li { min-width: 0; overflow-wrap: anywhere; }
+.read-preview-spoken { display: block; font-size: 1.05rem; line-height: 1.5; }
+.read-preview-heading .read-preview-spoken { font-weight: 650; }
+.read-preview-written { display: block; margin-top: .1rem; }
+.read-builtin > summary { display: flex; flex-direction: column; gap: var(--space-1); cursor: pointer; list-style: none; }
+.read-builtin > summary::-webkit-details-marker { display: none; }
+.read-builtin > summary h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 1.1rem; }
+.read-builtin > summary h2::before { content: ""; width: .5rem; height: .5rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.read-builtin[open] > summary h2::before { transform: rotate(45deg); }
+.read-builtin[open] > summary { margin-bottom: var(--space-4); }
+.read-builtin-search { margin-bottom: var(--space-3); max-width: 24rem; }
+.read-builtin td { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .read-builtin > summary h2::before { transition: none; } }

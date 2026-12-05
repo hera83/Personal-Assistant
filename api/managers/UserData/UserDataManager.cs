@@ -22,6 +22,7 @@ using api.Repositories.ToolPermissions.Interfaces;
 using api.Repositories.TranscriptSegments.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
 using api.Repositories.WorkFiles.Interfaces;
+using api.Repositories.SpeechAbbreviations.Interfaces;
 
 namespace api.Managers.UserData;
 
@@ -52,7 +53,8 @@ public class UserDataManager(
     IKnownUserRepository knownUsers,
     IMailboxRepository mailboxes,
     IMailMessageRepository mailMessages,
-    IWorkFileRepository workFiles) : IUserDataManager
+    IWorkFileRepository workFiles,
+    ISpeechAbbreviationRepository speechAbbreviations) : IUserDataManager
 {
     public async Task<DeletedUserDataDto> DeleteAllAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -83,6 +85,7 @@ public class UserDataManager(
         result.Deleted["ToolPermissions"] = await toolPermissions.DeleteAllForUserAsync(userId, cancellationToken);
         result.Deleted["UserSettings"] = await userSettings.DeleteAllForUserAsync(userId, cancellationToken);
         result.Deleted["Avatars"] = await avatars.DeleteAllForUserAsync(userId, cancellationToken);
+        result.Deleted["SpeechAbbreviations"] = await speechAbbreviations.DeleteAllForUserAsync(userId, cancellationToken);
 
         // Møderne før dokumenterne: lyd, der aldrig fik sin række (en afbrudt optagelse), slettes her. Lyd med en række slettes med filerne.
         foreach (var recordingPath in await meetings.GetRecordingPathsAsync(userId, cancellationToken))

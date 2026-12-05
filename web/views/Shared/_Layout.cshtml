@@ -4,7 +4,7 @@
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     // Notifikationer og Påmindelser er én side med to faner. Indstillingerne for notifikationer hører til Indstillinger (step 19).
     var notificationsActive = controller is "Reminders" || (controller == "Notifications" && action != "Settings");
-    var settingsActive = controller is "Settings" or "Functions" or "AiServers" or "ModelRoles" or "WebSearch" or "McpServers" or "Mailbox"
+    var settingsActive = controller is "Settings" or "ReadAloud" or "Functions" or "AiServers" or "ModelRoles" or "WebSearch" or "McpServers" or "Mailbox"
                          || (controller == "Notifications" && action == "Settings");
     var displayName = User.FindFirst(UserClaimTypes.DisplayName)?.Value ?? User.Identity?.Name ?? string.Empty;
     var initial = string.IsNullOrEmpty(displayName) ? "?" : displayName[..1].ToUpperInvariant();

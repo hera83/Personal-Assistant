@@ -53,13 +53,17 @@ public partial class AssistantApiService
         OpenDownloadAsync($"Documents/Export/{id}?format={Uri.EscapeDataString(format)}", cancellationToken);
 
     /// <summary>En fil fra api som en stream, der først læses, når den sendes videre (ResponseHeadersRead).</summary>
-    private async Task<ApiResult<DownloadDto>> OpenDownloadAsync(string path, CancellationToken cancellationToken)
+    private Task<ApiResult<DownloadDto>> OpenDownloadAsync(string path, CancellationToken cancellationToken) =>
+        OpenDownloadAsync(() => new HttpRequestMessage(HttpMethod.Get, path), cancellationToken);
+
+    /// <summary>Som ovenfor med en anden forespørgsel, fx en POST med en body (Prøv oplæsningen, step 58).</summary>
+    private async Task<ApiResult<DownloadDto>> OpenDownloadAsync(Func<HttpRequestMessage> createMessage, CancellationToken cancellationToken)
     {
         var client = await CreateClientAsync(cancellationToken);
         HttpResponseMessage? response = null;
         try
         {
-            using var message = new HttpRequestMessage(HttpMethod.Get, path);
+            using var message = createMessage();
             response = await SendAsync(client, message, cancellationToken, HttpCompletionOption.ResponseHeadersRead);
             if (response.StatusCode != HttpStatusCode.OK)
             {

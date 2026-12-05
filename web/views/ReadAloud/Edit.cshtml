@@ -1,0 +1,19 @@
+@model web.ViewModels.ReadAloud.EditReadAloudViewModel
+@{
+    ViewData["Title"] = "Ret forkortelse";
+}
+<partial name="_SettingsTabs" model='"ReadAloud"' />
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Oplæsning</a>
+
+<section class="card card-narrow">
+    <h2>@ViewData["Title"]</h2>
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form">
+        <partial name="_Form" model="Model" />
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#save"></use></svg>Gem
+            </button>
+            <a class="btn btn-ghost" asp-action="Index">Annullér</a>
+        </div>
+    </form>
+</section>

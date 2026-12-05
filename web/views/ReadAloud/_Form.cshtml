@@ -1,0 +1,16 @@
+@model web.ViewModels.ReadAloud.SpeechAbbreviationFormViewModel
+@* Felterne i Tilføj forkortelse og Ret forkortelse (step 58). *@
+<div asp-validation-summary="ModelOnly"></div>
+
+<div class="field">
+    <label asp-for="Abbreviation"></label>
+    <input asp-for="Abbreviation" placeholder="pa" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <span class="field-hint">Som den står i teksten, fx »pa«, »vedr.« eller »EU«. Med kun store bogstaver passer den kun med store bogstaver, ellers uden forskel.</span>
+    <span asp-validation-for="Abbreviation"></span>
+</div>
+<div class="field">
+    <label asp-for="Expansion"></label>
+    <input asp-for="Expansion" placeholder="personaleafdelingen" autocomplete="off" />
+    <span class="field-hint">Det, stemmen siger i stedet. Skriv bogstaverne med mellemrum, hvis de skal staves, fx »E U«.</span>
+    <span asp-validation-for="Expansion"></span>
+</div>

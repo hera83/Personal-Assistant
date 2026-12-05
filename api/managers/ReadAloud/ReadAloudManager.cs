@@ -9,6 +9,7 @@ using api.Repositories.DocumentFiles.Interfaces;
 using api.Repositories.DocumentFolders;
 using api.Repositories.DocumentFolders.Interfaces;
 using api.Repositories.ModelRoles.Interfaces;
+using api.Repositories.SpeechAbbreviations.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
 
 namespace api.Managers.ReadAloud;
@@ -24,8 +25,12 @@ public class ReadAloudManager(
     IModelRoleRepository modelRoles,
     AiAdapterFactory adapters,
     IUserSettingRepository userSettings,
-    IAiServerModelRepository aiServerModels) : IReadAloudManager
+    IAiServerModelRepository aiServerModels,
+    ISpeechAbbreviationRepository speechAbbreviations) : IReadAloudManager
 {
+    /// <summary>Den længste tekst, Prøv oplæsningen tager (tegn).</summary>
+    public const int MaxPreviewLength = 2000;
+
     /// <summary>Ord i minuttet med normal talehastighed. Bruges kun til skønnet over, hvor lang tid oplæsningen tager.</summary>
     public const int WordsPerMinute = 150;
 
@@ -56,7 +61,9 @@ public class ReadAloudManager(
         }
 
         var text = await files.ReadTextAsync(userId, file.Id, DocumentFileHelper.MaxMarkdownChars, cancellationToken);
-        var sentences = text is null ? [] : ReadAloudText.Sentences(text.Text);
+        // Brugerens egne forkortelser går før de indbyggede (step 58).
+        var vocabulary = await SpeechVocabulary.ForUserAsync(userId, speechAbbreviations, cancellationToken);
+        var sentences = text is null ? [] : ReadAloudText.Sentences(text.Text, vocabulary);
         if (sentences.Count == 0)
         {
             return ReadAloudPreparationDto.Fail(ReadAloudOutcome.Empty, $"Der er ingen tekst at læse op i {filePath}.");
@@ -90,6 +97,54 @@ public class ReadAloudManager(
             Sentences = sentences,
             EstimatedMinutes = Math.Max(1, (int)Math.Ceiling(words / (WordsPerMinute * target.Rate)))
         };
+    }
+
+    public async Task<List<ReadAloudSentenceDto>> PreviewAsync(Guid userId, string text, CancellationToken cancellationToken = default)
+    {
+        var vocabulary = await SpeechVocabulary.ForUserAsync(userId, speechAbbreviations, cancellationToken);
+        return ReadAloudText.Sentences(text, vocabulary);
+    }
+
+    public async Task<ReadAloudSampleDto> SpeakAsync(Guid userId, string text, CancellationToken cancellationToken = default)
+    {
+        var target = await SpeechTargets.ResolveAsync(userId, modelRoles, adapters, userSettings, aiServerModels, cancellationToken);
+        if (target is null)
+        {
+            return new ReadAloudSampleDto { Outcome = ReadAloudOutcome.NoSpeechOut };
+        }
+
+        var sentences = await PreviewAsync(userId, text, cancellationToken);
+        if (sentences.Count == 0)
+        {
+            return new ReadAloudSampleDto { Outcome = ReadAloudOutcome.Empty };
+        }
+
+        // Sætning for sætning med samme pauser som oplæsningen af et dokument, så det lyder, som det vil lyde.
+        using var pcm = new MemoryStream();
+        var sampleRate = 0;
+        foreach (var sentence in sentences)
+        {
+            var spoken = string.IsNullOrWhiteSpace(sentence.Spoken) ? sentence.Text : sentence.Spoken;
+            var audio = await target.Adapter.SynthesizeAsync(target.Connection,
+                new AiSpeechRequestDto { Model = target.Voice, Text = spoken, Speed = target.Rate }, cancellationToken);
+            if (audio.Pcm16.Length == 0 || audio.SampleRate <= 0)
+            {
+                continue;
+            }
+
+            if (sampleRate == 0)
+            {
+                sampleRate = audio.SampleRate;
+            }
+
+            var samples = audio.SampleRate == sampleRate ? audio.Pcm16 : PcmAudioHelper.Resample(audio.Pcm16, audio.SampleRate, sampleRate);
+            pcm.Write(samples);
+            pcm.Write(new byte[(long)sampleRate * sentence.PauseAfterMs / 1000 * 2]);
+        }
+
+        return pcm.Length == 0
+            ? new ReadAloudSampleDto { Outcome = ReadAloudOutcome.Empty }
+            : new ReadAloudSampleDto { Outcome = ReadAloudOutcome.Success, SampleRate = sampleRate, Pcm16 = pcm.ToArray() };
     }
 
     public async Task<ReadAloudAudioDto?> SynthesizeAsync(Guid userId, string text, CancellationToken cancellationToken = default)
