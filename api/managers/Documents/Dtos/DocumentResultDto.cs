@@ -16,6 +16,12 @@ public class DocumentResultDto<T>
     /// <summary>Advarslerne fra konverteringen til Markdown (step 54), fx "2 billeder kom ikke med.".</summary>
     public List<string> Warnings { get; set; } = [];
 
+    /// <summary>
+    /// Hvad der blev rettet i stien til en ny fil eller mappe (step 63), fx "Stien "Dokumenter/Noter/Indkøb" blev til "Dokumenthotel/Noter/Indkøb.md": …".
+    /// null, når stien var rigtig.
+    /// </summary>
+    public string? PathNote { get; set; }
+
     public bool IsSuccess => Outcome == DocumentOutcome.Success;
 
     public static DocumentResultDto<T> Success(T value, string? path = null) => new() { Outcome = DocumentOutcome.Success, Value = value, Path = path };

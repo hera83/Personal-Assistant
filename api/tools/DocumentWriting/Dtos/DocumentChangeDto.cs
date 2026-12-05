@@ -16,4 +16,10 @@ public class DocumentChangeDto
     public string Link { get; set; } = string.Empty;
 
     public string Message { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Hvad der blev rettet i stien (step 63), fx at roden hedder Dokumenthotel, eller at filen fik endelsen .md. null, når stien var rigtig.
+    /// Står også i Message, så modellen nævner den rigtige sti.
+    /// </summary>
+    public string? PathNote { get; set; }
 }

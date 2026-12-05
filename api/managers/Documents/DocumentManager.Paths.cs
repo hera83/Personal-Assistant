@@ -19,39 +19,91 @@ public partial class DocumentManager
 
     public async Task<DocumentResultDto<DocumentFolderDto>> CreateFolderAtPathAsync(Guid userId, string path, CancellationToken cancellationToken = default)
     {
-        var names = DocumentPath.Split(path);
-        if (names.Count < 2)
+        // Step 63: roden og mapperne rettes, når stien er næsten rigtig, og beskeden siger det.
+        var fix = DocumentPathFixer.Fix(path, isFile: false);
+        if (fix.Names.Count < 2)
         {
             return DocumentResultDto<DocumentFolderDto>.Fail(DocumentOutcome.InvalidName, "Skriv stien til den nye mappe, fx Dokumenthotel/Projekter/Kundeportal.");
         }
 
-        if (await folders.ResolvePathAsync(userId, path, cancellationToken) is { } existing)
+        if (FolderNameError(fix.Names.Skip(1)) is { } folderError)
+        {
+            return DocumentResultDto<DocumentFolderDto>.Fail(DocumentOutcome.InvalidName, folderError);
+        }
+
+        var (existing, _) = await FindFolderPathAsync(userId, fix.Names, cancellationToken);
+        if (existing is not null)
         {
             return DocumentResultDto<DocumentFolderDto>.Fail(DocumentOutcome.NameExists, $"Mappen {await FolderPathAsync(userId, existing.Id, cancellationToken)} findes allerede.");
         }
 
-        return await EnsureFolderPathAsync(userId, names, cancellationToken);
+        var folder = await EnsureFolderPathAsync(userId, fix.Names, fix.Changes, cancellationToken);
+        folder.PathNote = folder.IsSuccess ? DocumentPathFixer.Describe(path, folder.Path!, fix.Changes) : null;
+        return folder;
     }
 
     public async Task<DocumentResultDto<DocumentFileDto>> CreateFileAtPathAsync(Guid userId, string path, string content, DocumentSource source,
         CancellationToken cancellationToken = default)
     {
-        var names = DocumentPath.Split(path);
-        if (names.Count < 2)
+        // Step 63: roden, mapperne og endelsen rettes, når stien er næsten rigtig, og beskeden siger det.
+        var fix = DocumentPathFixer.Fix(path, isFile: true);
+        if (fix.Names.Count < 2)
         {
             return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidName, "Skriv stien til filen, fx Dokumenthotel/Noter/Møde.md.");
         }
 
-        // Navnet tjekkes først, så en fil med en anden endelse end .md (step 54) ikke efterlader nye, tomme mapper.
+        // Navnet tjekkes først, så en fil med en endelse, der ikke kan blive .md (step 54), ikke efterlader nye, tomme mapper.
+        // Mappernes navne tjekkes også før, så en sti med fx »..« ikke efterlader de mapper, der kom før.
+        var names = fix.Names;
         if (DocumentNames.Validate(names[^1], isFile: true) is { } error)
         {
             return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidName, error);
         }
 
-        var folder = await EnsureFolderPathAsync(userId, names.Take(names.Count - 1).ToList(), cancellationToken);
-        return folder.IsSuccess
-            ? await CreateTextFileAsync(userId, folder.Value!.Id, names[^1], content, source, cancellationToken)
-            : DocumentResultDto<DocumentFileDto>.Fail(folder.Outcome, folder.Error!);
+        if (FolderNameError(names.Skip(1).Take(names.Count - 2)) is { } folderError)
+        {
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.InvalidName, folderError);
+        }
+
+        var folder = await EnsureFolderPathAsync(userId, names.Take(names.Count - 1).ToList(), fix.Changes, cancellationToken);
+        if (!folder.IsSuccess)
+        {
+            return DocumentResultDto<DocumentFileDto>.Fail(folder.Outcome, folder.Error!);
+        }
+
+        // En fil med samme navn, også skrevet lidt anderledes (»Indkøbs liste« for »Indkøbsliste.md«), overskrives aldrig: modellen skal rette den.
+        var key = DocumentNameMatcher.Compact(names[^1]);
+        var existing = (await files.GetInFolderAsync(userId, folder.Value!.Id, cancellationToken))
+            .FirstOrDefault(x => DocumentFileHelper.IsMarkdown(DocumentFileHelper.ExtensionOf(x.Name)) && DocumentNameMatcher.Compact(x.Name) == key);
+        if (key.Length > 0 && existing is not null)
+        {
+            return DocumentResultDto<DocumentFileDto>.Fail(DocumentOutcome.NameExists,
+                $"Filen {DocumentPath.Combine(folder.Path!, existing.Name)} findes allerede. Læs den, og ret den med edit_file, eller giv den nye fil et andet navn.");
+        }
+
+        var file = await CreateTextFileAsync(userId, folder.Value!.Id, names[^1], content, source, cancellationToken);
+        file.PathNote = file.IsSuccess ? DocumentPathFixer.Describe(path, file.Path ?? DocumentPath.Combine(folder.Path!, names[^1]), fix.Changes) : null;
+        return file;
+    }
+
+    /// <summary>Den sti, en ny fil eller mappe får (step 63), uden at oprette noget: til bekræftelseskortet.</summary>
+    public async Task<string> PreviewNewPathAsync(Guid userId, string path, bool isFile, CancellationToken cancellationToken = default)
+    {
+        var fix = DocumentPathFixer.Fix(path, isFile);
+        if (fix.Names.Count < 2)
+        {
+            return path;
+        }
+
+        var folderNames = isFile ? fix.Names.Take(fix.Names.Count - 1).ToList() : fix.Names;
+        var (_, existingNames) = await FindFolderPathAsync(userId, folderNames, cancellationToken);
+        var names = existingNames.Concat(folderNames.Skip(existingNames.Count)).ToList();
+        if (isFile)
+        {
+            names.Add(fix.Names[^1]);
+        }
+
+        return DocumentPath.Combine(names);
     }
 
     public async Task<DocumentResultDto<DocumentFileDto>> EditFileAtPathAsync(Guid userId, string path, string? content, string? find, string? replace, DocumentSource source,
@@ -220,8 +272,12 @@ public partial class DocumentManager
             : (parent, names[^1], DocumentOutcome.Success, null);
     }
 
-    /// <summary>Finder mapperne i stien og opretter dem, der mangler.</summary>
-    private async Task<DocumentResultDto<DocumentFolderDto>> EnsureFolderPathAsync(Guid userId, IReadOnlyList<string> names, CancellationToken cancellationToken)
+    /// <summary>
+    /// Finder mapperne i stien og opretter dem, der mangler. En mappe, der findes med samme navn uden forskel på store og små bogstaver,
+    /// mellemrum, bindestreger og tegn (step 63), bruges i stedet for en ny, og det skrives i changes.
+    /// </summary>
+    private async Task<DocumentResultDto<DocumentFolderDto>> EnsureFolderPathAsync(Guid userId, IReadOnlyList<string> names, List<string> changes,
+        CancellationToken cancellationToken)
     {
         if (names.Count == 0 || !DocumentRoots.TryParse(names[0], out var root))
         {
@@ -231,10 +287,14 @@ public partial class DocumentManager
         var current = (await folders.EnsureRootsAsync(userId, cancellationToken)).First(x => x.Root == root);
         foreach (var name in names.Skip(1))
         {
-            var existing = (await folders.GetChildrenAsync(userId, current.Id, cancellationToken))
-                .FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            var existing = SameFolder(await folders.GetChildrenAsync(userId, current.Id, cancellationToken), name);
             if (existing is not null)
             {
+                if (!string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    changes.Add($"mappen {name} findes som {existing.Name}");
+                }
+
                 current = existing;
                 continue;
             }
@@ -249,5 +309,61 @@ public partial class DocumentManager
         }
 
         return DocumentResultDto<DocumentFolderDto>.Success(current, await FolderPathAsync(userId, current.Id, cancellationToken));
+    }
+
+    /// <summary>
+    /// Mapperne i stien, så langt de findes (samme regel som EnsureFolderPathAsync), uden at oprette noget: den sidste mappe, når hele stien
+    /// findes, og navnene, som de hedder, på dem, der findes.
+    /// </summary>
+    private async Task<(DocumentFolderDto? Folder, List<string> Names)> FindFolderPathAsync(Guid userId, IReadOnlyList<string> names,
+        CancellationToken cancellationToken)
+    {
+        if (names.Count == 0 || !DocumentRoots.TryParse(names[0], out var root))
+        {
+            return (null, []);
+        }
+
+        var current = (await folders.EnsureRootsAsync(userId, cancellationToken)).First(x => x.Root == root);
+        List<string> found = [current.Name];
+        foreach (var name in names.Skip(1))
+        {
+            var existing = SameFolder(await folders.GetChildrenAsync(userId, current.Id, cancellationToken), name);
+            if (existing is null)
+            {
+                return (null, found);
+            }
+
+            found.Add(existing.Name);
+            current = existing;
+        }
+
+        return (current, found);
+    }
+
+    private static string? FolderNameError(IEnumerable<string> names)
+    {
+        foreach (var name in names)
+        {
+            if (DocumentNames.Validate(name, isFile: false) is { } error)
+            {
+                return $"Mappen »{name}« i stien kan ikke bruges: {error}";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Mappen med navnet uden forskel på store og små bogstaver, ellers den eneste med samme bogstaver og tal (»Kunde portal« = »Kundeportal«).</summary>
+    private static DocumentFolderDto? SameFolder(IReadOnlyList<DocumentFolderDto> children, string name)
+    {
+        var exact = children.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        var key = DocumentNameMatcher.Key(name);
+        var same = children.Where(x => DocumentNameMatcher.Key(x.Name) == key).ToList();
+        return key.Length > 0 && same.Count == 1 ? same[0] : null;
     }
 }

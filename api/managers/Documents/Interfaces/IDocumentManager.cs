@@ -104,6 +104,9 @@ public interface IDocumentManager
 
     Task<DocumentResultDto<DocumentFileDto>> CreateFileAtPathAsync(Guid userId, string path, string content, DocumentSource source, CancellationToken cancellationToken = default);
 
+    /// <summary>Den sti, en ny fil eller mappe får med rettelserne fra step 63, uden at oprette noget (bekræftelseskortet).</summary>
+    Task<string> PreviewNewPathAsync(Guid userId, string path, bool isFile, CancellationToken cancellationToken = default);
+
     Task<DocumentResultDto<DocumentFileDto>> EditFileAtPathAsync(Guid userId, string path, string? content, string? find, string? replace, DocumentSource source, CancellationToken cancellationToken = default);
 
     Task<DocumentResultDto<DocumentFileDto>> MoveFileAtPathAsync(Guid userId, string path, string newPath, CancellationToken cancellationToken = default);
