@@ -30,6 +30,12 @@ public sealed class ReadAloudEvent
     /// <summary>Progress: playing eller paused.</summary>
     public string State { get; init; } = Playing;
 
+    /// <summary>Start og Progress: den del, der læses nu (step 61), eller null.</summary>
+    public ReadAloudPart? Part { get; init; }
+
+    /// <summary>Progress: brugeren sprang over (step 61). Lyden, browseren har i kø, hører til det, der er sprunget over, og smides væk.</summary>
+    public bool Skipped { get; init; }
+
     /// <summary>End: finished, stopped eller error.</summary>
     public string Reason { get; init; } = Finished;
 

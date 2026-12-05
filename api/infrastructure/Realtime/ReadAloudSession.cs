@@ -9,6 +9,7 @@ namespace api.Infrastructure.Realtime;
 /// aldrig bliver spillet. Lyden til hver sætning er en samlet blok (audio_start med readId, rammerne og audio_end), og et svar, der læses op,
 /// venter på, at blokken er sendt (en fælles lås), så rammerne aldrig blandes. Når et svar begynder at tale, holder oplæsningen pause, medmindre
 /// svaret selv startede eller fortsatte den. Så venter den, til svaret er færdigt. Lukkes forbindelsen, stopper oplæsningen uden at sende mere.
+/// Spring over (step 61) springer resten af den del over, der læses nu, og fortsætter efter den (SkipAsync).
 /// </summary>
 public sealed class ReadAloudSession(
     Func<ReadAloudEvent, Task> send,
@@ -40,6 +41,9 @@ public sealed class ReadAloudSession(
     // Lyden fra en oplæsning og et svar sendes aldrig på samme tid. Et svar har låsen fra audio_start til audio_end.
     private readonly SemaphoreSlim _audioGate = new(1, 1);
     private object? _gateOwner;
+
+    // Spring over fra knappen og fra assistenten på samme tid sker ét ad gangen.
+    private readonly SemaphoreSlim _skipGate = new(1, 1);
     private Reading? _reading;
     private bool _disposed;
 
@@ -98,38 +102,55 @@ public sealed class ReadAloudSession(
     public async Task<ReadAloudStatus?> StartAsync(ReadAloudDocument document, object? heldBy)
     {
         await StopCurrentAsync();
-        var reading = new Reading(document, heldBy, connectionToken);
-        lock (_lock)
+
+        // Et Spring over venter, til pumpen er startet, så der aldrig kører to pumper.
+        await _skipGate.WaitAsync();
+        try
         {
-            if (_disposed || _reading is not null)
+            var reading = new Reading(document, heldBy, connectionToken);
+            lock (_lock)
             {
-                reading.Dispose();
-                return null;
+                if (_disposed || _reading is not null)
+                {
+                    reading.Dispose();
+                    return null;
+                }
+
+                _reading = reading;
+                reading.NewStep();
             }
 
-            _reading = reading;
+            await SendAsync(new ReadAloudEvent
+            {
+                Kind = ReadAloudEventKind.Start,
+                ReadId = reading.ReadId,
+                FileId = document.FileId,
+                Path = document.Path,
+                Name = document.Name,
+                Sentences = document.Sentences.Count,
+                Skipping = document.AllSkipping,
+                Part = PartAt(document, 0)
+            });
+            reading.Pump = Task.Run(() => PumpAsync(reading), CancellationToken.None);
+            return Status(reading);
         }
-
-        await SendAsync(new ReadAloudEvent
+        finally
         {
-            Kind = ReadAloudEventKind.Start,
-            ReadId = reading.ReadId,
-            FileId = document.FileId,
-            Path = document.Path,
-            Name = document.Name,
-            Sentences = document.Sentences.Count,
-            Skipping = document.AllSkipping
-        });
-        reading.Pump = Task.Run(() => PumpAsync(reading), CancellationToken.None);
-        return Status(reading);
+            _skipGate.Release();
+        }
     }
 
     /// <summary>
-    /// Pause, fortsæt eller stop. readId er klientens oplæsning (knapperne): passer den ikke, sker der intet. heldBy er svaret, der fortsætter
-    /// oplæsningen: den venter, til svaret er færdigt. null, når der ingen oplæsning er.
+    /// Pause, fortsæt, spring over eller stop. readId er klientens oplæsning (knapperne): passer den ikke, sker der intet. heldBy er svaret,
+    /// der fortsætter oplæsningen (også efter Spring over): den venter, til svaret er færdigt. null, når der ingen oplæsning er.
     /// </summary>
     public async Task<ReadAloudStatus?> ControlAsync(ReadAloudAction action, Guid? readId = null, object? heldBy = null)
     {
+        if (action == ReadAloudAction.Skip)
+        {
+            return await SkipAsync(readId, heldBy);
+        }
+
         Reading? reading;
         lock (_lock)
         {
@@ -160,6 +181,83 @@ public sealed class ReadAloudSession(
         reading.Signal();
         await SendProgressAsync(reading);
         return Status(reading);
+    }
+
+    /// <summary>
+    /// Spring over (step 61): resten af den del, der læses nu, springes over. Er det en tabel, indholdsfortegnelsen, kildelisten eller et
+    /// bilag, fortsætter oplæsningen efter delen, ellers ved næste overskrift (et afsnit varer fra overskrift til overskrift). Pumpen stopper
+    /// den sætning, den laver eller sender, read_aloud_progress med skipped kommer før næste sætnings lyd, og oplæsningen fortsætter, også fra
+    /// en pause. Er der intet efter delen, er oplæsningen færdig. Meldinger om afspillet lyd fra før springet ændrer intet, fordi en sætning
+    /// ikke kan være spillet, før den er sendt (PlayedAsync).
+    /// </summary>
+    private async Task<ReadAloudStatus?> SkipAsync(Guid? readId, object? heldBy)
+    {
+        await _skipGate.WaitAsync();
+        try
+        {
+            Reading? reading;
+            ReadAloudPart? skipped;
+            int target;
+            lock (_lock)
+            {
+                reading = _reading;
+                if (reading is null || (readId is not null && readId != reading.ReadId))
+                {
+                    return null;
+                }
+
+                var index = CurrentIndex(reading);
+                skipped = PartAt(reading.Document, index);
+                target = SkipTarget(reading.Document, index);
+            }
+
+            // Kun pumpens arbejde stoppes, ikke oplæsningen. En sætning, der er ved at blive sendt, får ingen audio_end.
+            await reading.Step.CancelAsync();
+            await WaitForPumpAsync(reading);
+
+            ReadAloudStatus status;
+            bool finished;
+            lock (_lock)
+            {
+                // Stoppet, afløst eller fejlet imens: så er det dér, der gives besked.
+                if (!ReferenceEquals(_reading, reading))
+                {
+                    return null;
+                }
+
+                var count = reading.Document.Sentences.Count;
+                finished = target >= count;
+                reading.Paused = false;
+                reading.HeldBy = heldBy;
+                reading.Sent = Math.Min(target, count);
+                reading.Played = reading.Sent;
+                if (finished)
+                {
+                    _reading = null;
+                }
+                else
+                {
+                    // Fremdriften sendes af den nye pumpe, før den sender lyd, så browseren smider lyden i kø væk før den næste sætning.
+                    reading.NewStep();
+                    var progress = ProgressLocked(reading, skipped: true);
+                    reading.Pump = Task.Run(() => PumpAsync(reading, progress), CancellationToken.None);
+                }
+
+                status = StatusLocked(reading) with { Skipped = skipped, Finished = finished };
+            }
+
+            if (finished)
+            {
+                await FinishAsync(reading, ReadAloudEvent.Finished, null);
+                reading.Dispose();
+            }
+
+            return status;
+        }
+        finally
+        {
+            _skipGate.Release();
+        }
     }
 
     /// <summary>Browseren har spillet sætningen færdig (read_aloud_played). Når alle er spillet, er oplæsningen færdig.</summary>
@@ -310,13 +408,21 @@ public sealed class ReadAloudSession(
         return true;
     }
 
-    /// <summary>Laver sætningerne til lyd og sender dem, når browseren er klar til dem. Kaster aldrig.</summary>
-    private async Task PumpAsync(Reading reading)
+    /// <summary>
+    /// Laver sætningerne til lyd og sender dem, når browseren er klar til dem. Kaster aldrig. first sendes, før der sendes lyd (fremdriften
+    /// efter Spring over). Pumpen stopper, når oplæsningen stopper, og når der springes over (Reading.Step).
+    /// </summary>
+    private async Task PumpAsync(Reading reading, ReadAloudEvent? first = null)
     {
-        var token = reading.Cancel.Token;
+        var token = reading.Step.Token;
         var sentences = reading.Document.Sentences;
         try
         {
+            if (first is not null)
+            {
+                await SendAsync(first);
+            }
+
             while (true)
             {
                 int index;
@@ -333,6 +439,7 @@ public sealed class ReadAloudSession(
                 // Sætningen laves til lyd med det samme, også under pause, så den er klar, når browseren er.
                 var sentence = sentences[index];
                 var audio = await synthesize(sentence.ToSpeak, token);
+                token.ThrowIfCancellationRequested();
                 if (audio is null)
                 {
                     await EndWithErrorAsync(reading, "Oplæsningen stoppede, fordi rollen Tale ud ikke er sat, eller dens server er slået fra.");
@@ -363,7 +470,7 @@ public sealed class ReadAloudSession(
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // Stoppet, afløst af en ny oplæsning, eller forbindelsen er lukket.
+            // Stoppet, sprunget over, afløst af en ny oplæsning, eller forbindelsen er lukket.
         }
         catch (Exception ex) when (ex is WebSocketException or IOException or ObjectDisposedException)
         {
@@ -460,17 +567,25 @@ public sealed class ReadAloudSession(
         ReadAloudEvent progress;
         lock (_lock)
         {
-            progress = new ReadAloudEvent
-            {
-                Kind = ReadAloudEventKind.Progress,
-                ReadId = reading.ReadId,
-                Index = CurrentIndex(reading),
-                Sentences = reading.Document.Sentences.Count,
-                State = reading.Paused ? ReadAloudEvent.Paused : ReadAloudEvent.Playing
-            };
+            progress = ProgressLocked(reading, skipped: false);
         }
 
         return SendAsync(progress);
+    }
+
+    private static ReadAloudEvent ProgressLocked(Reading reading, bool skipped)
+    {
+        var index = CurrentIndex(reading);
+        return new ReadAloudEvent
+        {
+            Kind = ReadAloudEventKind.Progress,
+            ReadId = reading.ReadId,
+            Index = index,
+            Sentences = reading.Document.Sentences.Count,
+            State = reading.Paused ? ReadAloudEvent.Paused : ReadAloudEvent.Playing,
+            Part = PartAt(reading.Document, index),
+            Skipped = skipped
+        };
     }
 
     /// <summary>Beskeder (ikke lyd) sendes med forbindelsens token. Er forbindelsen lukket, er der ingen at give besked.</summary>
@@ -505,17 +620,52 @@ public sealed class ReadAloudSession(
         }
     }
 
-    private static ReadAloudStatus StatusLocked(Reading reading) =>
-        new(reading.ReadId, reading.Document.Path, reading.Document.Name, CurrentIndex(reading), reading.Document.Sentences.Count, reading.Paused);
+    private static ReadAloudStatus StatusLocked(Reading reading)
+    {
+        var index = CurrentIndex(reading);
+        return new(reading.ReadId, reading.Document.Path, reading.Document.Name, index, reading.Document.Sentences.Count, reading.Paused,
+            PartAt(reading.Document, index));
+    }
 
     /// <summary>Sætningen, der læses nu: antallet, der er spillet færdig, men højst den sidste.</summary>
     private static int CurrentIndex(Reading reading) => Math.Min(reading.Played, Math.Max(0, reading.Document.Sentences.Count - 1));
+
+    /// <summary>Den inderste del, sætningen ligger i (step 59), eller null.</summary>
+    private static ReadAloudPart? PartAt(ReadAloudDocument document, int index) =>
+        index >= 0 && index < document.Sentences.Count && document.Sentences[index].Part is var part && part >= 0 && part < document.AllParts.Count
+            ? document.AllParts[part]
+            : null;
+
+    /// <summary>
+    /// Sætningen, oplæsningen fortsætter ved, når der springes over ved index: efter den inderste del, den ligger i. Et afsnit varer til næste
+    /// overskrift, og en tabel, indholdsfortegnelsen, kildelisten og et bilag til deres sidste sætning. Uden en del: næste afsnit. Lig med
+    /// antallet af sætninger, når der ikke er mere.
+    /// </summary>
+    private static int SkipTarget(ReadAloudDocument document, int index)
+    {
+        if (PartAt(document, index) is { } part)
+        {
+            return Math.Max(index + 1, part.LastSentence + 1);
+        }
+
+        return document.AllParts.Where(x => x.Parent is null && x.FirstSentence > index).Select(x => x.FirstSentence)
+            .DefaultIfEmpty(document.Sentences.Count).Min();
+    }
 
     private sealed class Reading(ReadAloudDocument document, object? heldBy, CancellationToken connectionToken) : IDisposable
     {
         public Guid ReadId { get; } = Guid.NewGuid();
         public ReadAloudDocument Document { get; } = document;
         public CancellationTokenSource Cancel { get; } = CancellationTokenSource.CreateLinkedTokenSource(connectionToken);
+
+        private CancellationTokenSource? _step;
+
+        /// <summary>
+        /// Pumpens arbejde lige nu (step 61): Spring over stopper den og starter en ny pumpe. Er koblet til Cancel, så den også stopper, når
+        /// oplæsningen stopper. Laves af NewStep, før den første pumpe starter.
+        /// </summary>
+        public CancellationTokenSource Step => _step ?? throw new InvalidOperationException("Pumpen har ikke fået et token (NewStep).");
+
         public SemaphoreSlim Wake { get; } = new(0);
         public Task Pump { get; set; } = Task.CompletedTask;
         public bool Paused { get; set; }
@@ -532,7 +682,18 @@ public sealed class ReadAloudSession(
             }
         }
 
+        /// <summary>En ny pumpe får sit eget token. Kun når den gamle pumpe er færdig.</summary>
+        public void NewStep()
+        {
+            _step?.Dispose();
+            _step = CancellationTokenSource.CreateLinkedTokenSource(Cancel.Token);
+        }
+
         /// <summary>Kun når pumpen er færdig (eller selv afslutter), så ingen annullerer en kilde, der er frigivet.</summary>
-        public void Dispose() => Cancel.Dispose();
+        public void Dispose()
+        {
+            _step?.Dispose();
+            Cancel.Dispose();
+        }
     }
 }

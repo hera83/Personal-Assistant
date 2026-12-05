@@ -299,14 +299,17 @@ public static class RealtimeMapper
             Path = readAloudEvent.Path,
             Title = readAloudEvent.Name,
             Sentences = readAloudEvent.Sentences,
-            Skipping = [.. readAloudEvent.Skipping]
+            Skipping = [.. readAloudEvent.Skipping],
+            Part = readAloudEvent.Part?.ToReadAloudPartItemDto()
         },
         ReadAloudEventKind.Progress => new ReadAloudProgressMessageDto
         {
             ReadId = readAloudEvent.ReadId,
             Index = readAloudEvent.Index,
             Sentences = readAloudEvent.Sentences,
-            State = readAloudEvent.State
+            State = readAloudEvent.State,
+            Part = readAloudEvent.Part?.ToReadAloudPartItemDto(),
+            Skipped = readAloudEvent.Skipped
         },
         ReadAloudEventKind.End => new ReadAloudEndMessageDto
         {
@@ -323,4 +326,6 @@ public static class RealtimeMapper
         ReadAloudEventKind.AudioEnd => new AudioEndMessageDto { ReadId = readAloudEvent.ReadId, Index = readAloudEvent.Index },
         _ => throw new InvalidOperationException("Lyd sendes som binære rammer og ikke som JSON.")
     };
+
+    public static ReadAloudPartItemDto ToReadAloudPartItemDto(this ReadAloudPart part) => new() { Kind = part.Kind, Title = part.Title };
 }

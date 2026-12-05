@@ -29,7 +29,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
     public string Name => "documents_read_aloud";
     public string DisplayName => Title;
-    public string Description => "Læser et dokument op i chatten. Du kan holde pause, fortsætte og stoppe med knapperne eller ved at bede assistenten om det.";
+    public string Description => "Læser et dokument op i chatten. Du kan holde pause, fortsætte, springe en tabel eller et afsnit over og stoppe med knapperne eller ved at bede assistenten om det.";
     public ToolEffect Effect => ToolEffect.Read;
     public bool ReturnsExternalContent => false;
 
@@ -46,8 +46,11 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             "answer is remembered for the document, so the next time the reading starts at once and the result says what is skipped. " +
             "A reading only exists when this function has answered with started true: say that it has started only after that."),
         AIFunctionFactory.Create(ControlReadAloudAsync, "control_read_aloud",
-            "Pauses, resumes or stops the reading of a document in progress (started with read_document_aloud). Use it when the user asks " +
-            "you to pause, continue or stop the reading, also when the user just says pause, continue or stop while a document is read aloud.")
+            "Pauses, resumes, skips or stops the reading of a document in progress (started with read_document_aloud). Use it when the user " +
+            "asks you to pause, continue, skip or stop the reading, also when the user just says pause, continue or stop while a document is " +
+            "read aloud. skip skips the rest of the part being read (a table, the table of contents, the reference list, an appendix, or else " +
+            "the rest of the section up to the next heading) and the reading goes on after it: use it when the user says skip, spring over, " +
+            "spring tabellen over, spring afsnittet over, næste or videre while the reading plays. The result says what was skipped.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments)
@@ -65,6 +68,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                     ReadAloudAction.Pause => "Hold pause i oplæsningen",
                     ReadAloudAction.Resume => "Fortsæt oplæsningen",
                     ReadAloudAction.Stop => "Stop oplæsningen",
+                    ReadAloudAction.Skip => "Spring over i oplæsningen",
                     _ => null
                 }
                 : null;
@@ -161,18 +165,18 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             EstimatedMinutes = document.EstimatedMinutes,
             Message = $"Oplæsningen af {document.Path}{from} er startet: {status.Sentences} sætninger, cirka {document.EstimatedMinutes} min. " +
                 skipping +
-                "Brugeren kan holde pause, fortsætte og stoppe med knapperne på kortet i chatten eller ved at bede dig om det (control_read_aloud). " +
+                "Brugeren kan holde pause, fortsætte, springe en tabel eller et afsnit over og stoppe med knapperne på kortet i chatten eller ved at bede dig om det (control_read_aloud). " +
                 "Sig kort, at oplæsningen er startet. Læs ikke selv dokumentets tekst op, og gengiv den ikke."
         };
     }
 
     private async Task<ReadAloudControlledDto> ControlReadAloudAsync(
         AIFunctionArguments arguments,
-        [Description("What to do: pause, resume or stop.")] string action,
+        [Description("What to do: pause, resume, skip or stop.")] string action,
         CancellationToken cancellationToken = default)
     {
         var session = Session(ToolContext.From(arguments));
-        var parsed = Parse(action) ?? throw new ToolException("action skal være pause, resume eller stop.");
+        var parsed = Parse(action) ?? throw new ToolException("action skal være pause, resume, skip eller stop.");
         var status = await session.ControlAsync(parsed, heldBy: answer.HoldFor)
             ?? throw new ToolException("Der er ingen oplæsning i gang. Start en med read_document_aloud.");
 
@@ -183,12 +187,33 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             Action = parsed.ToString().ToLowerInvariant(),
             Sentence = status.Index + 1,
             Sentences = status.Sentences,
+            Skipped = parsed == ReadAloudAction.Skip ? PartName(status.Skipped) : null,
+            Finished = status.Finished,
             Message = parsed switch
             {
                 ReadAloudAction.Pause => $"Oplæsningen af {status.Path} holder pause ved {position}. Brugeren kan fortsætte med knappen Fortsæt eller ved at bede dig om det.",
                 ReadAloudAction.Resume => $"Oplæsningen af {status.Path} fortsætter fra {position}.",
+                ReadAloudAction.Skip when status.Finished =>
+                    $"Resten af {PartName(status.Skipped)} er sprunget over, og oplæsningen af {status.Path} er færdig, fordi der ikke er mere efter den. Sig det kort.",
+                ReadAloudAction.Skip =>
+                    $"Resten af {PartName(status.Skipped)} er sprunget over. Oplæsningen af {status.Path} fortsætter ved {position}" +
+                    (status.Part is { } part ? $" i {PartName(part)}" : string.Empty) + ". Sig det kort.",
                 _ => $"Oplæsningen af {status.Path} er stoppet ved {position}."
             }
+        };
+    }
+
+    /// <summary>Delen i bestemt form til modellen (step 61): "tabellen vedrørende Budget", "afsnittet »Indledning«", "bilaget »Bilag 1: Data«".</summary>
+    private static string PartName(ReadAloudPart? part)
+    {
+        var title = part?.Title.Trim() ?? string.Empty;
+        return part?.Kind switch
+        {
+            ReadAloudPart.Table => title.Length > 0 ? $"tabellen vedrørende {title}" : "tabellen",
+            ReadAloudPart.TableOfContents => "indholdsfortegnelsen",
+            ReadAloudPart.References => title == ReadAloudText.FootnotesTitle ? "fodnoterne" : "kildelisten",
+            ReadAloudPart.Appendix => title.Length > 0 ? $"bilaget »{title}«" : "bilaget",
+            _ => title.Length > 0 ? $"afsnittet »{title}«" : "afsnittet"
         };
     }
 
@@ -210,6 +235,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
         "pause" => ReadAloudAction.Pause,
         "resume" or "continue" => ReadAloudAction.Resume,
         "stop" => ReadAloudAction.Stop,
+        "skip" or "next" => ReadAloudAction.Skip,
         _ => null
     };
 

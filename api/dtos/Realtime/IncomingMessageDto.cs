@@ -41,7 +41,7 @@ public class IncomingMessageDto
     /// <summary>read_aloud_control og read_aloud_played: oplæsningen, beskeden gælder (step 56).</summary>
     public Guid? ReadId { get; set; }
 
-    /// <summary>read_aloud_control: pause, resume eller stop.</summary>
+    /// <summary>read_aloud_control: pause, resume, stop eller skip (step 61).</summary>
     public string? Action { get; set; }
 
     /// <summary>read_aloud_played: sætningen (0-baseret), browseren har spillet færdig.</summary>

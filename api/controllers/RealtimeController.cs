@@ -41,7 +41,7 @@ public partial class RealtimeController(
     IConfiguration configuration,
     ILogger<RealtimeController> logger) : ControllerBase
 {
-    public const int ProtocolVersion = 7;
+    public const int ProtocolVersion = 8;
     public const int MaxMessageBytes = 64 * 1024;
 
     /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>
@@ -189,7 +189,7 @@ public partial class RealtimeController(
                         await readAloud.ControlAsync(action, readId);
                         break;
                     case RealtimeMessageTypes.ReadAloudControl:
-                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("read_aloud_control skal have readId og action (pause, resume eller stop)."), cancellationToken);
+                        await channel.SendJsonAsync(RealtimeMapper.ToErrorMessageDto("read_aloud_control skal have readId og action (pause, resume, skip eller stop)."), cancellationToken);
                         break;
                     case RealtimeMessageTypes.ReadAloudPlayed when message.ReadId is { } playedId && message.Index is { } playedIndex:
                         await readAloud.PlayedAsync(playedId, playedIndex);
@@ -429,6 +429,7 @@ public partial class RealtimeController(
         "pause" => ReadAloudAction.Pause,
         "resume" => ReadAloudAction.Resume,
         "stop" => ReadAloudAction.Stop,
+        "skip" => ReadAloudAction.Skip,
         _ => null
     };
 

@@ -88,7 +88,7 @@ Gangen i `PrepareAsync`:
 ## Faldgruber
 - `ReadAloudText` læser blokkene fra `MarkdownReader` én gang. Titlerne på tabellerne findes først, så en billedtekst efter en tabel ikke læses, før tabellen kommer.
 - Stemmen får `Spoken`, og ekko-filteret (`AssistantSpeech`) får `Text`, fordi **Tale ind** skriver tal med cifre. Overskrifterne (`fromHeading`) findes også på `Text`. Skønnet over minutter regnes på `Spoken` ("1.250 kr." er fem ord).
-- Selve oplæsningen (vinduet af sætninger foran browseren, pause, fortsæt, stop og hvor langt den er) styres af `ReadAloudSession` i `infrastructure/Realtime/`, én pr. realtidsforbindelse. Manageren ved intet om forbindelsen.
+- Selve oplæsningen (vinduet af sætninger foran browseren, pause, fortsæt, spring over (step 61), stop og hvor langt den er) styres af `ReadAloudSession` i `infrastructure/Realtime/`, én pr. realtidsforbindelse. Manageren ved intet om forbindelsen. Spring over bruger delene fra `PrepareAsync`: resten af den inderste del ved sætningen, der spilles, springes over, eller resten af afsnittet, når sætningen ikke ligger i en del.
 - `SynthesizeAsync` finder stemmen for hver sætning. Det er tre små opslag, og en ændring af stemmen eller hastigheden slår igennem i næste sætning.
 - Spørgsmålet går til modellen, ikke til brugeren direkte: værktøjet **Læs dokument op** svarer med `started: false` og spørgsmålet, modellen stiller det med sine egne ord og kalder igen med `skip`. Værktøjet husker på forbindelsen, at brugeren er spurgt (`ReadAloudSession.MarkAsked`, i 10 minutter, eller til en oplæsning af dokumentet starter).
 - Manageren kalder ikke andre managers (`managers.md` regel 6). Stien findes med repositories direkte, som i `DocumentManager`.
