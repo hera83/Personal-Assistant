@@ -1,14 +1,14 @@
 # ReadAloud (manager)
 
-**Formål:** Oplæsning af et Markdown-dokument i chatten (step 56): dokumentet findes ud fra stien og deles i sætninger, og hver sætning laves til tale med rollen **Tale ud** og brugerens stemme og hastighed. Fra step 58 også **Prøv oplæsningen** under **Indstillinger** → **Oplæsning**: en tekst, som den læses op, og som lyd.
+**Formål:** Oplæsning af et Markdown-dokument i chatten (step 56): dokumentet findes ud fra stien og deles i sætninger, og hver sætning laves til tale med rollen **Tale ud** og brugerens stemme og hastighed. Fra step 58 også **Prøv oplæsningen** under **Indstillinger** → **Oplæsning**: en tekst, som den læses op, og som lyd. Fra step 60 spørger den, før oplæsningen starter, om indholdsfortegnelsen, tabellerne, kildelisten og bilagene skal springes over, og husker svaret i oplæsningsprofilen for dokumentet.
 **Brug det når:** værktøjet **Læs dokument op** skal starte en oplæsning, realtidskanalen skal have lyden til næste sætning, eller `ReadAloudController` skal vise eller læse en prøvetekst op.
 **Brug det ikke til:** at læse et svar op (det gør samtalemotoren, `managers/Conversations/`) eller at give modellen dokumentets tekst (det gør `read_file`).
-**Repositories:** `IDocumentFolderRepository`, `IDocumentFileRepository`, `IModelRoleRepository`, `IUserSettingRepository`, `IAiServerModelRepository`, `ISpeechAbbreviationRepository` (brugerens egne forkortelser, step 58). Stemmen findes med den fælles hjælper `SpeechTargets` og forkortelserne med `SpeechVocabulary` (begge i `managers/Conversations/`).
+**Repositories:** `IDocumentFolderRepository`, `IDocumentFileRepository`, `IModelRoleRepository`, `IUserSettingRepository`, `IAiServerModelRepository`, `ISpeechAbbreviationRepository` (brugerens egne forkortelser, step 58), `IReadAloudProfileRepository` (oplæsningsprofilen, step 60) og `TimeProvider` (hvornår brugeren svarede, og hvornår dokumentet sidst blev læst op). Stemmen findes med den fælles hjælper `SpeechTargets` og forkortelserne med `SpeechVocabulary` (begge i `managers/Conversations/`).
 
 ## Metoder
 | Metode | Beskrivelse |
 |---|---|
-| `PrepareAsync(Guid userId, string path, string? fromHeading)` | Finder filen (som filværktøjerne: stien med roden, uden forskel på store og små bogstaver), tjekker, at den er Markdown, og at **Tale ud** kan bruges, og deler den i sætninger med `ReadAloudText`. Med `fromHeading` starter oplæsningen ved den overskrift, der passer (først præcis, ellers den første, der indeholder teksten). Udfald: `NotFound`, `NotMarkdown`, `NoSpeechOut`, `Empty` og `HeadingNotFound` (beskeden nævner overskrifterne). Giver også et skøn i minutter (150 ord i minuttet ved normal hastighed) og dokumentets dele (`Parts`, step 59) fra der, hvor oplæsningen starter (`ReadAloudText.From`). |
+| `PrepareAsync(Guid userId, ReadAloudRequestDto request)` | `request` har `Path`, `FromHeading`, `Skip` (brugerens svar), `AskAgain` og `RecentlyAsked` (step 60). Finder filen (som filværktøjerne: stien med roden, uden forskel på store og små bogstaver), tjekker, at den er Markdown, og at **Tale ud** kan bruges, og deler den i sætninger med `ReadAloudText`. Med `fromHeading` starter oplæsningen ved den overskrift, der passer (først præcis, ellers den første, der indeholder teksten). Udfald: `NotFound`, `NotMarkdown`, `NoSpeechOut`, `Empty` og `HeadingNotFound` (beskeden nævner overskrifterne). Giver også et skøn i minutter (150 ord i minuttet ved normal hastighed) og dokumentets dele (`Parts`, step 59) fra der, hvor oplæsningen starter (`ReadAloudText.From`). Fra step 60 også udfaldet `NeedsAnswer` med spørgsmålet i `Question`, og ved `Success` er det, der springes over, taget ud af sætningerne og nævnt i `Skipping` (`AnsweredBefore`, når valget er fra en tidligere gang). Se afsnittet om oplæsningsprofilen. |
 | `PreviewAsync(Guid userId, string text)` | **Prøv oplæsningen** (step 58): teksten delt i sætninger som et dokument, med `Text` og `Spoken` og brugerens egne forkortelser. Controlleren afviser tekster over `MaxPreviewLength` (2000 tegn). |
 | `SpeakAsync(Guid userId, string text)` | **Prøv oplæsningen** (step 58): hele teksten som én lyd (`ReadAloudSampleDto`, PCM16) med brugerens stemme, hastighed og forkortelser og pauserne fra dokumentet. Sætningerne samples om til den første sætnings rate. Udfald: `NoSpeechOut` og `Empty`. |
 | `SynthesizeAsync(Guid userId, string text)` | Én sætning som PCM16 med brugerens stemme og hastighed. `null`, når **Tale ud** ikke kan bruges. Fejl fra serveren kastes som `AiServerException`. |
@@ -42,9 +42,53 @@
 Et nummer foran overskriften ("7. Referencer") og et kolon efter den tæller ikke med. Overskrifter inde i en indholdsfortegnelse, en kildeliste eller et bilag laver ingen nye dele. Dele uden sætninger kommer ikke med. `ReadAloudText.From(content, start)` giver delene fra sætningen `start` med pladserne regnet om. Delene bruges til at spørge om at springe dele over (step 60) og til at springe over undervejs (step 61).
 - **Det, stemmen siger** (step 57): hver sætning har både teksten (`Text`, som den står uden Markdown) og det, stemmen siger (`Spoken`), lavet med `SpeechNormalizer` i `managers/Conversations/`: forkortelser skrives ud ("mvh" bliver "med venlig hilsen", "f.eks." "for eksempel"), tal bliver til ord ("2026" bliver "to tusind og seksogtyve", "1985" "nitten hundrede og femogfirs"), og tegn bliver til pauser eller ord (parenteser bliver til komma, "2020 - 2026" bliver "2020 til 2026", "§ 5" bliver "paragraf 5"). Beløb, procent, enheder, datoer, klokkeslæt og telefonnumre læses, som man siger dem. `Sentences(markdown, abbreviations)` tager forkortelserne (standard: de indbyggede, `SpeechAbbreviationMatcher.BuiltIn`). Manageren giver brugerens egne forkortelser først (`SpeechVocabulary.ForUserAsync`, step 58), hentet én gang pr. oplæsning.
 
+## Spørgsmålet og oplæsningsprofilen (step 60)
+Før oplæsningen starter, spørges der om det, der kan springes over, men kun om det, dokumentet har (`ReadAloudSkipping`): indholdsfortegnelsen (`TableOfContents`), tabellerne (`Table`), kildelisten med noter og fodnoter (`References`) og bilagene (`Appendix`). Afsnit spørges der aldrig om. Starter oplæsningen ved en overskrift, spørges der kun om delene derfra, og ikke om den del, oplæsningen starter i: den har brugeren selv valgt.
+
+Gangen i `PrepareAsync`:
+1. Profilen hentes (eller laves) og får dokumentets data igen: navn, sti, ord, sætninger, skøn i minutter og delene (højst 200, titler højst 200 tegn), og hashen af teksten.
+2. **Med svar** (`Skip` er sat, en tom liste = læs det hele): hver slags, dokumentet har, får `skip` eller `read`, og slagsene i svaret, som dokumentet ikke har, får også `skip`, så de huskes til næste version af dokumentet. `answeredAt` sættes.
+3. **Uden svar**: har dokumentet en slags, brugeren ikke har svaret på, eller beder brugeren om at blive spurgt igen (`AskAgain`), så gemmes profilen, og udfaldet er `NeedsAnswer` med spørgsmålet. Fx "Dokumentet har en indholdsfortegnelse og 2 tabeller. Sidst sprang jeg tabellerne over. Skal jeg springe nogen af dem over?". Med én slags: "Skal jeg springe tabellen over?".
+4. **Ingen løkke:** er brugeren lige spurgt om dokumentet på forbindelsen (`RecentlyAsked`, fra `ReadAloudSession`), spørges der ikke igen, heller ikke med `AskAgain`. Valgene fra profilen bruges, og det, brugeren ikke har svaret på, læses op uden at blive gemt som et valg.
+5. Det, der springes over, tages ud med `ReadAloudText.Skip`, `lastReadAt` sættes, og profilen gemmes.
+
+`ReadAloudText.Skip(content, skip, abbreviations)` gør hver del, der springes over, til én kort sætning, der siger det, så brugeren ved, hvor oplæsningen er: "Indholdsfortegnelsen springes over.", "En tabel vedrørende Budget springes over.", "Fodnoterne springes over.", "Afsnittet Kilder springes over." og "Bilag 1: Data springes over." (`SkipNotice`). Ligger en del, der springes over, i en anden, der også springes over (en tabel i et bilag), nævnes kun den yderste. Dele inde i en del, der springes over, forsvinder, og pladserne regnes om.
+
+**Skabelonen** (`ReadAloudProfileData`, gemt som JSON med `ReadAloudProfileTemplate`): camelCase, slagsene og valgene som tekst og alle felter med, også dem, der er `null`.
+
+```json
+{
+  "template": 1,
+  "document": {
+    "name": "Rapport.md",
+    "path": "Dokumenthotel/Rapport.md",
+    "words": 1250,
+    "sentences": 96,
+    "estimatedMinutes": 9,
+    "parts": [
+      { "kind": "section", "title": "Rapport", "count": 2 },
+      { "kind": "tableOfContents", "title": "Indholdsfortegnelse", "count": 6 },
+      { "kind": "table", "title": "Budget", "count": 12 },
+      { "kind": "appendix", "title": "Bilag 1: Data", "count": 20 }
+    ]
+  },
+  "choices": {
+    "tableOfContents": "skip",
+    "tables": "read",
+    "references": null,
+    "appendices": "skip",
+    "answeredAt": "2026-12-05T09:30:00Z"
+  },
+  "lastReadAt": "2026-12-05T09:30:12Z"
+}
+```
+
+`null` i `choices` betyder, at brugeren ikke er spurgt om den slags. En profil, der ikke kan læses, begynder forfra.
+
 ## Faldgruber
 - `ReadAloudText` læser blokkene fra `MarkdownReader` én gang. Titlerne på tabellerne findes først, så en billedtekst efter en tabel ikke læses, før tabellen kommer.
 - Stemmen får `Spoken`, og ekko-filteret (`AssistantSpeech`) får `Text`, fordi **Tale ind** skriver tal med cifre. Overskrifterne (`fromHeading`) findes også på `Text`. Skønnet over minutter regnes på `Spoken` ("1.250 kr." er fem ord).
 - Selve oplæsningen (vinduet af sætninger foran browseren, pause, fortsæt, stop og hvor langt den er) styres af `ReadAloudSession` i `infrastructure/Realtime/`, én pr. realtidsforbindelse. Manageren ved intet om forbindelsen.
 - `SynthesizeAsync` finder stemmen for hver sætning. Det er tre små opslag, og en ændring af stemmen eller hastigheden slår igennem i næste sætning.
+- Spørgsmålet går til modellen, ikke til brugeren direkte: værktøjet **Læs dokument op** svarer med `started: false` og spørgsmålet, modellen stiller det med sine egne ord og kalder igen med `skip`. Værktøjet husker på forbindelsen, at brugeren er spurgt (`ReadAloudSession.MarkAsked`, i 10 minutter, eller til en oplæsning af dokumentet starter).
 - Manageren kalder ikke andre managers (`managers.md` regel 6). Stien findes med repositories direkte, som i `DocumentManager`.

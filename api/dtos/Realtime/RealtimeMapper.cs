@@ -298,7 +298,8 @@ public static class RealtimeMapper
             FileId = readAloudEvent.FileId,
             Path = readAloudEvent.Path,
             Title = readAloudEvent.Name,
-            Sentences = readAloudEvent.Sentences
+            Sentences = readAloudEvent.Sentences,
+            Skipping = [.. readAloudEvent.Skipping]
         },
         ReadAloudEventKind.Progress => new ReadAloudProgressMessageDto
         {

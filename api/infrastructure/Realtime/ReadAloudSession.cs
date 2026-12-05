@@ -28,6 +28,12 @@ public sealed class ReadAloudSession(
     /// <summary>En sætning, der ikke gav lyd, bliver mindst så lang en stilhed, så browseren stadig melder den spillet.</summary>
     public const int MinSentenceMs = 200;
 
+    /// <summary>
+    /// Så længe huskes det, at brugeren er spurgt om et dokument (step 60). Kalder modellen igen uden svar inden for den tid, læses dokumentet
+    /// op uden at spørge igen, så assistenten ikke spørger i ring.
+    /// </summary>
+    public static readonly TimeSpan AskedFor = TimeSpan.FromMinutes(10);
+
     private readonly int _ahead = Math.Clamp(sentencesAhead, 1, MaxSentencesAhead);
     private readonly Lock _lock = new();
 
@@ -36,6 +42,9 @@ public sealed class ReadAloudSession(
     private object? _gateOwner;
     private Reading? _reading;
     private bool _disposed;
+
+    // Dokumenterne, brugeren er spurgt om på forbindelsen, og hvornår (Environment.TickCount64).
+    private readonly Dictionary<Guid, long> _asked = [];
 
     /// <summary>Et møde optages på forbindelsen. Så kan der ikke startes en oplæsning.</summary>
     public bool MeetingActive => meetingActive();
@@ -49,6 +58,39 @@ public sealed class ReadAloudSession(
             {
                 return _reading is null ? null : StatusLocked(_reading);
             }
+        }
+    }
+
+    /// <summary>Brugeren er spurgt, om noget i dokumentet skal springes over (step 60).</summary>
+    public void MarkAsked(Guid fileId)
+    {
+        lock (_lock)
+        {
+            _asked[fileId] = Environment.TickCount64;
+        }
+    }
+
+    /// <summary>Oplæsningen af dokumentet er startet: spørgsmålet er besvaret, så næste gang må der spørges igen (askAgain, et ændret dokument).</summary>
+    public void ClearAsked(Guid fileId)
+    {
+        lock (_lock)
+        {
+            _asked.Remove(fileId);
+        }
+    }
+
+    /// <summary>Dokumenterne, brugeren er spurgt om inden for AskedFor.</summary>
+    public IReadOnlyCollection<Guid> RecentlyAsked()
+    {
+        var oldest = Environment.TickCount64 - (long)AskedFor.TotalMilliseconds;
+        lock (_lock)
+        {
+            foreach (var old in _asked.Where(x => x.Value < oldest).Select(x => x.Key).ToList())
+            {
+                _asked.Remove(old);
+            }
+
+            return [.. _asked.Keys];
         }
     }
 
@@ -75,7 +117,8 @@ public sealed class ReadAloudSession(
             FileId = document.FileId,
             Path = document.Path,
             Name = document.Name,
-            Sentences = document.Sentences.Count
+            Sentences = document.Sentences.Count,
+            Skipping = document.AllSkipping
         });
         reading.Pump = Task.Run(() => PumpAsync(reading), CancellationToken.None);
         return Status(reading);

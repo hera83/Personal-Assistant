@@ -197,6 +197,11 @@ export function createReadAloud({ log, send, player, ensureContext, documentUrl,
     }, 50);
   }
 
+  // "a", "a og b" og "a, b og c".
+  function joinNames(names) {
+    return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} og ${names[names.length - 1]}`;
+  }
+
   function createCard(message) {
     const element = document.createElement('div');
     element.className = 'read-card';
@@ -207,6 +212,7 @@ export function createReadAloud({ log, send, player, ensureContext, documentUrl,
       `<span class="read-card-icon" aria-hidden="true"><svg class="icon icon-s"><use href="${ICONS}#book-open"></use></svg></span>` +
       '<div class="read-card-text"><span class="read-card-label" data-read-label></span><a class="read-card-title" data-read-title></a>' +
       '<span class="read-card-path" data-read-path></span></div></div>' +
+      '<p class="read-card-skip" data-read-skip hidden></p>' +
       '<progress class="progress" data-read-progress aria-label="Fremdrift i oplæsningen"></progress>' +
       '<div class="read-card-foot"><span class="read-card-count" data-read-count></span>' +
       '<div class="actions" data-read-actions>' +
@@ -222,6 +228,14 @@ export function createReadAloud({ log, send, player, ensureContext, documentUrl,
     link.textContent = title;
     if (message.fileId && documentUrl) link.href = `${documentUrl}/${encodeURIComponent(message.fileId)}`;
     element.querySelector('[data-read-path]').textContent = message.path ?? '';
+
+    // Det, der springes over (step 60), fx "Springer over: indholdsfortegnelsen og tabellerne". Navnene kommer fra api og sættes som tekst.
+    const skipping = Array.isArray(message.skipping) ? message.skipping.filter(x => typeof x === 'string' && x.trim()) : [];
+    if (skipping.length) {
+      const skip = element.querySelector('[data-read-skip]');
+      skip.textContent = `Springer over: ${joinNames(skipping)}`;
+      skip.hidden = false;
+    }
 
     const toggle = element.querySelector('[data-read-toggle]');
     const readId = message.readId;

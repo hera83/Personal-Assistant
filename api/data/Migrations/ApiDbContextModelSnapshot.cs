@@ -2128,6 +2128,44 @@ namespace api.data.Migrations
                     b.ToTable("PushDevices");
                 });
 
+            modelBuilder.Entity("api.Data.Models.ReadAloudProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasMaxLength(100000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DocumentFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentFileId");
+
+                    b.HasIndex("UserId", "DocumentFileId")
+                        .IsUnique();
+
+                    b.ToTable("ReadAloudProfiles");
+                });
+
             modelBuilder.Entity("api.Data.Models.Reminder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2888,6 +2926,17 @@ namespace api.data.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("api.Data.Models.ReadAloudProfile", b =>
+                {
+                    b.HasOne("api.Data.Models.DocumentFile", "DocumentFile")
+                        .WithMany()
+                        .HasForeignKey("DocumentFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DocumentFile");
                 });
 
             modelBuilder.Entity("api.Data.Models.TaskItem", b =>

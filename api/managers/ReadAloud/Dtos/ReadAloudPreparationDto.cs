@@ -3,6 +3,7 @@ namespace api.Managers.ReadAloud.Dtos;
 /// <summary>
 /// Et dokument, der er gjort klar til oplæsning (step 56): filen, dens fulde sti og navn, sætningerne fra der, hvor oplæsningen starter, og
 /// et skøn over, hvor lang tid den tager. Fra step 59 også dokumentets dele. Error er beskeden til modellen, når Outcome ikke er Success.
+/// Fra step 60 er det, der springes over, allerede taget ud af sætningerne, og NeedsAnswer har spørgsmålet til brugeren i Question.
 /// </summary>
 public class ReadAloudPreparationDto
 {
@@ -23,6 +24,15 @@ public class ReadAloudPreparationDto
 
     /// <summary>Skøn i hele minutter (mindst 1) ud fra antallet af ord og brugerens talehastighed.</summary>
     public int EstimatedMinutes { get; set; }
+
+    /// <summary>NeedsAnswer: spørgsmålet, der kun nævner det, dokumentet har (step 60).</summary>
+    public string? Question { get; set; }
+
+    /// <summary>Det, der springes over, i bestemt form, fx "indholdsfortegnelsen" og "tabellerne" (step 60).</summary>
+    public List<string> Skipping { get; set; } = [];
+
+    /// <summary>Valget kom fra et svar, brugeren gav en tidligere gang, og ikke fra kaldet nu.</summary>
+    public bool AnsweredBefore { get; set; }
 
     public bool IsSuccess => Outcome == ReadAloudOutcome.Success;
 

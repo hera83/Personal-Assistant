@@ -18,6 +18,9 @@ public sealed class ReadAloudEvent
     public string Path { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
 
+    /// <summary>Start: navnene på det, der springes over (step 60), fx "indholdsfortegnelsen" og "tabellerne".</summary>
+    public IReadOnlyList<string> Skipping { get; init; } = [];
+
     /// <summary>Start og Progress: antallet af sætninger.</summary>
     public int Sentences { get; init; }
 

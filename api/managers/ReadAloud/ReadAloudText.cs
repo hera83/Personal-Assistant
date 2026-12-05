@@ -121,6 +121,121 @@ public static partial class ReadAloudText
     }
 
     /// <summary>
+    /// Dokumentet uden de dele, <paramref name="skip"/> siger ja til (step 60). Hver del, der springes over, bliver én kort sætning, der siger
+    /// det ("En tabel vedrørende Budget springes over."), så brugeren ved, hvor oplæsningen er. Dele inde i den forsvinder, og ligger en del,
+    /// der springes over, inde i en anden, der også springes over, nævnes kun den yderste. En del, der springes over, beholder sit antal,
+    /// og dens første og sidste sætning er sætningen, der siger det. Indeksene regnes om.
+    /// </summary>
+    public static ReadAloudContentDto Skip(ReadAloudContentDto content, Func<ReadAloudPartDto, bool> skip, SpeechAbbreviationMatcher? abbreviations = null)
+    {
+        var parts = content.Parts;
+
+        // Den yderste del, der springes over, for hver del, eller -1. En del ligger altid efter den, den ligger i.
+        var root = new int[parts.Count];
+        for (var p = 0; p < parts.Count; p++)
+        {
+            var outer = parts[p].Parent is { } parent && parent < p ? root[parent] : -1;
+            root[p] = outer >= 0 ? outer : skip(parts[p]) ? p : -1;
+        }
+
+        if (root.All(x => x < 0))
+        {
+            return content;
+        }
+
+        var sentences = new List<ReadAloudSentenceDto>();
+        var noticed = new HashSet<int>();
+        foreach (var sentence in content.Sentences)
+        {
+            var skipped = root[sentence.Part];
+            if (skipped < 0)
+            {
+                sentences.Add(Copy(sentence, sentence.Part));
+                continue;
+            }
+
+            if (noticed.Add(skipped))
+            {
+                var text = SkipNotice(parts[skipped]);
+                var spoken = SpeechNormalizer.Normalize(text, abbreviations);
+                sentences.Add(new ReadAloudSentenceDto
+                {
+                    Text = text,
+                    Spoken = spoken.Length > 0 ? spoken : text,
+                    PauseAfterMs = ParagraphPauseMs,
+                    Part = skipped
+                });
+            }
+        }
+
+        // Delene inde i en del, der springes over, forsvinder. De andre får deres første og sidste sætning regnet igen.
+        var first = new int[parts.Count];
+        var last = new int[parts.Count];
+        Array.Fill(first, -1);
+        for (var i = 0; i < sentences.Count; i++)
+        {
+            for (int? part = sentences[i].Part; part is { } p; part = parts[p].Parent)
+            {
+                if (first[p] < 0)
+                {
+                    first[p] = i;
+                }
+
+                last[p] = i;
+            }
+        }
+
+        var map = new Dictionary<int, int>();
+        var kept = new List<ReadAloudPartDto>();
+        for (var p = 0; p < parts.Count; p++)
+        {
+            if (first[p] < 0 || (root[p] >= 0 && root[p] != p))
+            {
+                continue;
+            }
+
+            var part = parts[p];
+            map[p] = kept.Count;
+            kept.Add(new ReadAloudPartDto
+            {
+                Kind = part.Kind,
+                Title = part.Title,
+                FirstSentence = first[p],
+                LastSentence = last[p],
+                Count = root[p] == p || part.Kind is not (ReadAloudPartKind.Section or ReadAloudPartKind.Appendix) ? part.Count : last[p] - first[p] + 1,
+                Parent = part.Parent is { } parent && map.TryGetValue(parent, out var newParent) ? newParent : null
+            });
+        }
+
+        foreach (var sentence in sentences)
+        {
+            sentence.Part = map[sentence.Part];
+        }
+
+        return new ReadAloudContentDto { Sentences = sentences, Parts = kept };
+    }
+
+    /// <summary>Sætningen, der siger, at en del springes over.</summary>
+    public static string SkipNotice(ReadAloudPartDto part) => part.Kind switch
+    {
+        ReadAloudPartKind.TableOfContents => "Indholdsfortegnelsen springes over.",
+        ReadAloudPartKind.Table => part.Title.Length > 0 ? $"En tabel vedrørende {part.Title} springes over." : "En tabel springes over.",
+        ReadAloudPartKind.References when part.Title == FootnotesTitle => "Fodnoterne springes over.",
+        ReadAloudPartKind.References => part.Title.Length > 0 ? $"Afsnittet {part.Title} springes over." : "Kildelisten springes over.",
+        ReadAloudPartKind.Appendix => part.Title.Length > 0 ? $"{char.ToUpperInvariant(part.Title[0])}{part.Title[1..]} springes over." : "Bilaget springes over.",
+        _ => part.Title.Length > 0 ? $"Afsnittet {part.Title} springes over." : "Et afsnit springes over."
+    };
+
+    private static ReadAloudSentenceDto Copy(ReadAloudSentenceDto sentence, int part) => new()
+    {
+        Text = sentence.Text,
+        Spoken = sentence.Spoken,
+        PauseAfterMs = sentence.PauseAfterMs,
+        IsHeading = sentence.IsHeading,
+        Part = part
+    };
+
+    /// <summary>
     /// Hvor oplæsningen starter, når den skal starte ved en overskrift: først en overskrift med præcis den tekst, ellers den første, der
     /// indeholder teksten (uden forskel på store og små bogstaver). -1, når ingen overskrift passer.
     /// </summary>

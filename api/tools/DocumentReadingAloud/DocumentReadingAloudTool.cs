@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using api.Infrastructure.Realtime;
+using api.Managers.ReadAloud;
 using api.Managers.ReadAloud.Dtos;
 using api.Managers.ReadAloud.Interfaces;
 using api.Tools.DocumentReadingAloud.Dtos;
@@ -12,7 +13,10 @@ namespace api.Tools.DocumentReadingAloud;
 /// Læs dokument op (step 56): læser et Markdown-dokument op i chatten med rollen Tale ud og styrer oplæsningen (pause, fortsæt og stop).
 /// Oplæsningen hører til brugerens realtidsforbindelse, som værktøjet når gennem RealtimeAnswerContext i svarets scope. Dokumentets tekst
 /// går aldrig til modellen, så værktøjet giver ikke indhold udefra. Det ændrer intet, så det er Read. Værktøjet er altid med, så
-/// systembeskeden er den samme, uanset om siden Assistent er åben. Uden forbindelse giver kaldet en fejl, modellen kan forklare.
+/// systembeskeden er den samme, uanset om siden Assistent er åben. Uden forbindelse giver kaldet en fejl, modellen kan forklare. Step 60: har
+/// dokumentet dele, brugeren ikke har svaret på (indholdsfortegnelse, tabeller, kildeliste og bilag), starter oplæsningen ikke, men giver
+/// modellen et spørgsmål. Svaret kommer tilbage som skip og huskes i oplæsningsprofilen. Spørgsmålet huskes på forbindelsen, så modellen
+/// ikke kan spørge i ring.
 /// </summary>
 public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswerContext answer) : ITool
 {
@@ -36,7 +40,11 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             "the browser sentence by sentence, and a card in the chat shows how far it is and has buttons to pause, resume and stop. Use it when " +
             "the user asks you to read a document aloud. Give fromHeading to start at a heading. Only one document is read at a time: a new " +
             "reading replaces the one in progress. The document's text is not returned to you: never read or repeat the document yourself. " +
-            "A reading only exists when this function has answered: say that it has started only after that."),
+            "If the document has a table of contents, tables, a reference list or appendices the user has not decided about, the reading does " +
+            "not start and the result has a question (started is false): ask the user that question briefly in your own words, and when the " +
+            "user answers, call this function again with the same path and skip with what to skip (an empty list reads everything). The " +
+            "answer is remembered for the document, so the next time the reading starts at once and the result says what is skipped. " +
+            "A reading only exists when this function has answered with started true: say that it has started only after that."),
         AIFunctionFactory.Create(ControlReadAloudAsync, "control_read_aloud",
             "Pauses, resumes or stops the reading of a document in progress (started with read_document_aloud). Use it when the user asks " +
             "you to pause, continue or stop the reading, also when the user just says pause, continue or stop while a document is read aloud.")
@@ -62,13 +70,26 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                 : null;
         }
 
-        return arguments.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String ? $"Læs {path.GetString()} op" : null;
+        if (!arguments.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        // Step 60: det, der springes over, med de ord, modellen brugte.
+        var skip = arguments.TryGetProperty("skip", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).ToList()
+            : [];
+        return skip.Count == 0 ? $"Læs {path.GetString()} op" : $"Læs {path.GetString()} op uden {ReadAloudSkipping.Join(skip)}";
     }
 
     private async Task<ReadAloudStartedDto> ReadDocumentAloudAsync(
         AIFunctionArguments arguments,
         [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Planer/Plan.md'.")] string path,
         [Description("Optional: a heading in the document to start at, e.g. 'Budget'. Leave it out to start from the beginning.")] string? fromHeading = null,
+        [Description("Optional: the user's answer to the question about what to skip: any of 'indholdsfortegnelse', 'tabeller', 'kildeliste' " +
+            "(also notes and footnotes) and 'bilag' (or table of contents, tables, references, appendices). An empty list reads everything. " +
+            "Leave it out the first time: then the function asks, if the document has such parts.")] string[]? skip = null,
+        [Description("Optional: true when the user wants to be asked again what to skip, also about parts answered before.")] bool askAgain = false,
         CancellationToken cancellationToken = default)
     {
         var context = ToolContext.From(arguments);
@@ -78,7 +99,39 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             throw new ToolException("Der optages et møde på siden. Dokumenter kan ikke læses op, mens et møde optages.");
         }
 
-        var document = await readAloud.PrepareAsync(context.UserId, path, fromHeading, cancellationToken);
+        List<string> unknown = [];
+        var kinds = skip is null ? null : ReadAloudSkipping.Parse(skip, out unknown);
+        if (unknown.Count > 0)
+        {
+            throw new ToolException($"skip kender ikke {ReadAloudSkipping.Join([.. unknown.Select(x => $"\"{x}\"")])}. " +
+                $"Brug {ReadAloudSkipping.ValidNames}, eller en tom liste for at læse det hele op.");
+        }
+
+        var document = await readAloud.PrepareAsync(context.UserId, new ReadAloudRequestDto
+        {
+            Path = path,
+            FromHeading = fromHeading,
+            Skip = kinds,
+            AskAgain = askAgain,
+            RecentlyAsked = session.RecentlyAsked()
+        }, cancellationToken);
+        if (document.Outcome == ReadAloudOutcome.NeedsAnswer)
+        {
+            session.MarkAsked(document.FileId);
+            var heading = fromHeading is null ? string.Empty : $" og fromHeading \"{fromHeading}\"";
+            return new ReadAloudStartedDto
+            {
+                Path = document.Path,
+                Name = document.Name,
+                StartHeading = document.StartHeading,
+                Started = false,
+                Question = document.Question,
+                Message = $"Oplæsningen er ikke startet. Spørg først brugeren kort med dine egne ord: \"{document.Question}\" Når brugeren har " +
+                    $"svaret, så kald read_document_aloud igen med path \"{document.Path}\"{heading} og skip med det, der skal springes over " +
+                    $"({ReadAloudSkipping.ValidNames}), eller en tom liste, hvis det hele skal læses op."
+            };
+        }
+
         if (!document.IsSuccess)
         {
             throw new ToolException(document.Error ?? "Dokumentet kan ikke læses op.");
@@ -86,18 +139,28 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
         var status = await session.StartAsync(new ReadAloudDocument(document.FileId, document.Path, document.Name,
             [.. document.Sentences.Select(x => new ReadAloudSentence(x.Text, x.PauseAfterMs, x.Spoken, x.Part))],
-            [.. document.Parts.Select(ToPart)]), answer.HoldFor)
+            [.. document.Parts.Select(ToPart)], document.Skipping), answer.HoldFor)
             ?? throw new ToolException(NoConnection);
+        session.ClearAsked(document.FileId);
 
         var from = document.StartHeading is null ? string.Empty : $" fra overskriften \"{document.StartHeading}\"";
+        var skipping = document.Skipping.Count == 0
+            ? string.Empty
+            : document.AnsweredBefore
+                ? $"Efter brugerens valg fra sidst springes {ReadAloudSkipping.Join(document.Skipping)} over. Nævn det kort, og sig, at brugeren kan bede " +
+                  "dig spørge igen (askAgain). "
+                : $"{Capitalize(ReadAloudSkipping.Join(document.Skipping))} springes over, som brugeren bad om. ";
         return new ReadAloudStartedDto
         {
             Path = document.Path,
             Name = document.Name,
             StartHeading = document.StartHeading,
+            Started = true,
+            Skipping = document.Skipping,
             Sentences = status.Sentences,
             EstimatedMinutes = document.EstimatedMinutes,
             Message = $"Oplæsningen af {document.Path}{from} er startet: {status.Sentences} sætninger, cirka {document.EstimatedMinutes} min. " +
+                skipping +
                 "Brugeren kan holde pause, fortsætte og stoppe med knapperne på kortet i chatten eller ved at bede dig om det (control_read_aloud). " +
                 "Sig kort, at oplæsningen er startet. Læs ikke selv dokumentets tekst op, og gengiv den ikke."
         };
@@ -139,6 +202,8 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
         return answer.ReadAloud ?? throw new ToolException(NoConnection);
     }
+
+    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private static ReadAloudAction? Parse(string? action) => action?.Trim().ToLowerInvariant() switch
     {

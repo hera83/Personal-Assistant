@@ -8,8 +8,12 @@ namespace api.Managers.ReadAloud.Interfaces;
 /// </summary>
 public interface IReadAloudManager
 {
-    /// <summary>Finder dokumentet ud fra stien og gør det klar. fromHeading starter ved den overskrift, der passer bedst.</summary>
-    Task<ReadAloudPreparationDto> PrepareAsync(Guid userId, string path, string? fromHeading, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Finder dokumentet ud fra stien og gør det klar. FromHeading starter ved den overskrift, der passer bedst. Step 60: har dokumentet dele,
+    /// brugeren ikke har svaret på, om skal springes over, og har brugeren ikke svaret nu (Skip), er udfaldet NeedsAnswer med spørgsmålet.
+    /// Ellers er det, der springes over, taget ud af sætningerne, og svaret og dokumentets data er gemt i oplæsningsprofilen.
+    /// </summary>
+    Task<ReadAloudPreparationDto> PrepareAsync(Guid userId, ReadAloudRequestDto request, CancellationToken cancellationToken = default);
 
     /// <summary>Prøv oplæsningen (step 58): teksten delt i sætninger, som den læses op, med brugerens egne forkortelser.</summary>
     Task<List<ReadAloudSentenceDto>> PreviewAsync(Guid userId, string text, CancellationToken cancellationToken = default);

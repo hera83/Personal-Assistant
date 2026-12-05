@@ -120,12 +120,14 @@ public static class ConversationPromptBuilder
         }
 
         // Step 56: et dokument læses kun op med Læs dokument op. Teksten går aldrig til modellen, så modellen må ikke selv læse det op i sit svar,
-        // og den må først sige, at oplæsningen er startet, når funktionen har svaret (samme mønster som step 19, 52 og 55).
+        // og den må først sige, at oplæsningen er startet, når funktionen har svaret (samme mønster som step 19, 52 og 55). Step 60: svarer
+        // funktionen med et spørgsmål om, hvad der skal springes over, stiller modellen det og kalder igen med svaret.
         if (tools.Contains(DocumentReadingAloudTool.Title))
         {
             rules.Add($"Beder brugeren dig læse et dokument op, så start oplæsningen med {DocumentReadingAloudTool.Title}, og sig først, at den er startet, " +
                 "når funktionen har svaret. Læs aldrig selv dokumentets tekst op i dit svar. Beder brugeren om pause, at fortsætte eller at stoppe, " +
-                $"mens et dokument læses op, så brug {DocumentReadingAloudTool.Title} til det, og svar kort.");
+                $"mens et dokument læses op, så brug {DocumentReadingAloudTool.Title} til det, og svar kort. Svarer funktionen med et spørgsmål om, " +
+                "hvad der skal springes over, så stil det kort, og kald den igen med brugerens svar.");
         }
 
         if (tools.Contains(WorkspaceTool.Title))

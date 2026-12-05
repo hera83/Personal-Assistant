@@ -18,5 +18,8 @@ public enum ReadAloudOutcome
     HeadingNotFound,
 
     /// <summary>Rollen Tale ud er ikke sat, eller dens server er slået fra.</summary>
-    NoSpeechOut
+    NoSpeechOut,
+
+    /// <summary>Brugeren skal først svare på, om noget skal springes over (step 60). Spørgsmålet står i Question.</summary>
+    NeedsAnswer
 }
