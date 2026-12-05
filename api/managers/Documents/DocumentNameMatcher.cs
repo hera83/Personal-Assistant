@@ -20,6 +20,12 @@ public static class DocumentNameMatcher
     /// <summary>Et navn med mindst denne score foreslås.</summary>
     public const double SimilarScore = 0.45;
 
+    /// <summary>Så mange bogstaver skal de fundne ord have, før et navn i en besked gør den til en dokumentopgave (step 64), så »planen« ikke tæller.</summary>
+    public const int MentionMinChars = 8;
+
+    /// <summary>Så mange bogstaver skal de fundne ord have, når beskeden allerede er en dokumentopgave (step 64), så »Læs planen op« finder Plan.md.</summary>
+    public const int MentionTaskMinChars = 4;
+
     // Småord og ord om dokumenter, som ikke siger noget om, hvilket dokument der menes.
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
@@ -147,6 +153,48 @@ public static class DocumentNameMatcher
         }
 
         return Math.Clamp(score, 0, 0.99);
+    }
+
+    /// <summary>
+    /// Står dokumentnavnet i teksten (step 64)? Navnets ord uden småord søges i teksten uden mellemrum, også bøjet og med stavefejl som i Score,
+    /// så »rabarber terte« står der som »Rabarbertærte.md«. Giver andelen af navnets ord, der står i teksten (1, når hele navnet står der), når mindst
+    /// to tredjedele står der, og de fundne ord har mindst minChars bogstaver tilsammen, ellers 0. Med minChars 8 nævner »Hvad er planen?« ikke
+    /// Plan.md, men »Læs opskriften på rabarber tærte op« nævner Rabarbertærte.md. Tal skal passe præcist.
+    /// </summary>
+    public static double Mentioned(string text, string name, int minChars)
+    {
+        var key = Key(text);
+        var compactName = Compact(name);
+        if (key.Length == 0 || compactName.Length == 0)
+        {
+            return 0;
+        }
+
+        if (compactName.Length >= Math.Max(3, minChars) && key.Contains(compactName, StringComparison.Ordinal))
+        {
+            return 1;
+        }
+
+        var words = Words(name).Where(x => !StopWords.Contains(x) && (x.Length >= 3 || IsNumber(x))).Distinct().ToList();
+        if (words.Count == 0)
+        {
+            return 0;
+        }
+
+        var found = 0.0;
+        var chars = 0;
+        foreach (var word in words)
+        {
+            var score = Contains(key, word);
+            if (score > 0)
+            {
+                found += score;
+                chars += word.Length;
+            }
+        }
+
+        var share = found / words.Count;
+        return share >= 2.0 / 3 - 0.001 && chars >= minChars ? Math.Round(share, 3) : 0;
     }
 
     /// <summary>Står ordet i teksten: 1 som det er eller uden bøjningsendelse, 0,8 med én stavefejl (to i lange ord), ellers 0.</summary>

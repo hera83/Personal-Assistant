@@ -15,36 +15,44 @@ public partial class ConversationManager
 {
     /// <summary>
     /// Ruten for en besked og det, den kræver af svaret. Answer svarer uden værktøjer (NoTools), Ask er spørgsmålet (også det faste svar på en
-    /// afslutning), og Work arbejder med værktøjer. ExpectsCall er kun sat, når en vurdering faktisk sagde work, og ikke når den ikke kunne læses
-    /// (fail-open).
+    /// afslutning), og Work arbejder med værktøjer. ExpectsCall er kun sat, når en vurdering faktisk sagde work, eller når beskeden er en
+    /// dokumentopgave (step 64), og ikke når vurderingen ikke kunne læses (fail-open).
     /// </summary>
-    private sealed record AgentPlan(AgentRoute Route, string Question, bool Assessed);
+    private sealed record AgentPlan(AgentRoute Route, string Question, bool ExpectsCall);
 
     /// <summary>
     /// Afgør ruten for den nyeste besked (step 40). Fejl fra serveren går videre som i det almindelige svar. Alt andet, der går galt (timeout, et svar,
     /// der ikke kan læses, eller et værktøjskald i stedet for JSON), giver Work: det assistenten gjorde før.
     /// </summary>
     private async Task<AgentPlan> PlanAsync(AnswerRun run, string text, IReadOnlyList<ConversationMessageDto> history, Guid userMessageId,
-        AgentSettings agent, CancellationToken cancellationToken)
+        AgentSettings agent, bool documentTask, CancellationToken cancellationToken)
     {
         if (!agent.Enabled)
         {
-            return new AgentPlan(AgentRoute.Work, string.Empty, Assessed: false);
+            return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: false);
         }
 
         if (SmallTalk.IsClosing(text, PreviousAssistantText(history, userMessageId)))
         {
-            return new AgentPlan(AgentRoute.Ask, SmallTalk.Reply(text, Random.Shared.Next()), Assessed: false);
+            return new AgentPlan(AgentRoute.Ask, SmallTalk.Reply(text, Random.Shared.Next()), ExpectsCall: false);
         }
 
         // Uden værktøjer er der kun at svare.
         if (run.Available.Count == 0)
         {
-            return new AgentPlan(AgentRoute.Answer, string.Empty, Assessed: false);
+            return new AgentPlan(AgentRoute.Answer, string.Empty, ExpectsCall: false);
+        }
+
+        // En dokumentopgave (step 64) er altid arbejde: vurderingen fik modellen til at spørge, hvor et dokument lå, hvad det hed, og hvad den selv
+        // skulle skrive. Ingen vurdering sparer også et kald (ca. 1,3 s), og skubbet kommer, hvis modellen ikke kalder en funktion.
+        if (documentTask)
+        {
+            logger.LogInformation("Skipped the assessment: the message is a document task, so the model works");
+            return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: true);
         }
 
         var result = await AssessAsync(run, agent, cancellationToken);
-        return new AgentPlan(result.Route, result.Question, Assessed: result.Understood);
+        return new AgentPlan(result.Route, result.Question, ExpectsCall: result.Understood);
     }
 
     /// <summary>

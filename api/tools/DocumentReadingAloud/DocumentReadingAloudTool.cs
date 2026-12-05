@@ -28,7 +28,9 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
     private IReadOnlyList<AIFunction>? _functions;
 
-    public string Name => "documents_read_aloud";
+    public const string ToolName = "documents_read_aloud";
+
+    public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Læser et dokument op i chatten. Du kan holde pause, fortsætte, springe en tabel eller et afsnit over og stoppe med knapperne eller ved at bede assistenten om det.";
     public ToolEffect Effect => ToolEffect.Read;

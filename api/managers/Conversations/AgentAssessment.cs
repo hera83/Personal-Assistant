@@ -39,7 +39,8 @@ public static class AgentAssessment
         "- answer: du kan svare direkte uden funktioner: samtale, hilsner, forklaringer, tekster, udkast, oversættelser, råd og almen viden, eller noget, " +
         "der allerede står i samtalen. Fx »Hvordan har du det?«, »Hvad er forskellen på TCP og UDP?«, »Skriv en besked til min chef«.\n" +
         "- work: du skal bruge funktioner for at svare eller for at gøre det, brugeren beder om: dato, ugedag og dage til noget, regning og procenter, " +
-        "kalender og aftaler, påmindelser (også »opret en påmindelse«), mails, dokumenter og mapper, hukommelse og tidligere samtaler, nettet og links og " +
+        "kalender og aftaler, påmindelser (også »opret en påmindelse«), mails, dokumenter og mapper (også at finde et dokument ud fra navnet, at læse det " +
+        "op og at gemme noget, du selv skriver), hukommelse og tidligere samtaler, nettet og links og " +
         "alt fra de eksterne funktioner (fx smart home, sundhedsdata og regnskab). Du har ikke set kalenderen, mailen eller dataene, så du må aldrig gætte " +
         "dem og aldrig skrive, at noget er gjort. Fx »Hvad er klokken?«, »Opret en påmindelse i morgen kl. 9«, »Hvad talte vi om sidst?«, " +
         "»Hvad er 17 % af 2340?«. Svarer brugeren på dit eget spørgsmål, så fortsætter du opgaven: work.\n" +
@@ -47,7 +48,8 @@ public static class AgentAssessment
         "valg. Statistik, rapporter og oversigter over en periode kræver altid, at perioden står i beskeden eller samtalen. Gør den ikke det, så spørg om " +
         "den, også selv om en funktion har en standardperiode. Skriv ét kort spørgsmål på dansk i question. Fx »Giv mig statistik på mit " +
         "skridttal« → »Hvilken periode vil du se?«, »Lav en aftale i morgen« → »Hvad skal aftalen hedde, og hvornår?«. Spørg aldrig om id'er, om hvem " +
-        "nogen er eller om noget andet, du selv kan finde med en funktion, og spørg aldrig om lov. Står oplysningen allerede i samtalen, er det work.\n" +
+        "nogen er, om hvor et dokument ligger, hvad det hedder, eller hvilken mappe der menes, eller om noget andet, du selv kan finde med en funktion, " +
+        "og spørg aldrig om lov. Spørg heller aldrig om indholdet af noget, du selv skal skrive og gemme. Står oplysningen allerede i samtalen, er det work.\n" +
         "Er du i tvivl mellem answer og work, så vælg work. question er tom, når route ikke er ask.";
 
     /// <summary>JSON-skemaet, Ollama tvinger svaret til (format). Andre servere får kun instruktionen.</summary>
@@ -67,7 +69,11 @@ public static class AgentAssessment
 
     // gemma4:e4b-it-qat spurgte i step 40-målingen »Hvad er Mollys ID i din familie?« og »Vil du have mig til at tjekke din kalender?« i stedet for at slå op.
     private static readonly Regex LooksUpOrAsksPermission = new(
-        @"\bid\b|\bid['’]?(?:et|er|erne)\b|(?-i:\b[Hh]vem er [A-ZÆØÅ])|\bvil du have\b.{0,20}\bat jeg\b|\bvil du have mig til\b|\bmå jeg\b|\bskal jeg (?:tjekke|søge|slå|læse|finde|hente|kigge)\b",
+        @"\bid\b|\bid['’]?(?:et|er|erne)\b|(?-i:\b[Hh]vem er [A-ZÆØÅ])|\bvil du have\b.{0,20}\bat jeg\b|\bvil du have mig til\b|\bmå jeg\b|\bskal jeg (?:tjekke|søge|slå|læse|finde|hente|kigge)\b" +
+        // Step 64: målingen 2026-12-05 gav »Hvor har du opskriften på rabarber tærte gemt?«. Et dokuments plads, navn og mappe finder funktionerne.
+        @"|\bhvor (?:har|ligger|er|finder)\b.{0,60}\b(?:gemt|lagt|placeret|dokument\w*|fil(?:en|er|erne)?|mappe\w*)\b|\bhvor ligger\b" +
+        @"|\bhvor (?:skal|vil)\b.{0,40}\b(?:gemme|gemmes|gemt|ligge|lægge)\b" +
+        @"|\bhvilk(?:en|et|e) (?:mappe|dokument|fil)\w*\b|\bhvad hedder (?:dokumentet|filen|mappen)\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static Result Partial(string text) =>

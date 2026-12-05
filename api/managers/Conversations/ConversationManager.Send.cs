@@ -115,9 +115,15 @@ public partial class ConversationManager
         // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
         var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, cancellationToken);
 
-        // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43), så assistenten ikke blander
-        // dem ind i svar, der ikke handler om dem. Vedhæftede filer er altid med.
-        var searchDocuments = assistantSettings.UseDocumentsInAnswers && DocumentReference.Refers(text);
+        // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
+        // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
+        var documentTask = await DocumentTaskContextAsync(userId, text, available, selection.ContextLength, cancellationToken);
+
+        // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
+        // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
+        // den, og små modeller læste udsnittet i svaret i stedet. Vedhæftede filer er altid med.
+        var searchDocuments = assistantSettings.UseDocumentsInAnswers && !documentTask.ReadAloud &&
+                              (DocumentReference.Refers(text) || documentTask.MentionsDocuments);
 
         // Beskedens embedding til den hybride søgning (step 25), én gang til både dokumenterne og hukommelsen.
         var vector = await QueryVectorAsync(text, voice?.Spoken != true && (searchDocuments || assistantSettings.LearningAndMemory), cancellationToken);
@@ -135,7 +141,7 @@ public partial class ConversationManager
             spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory);
         // Værktøjskald fra tidligere svar (step 36): modellen ved ellers ikke, hvad den har kaldt og fået at vide.
         var toolHistory = available.Count > 0 ? ToolHistoryContext(history, selection.ContextLength) : string.Empty;
-        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text, toolHistory]);
+        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text, documentTask.Text, toolHistory]);
 
         var hasExternalContent = conversation.HasExternalContent;
         if (documents.HasExternalContent && !hasExternalContent)
@@ -183,7 +189,7 @@ public partial class ConversationManager
         try
         {
             // Vurderingen (step 40): svar, spørg eller arbejd. Fejl fra serveren går videre og gemmer svaret som fejlet, som i et almindeligt svar.
-            var plan = await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), cancellationToken);
+            var plan = await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
@@ -195,7 +201,7 @@ public partial class ConversationManager
             else
             {
                 run.NoTools = plan.Route == AgentRoute.Answer;
-                run.ExpectsCall = plan.Route == AgentRoute.Work && plan.Assessed;
+                run.ExpectsCall = plan.Route == AgentRoute.Work && plan.ExpectsCall;
                 await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
                 {
                     yield return answerEvent;

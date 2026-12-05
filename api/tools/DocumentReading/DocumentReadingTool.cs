@@ -29,7 +29,9 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
 
     public const string Title = "Læs dokumenter";
 
-    public string Name => "documents_read";
+    public const string ToolName = "documents_read";
+
+    public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Viser mapper og filer, finder dokumenter ud fra navnet, søger i teksten og læser filer i dine dokumenter (Dokumenthotel, Møder og Projekter).";
     public ToolEffect Effect => ToolEffect.Read;

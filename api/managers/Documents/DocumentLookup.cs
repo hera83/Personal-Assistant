@@ -163,6 +163,28 @@ public static class DocumentLookup
         return result;
     }
 
+    /// <summary>
+    /// De dokumenter, hvis navn står i beskeden (step 64), også delt, bøjet og med stavefejl (DocumentNameMatcher.Mentioned), det bedste først:
+    /// flest af navnets ord, så det længste navn og så det nyeste. Højst take. Med minChars 8 (MentionMinChars) tæller kun tydelige navne.
+    /// </summary>
+    public static List<DocumentNameMatchDto> Mentioned(DocumentCatalogDto catalog, string text, int take, int minChars)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        return catalog.Files
+            .Select(file => (File: file, Score: DocumentNameMatcher.Mentioned(text, file.Name, minChars)))
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => DocumentNameMatcher.Compact(x.File.Name).Length)
+            .ThenByDescending(x => x.File.ContentUpdatedAt)
+            .Take(Math.Max(1, take))
+            .Select(x => Match(x.File, x.Score >= 1 ? DocumentMatchKind.Exact : DocumentMatchKind.Similar, x.Score))
+            .ToList();
+    }
+
     /// <summary>Mappen med samme sti uden forskel på store og små bogstaver, mellemrum, bindestreger og tegn, når der kun er én.</summary>
     public static DocumentCatalogFolderDto? ResolveFolder(DocumentCatalogDto catalog, string path)
     {

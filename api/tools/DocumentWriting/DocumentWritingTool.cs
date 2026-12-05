@@ -21,7 +21,9 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
 
     private IReadOnlyList<AIFunction>? _functions;
 
-    public string Name => "documents_write";
+    public const string ToolName = "documents_write";
+
+    public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Opretter mapper og Markdown-filer og retter Markdown-filer i dine dokumenter. Det tidligere indhold gemmes som en version.";
     public ToolEffect Effect => ToolEffect.Change;
