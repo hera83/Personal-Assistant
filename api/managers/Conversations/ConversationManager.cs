@@ -118,7 +118,7 @@ public partial class ConversationManager(
 
         // Det, der står før brugerens besked (step 24): tidspunktet og hukommelsen, som en ny samtale ville få uden et spørgsmål
         // (præferencerne og de nyeste).
-        var memory = await MemoryContextAsync(userId, null, null, settings, role?.ContextLength ?? DefaultPreviewContextLength, null, cancellationToken);
+        var memory = await MemoryContextAsync(userId, null, null, settings, role?.ContextLength ?? DefaultPreviewContextLength, null, true, cancellationToken);
         return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory])}";
     }
 

@@ -53,6 +53,13 @@ public static partial class DocumentTask
         return kind;
     }
 
+    /// <summary>
+    /// Beder beskeden om at gemme noget (»gem«, »gemme«, »arkivér«), og ikke kun om, hvor noget er gemt (»Hvor har jeg gemt budgettet?«)? Bruges til
+    /// skubbet til en dokumentopgave (step 65), så et spørgsmål om, hvor noget ligger, ikke får besked på at skrive og gemme en ny fil.
+    /// </summary>
+    public static bool AsksToSave(string? text) =>
+        !string.IsNullOrWhiteSpace(text) && SaveRequest().IsMatch(text) && !OtherPlace().IsMatch(text);
+
     // »læs/læse/læser … op/højt« i samme sætning (højst 80 tegn imellem), »oplæs …« og »højtlæs …«. »op« efter »ryd«, »slå«, »gå« osv. er ikke oplæsning.
     [GeneratedRegex(
         @"\blæs(?:e|er)?\b[^.!?\n]{0,80}?(?<!\b(?:ryd|rydde|slå|slå det|gå|stå|giv|ringe?|følg|hold|tag|sæt|skriv|sig) )\b(?:op|højt)\b" +
@@ -62,6 +69,9 @@ public static partial class DocumentTask
 
     [GeneratedRegex(@"\bgem(?:me|mer|mes|t)?\b|\barkiv(?:er|ér|ere)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Save();
+
+    [GeneratedRegex(@"\bgem(?:me|mer|mes)?\b|\barkiv(?:er|ér|ere)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SaveRequest();
 
     // Steder, der ikke er dokumenterne: så er »gem« en anden funktion (kalenderen, hukommelsen, påmindelser eller arbejdsmappen).
     [GeneratedRegex(@"\b(?:kalender\w*|aftale\w*|påmind\w*|hukommelse\w*|husk\w*|arbejdsmappe\w*|kladde\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -38,7 +38,7 @@ public partial class ConversationManager
         : [];
 
     private async Task<string> MemoryContextAsync(Guid userId, Guid? conversationId, string? question, UserSettingDto settings, int contextLength,
-        AiQueryVectorDto? vector, CancellationToken cancellationToken)
+        AiQueryVectorDto? vector, bool previousConversations, CancellationToken cancellationToken)
     {
         if (!settings.LearningAndMemory)
         {
@@ -61,7 +61,7 @@ public partial class ConversationManager
         }
 
         var previous = new List<(string Date, string Title, string Text)>();
-        if (settings.SaveConversationHistory && !string.IsNullOrWhiteSpace(question))
+        if (previousConversations && settings.SaveConversationHistory && !string.IsNullOrWhiteSpace(question))
         {
             var historyBudget = ConversationPromptBuilder.HistoryBudgetChars(contextLength);
             var hits = await conversations.SearchAsync(userId, question, MaxPromptConversations * 3, conversationId, vector, cancellationToken);

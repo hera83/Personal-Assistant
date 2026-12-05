@@ -30,6 +30,9 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
     public const string ToolName = "documents_read_aloud";
 
+    /// <summary>Funktionen, der starter en oplæsning (step 65: samtale-manageren genkender svaret på dens spørgsmål).</summary>
+    public const string FunctionName = "read_document_aloud";
+
     public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Læser et dokument op i chatten. Du kan holde pause, fortsætte, springe en tabel eller et afsnit over og stoppe med knapperne eller ved at bede assistenten om det.";
@@ -38,7 +41,7 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
 
     public IReadOnlyList<AIFunction> Functions => _functions ??=
     [
-        AIFunctionFactory.Create(ReadDocumentAloudAsync, "read_document_aloud",
+        AIFunctionFactory.Create(ReadDocumentAloudAsync, FunctionName,
             "Reads a Markdown document from the user's documents aloud in the chat, with the voice from the role Tale ud. The reading plays in " +
             "the browser sentence by sentence, and a card in the chat shows how far it is and has buttons to pause, resume and stop. Use it at " +
             "once when the user asks you to read a document aloud (læs op, læs højt, oplæs): path can be the full path or just the document's " +
@@ -150,8 +153,10 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                 StartHeading = document.StartHeading,
                 Started = false,
                 Question = document.Question,
-                Message = Guessed(document) + $"Oplæsningen er ikke startet. Spørg først brugeren kort med dine egne ord: \"{document.Question}\" Når brugeren har " +
-                    $"svaret, så kald read_document_aloud igen med path \"{document.Path}\"{heading} og skip med det, der skal springes over " +
+                // Step 65: gemma4:e4b-it-qat stillede spørgsmålet som en afvisning ("Jeg kan ikke læse dokumentet op, før du fortæller mig …"), også
+                // med en besked om, at det er et almindeligt spørgsmål. Beskeden siger derfor kun, hvad modellen skal gøre: stille spørgsmålet, som det står.
+                Message = Guessed(document) + $"Stil nu brugeren dette spørgsmål, som det står: \"{document.Question}\" " +
+                    $"Når brugeren har svaret, så kald read_document_aloud igen med path \"{document.Path}\"{heading} og skip med det, der skal springes over " +
                     $"({ReadAloudSkipping.ValidNames}), eller en tom liste, hvis det hele skal læses op."
             };
         }

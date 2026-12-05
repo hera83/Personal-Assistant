@@ -117,7 +117,8 @@ public partial class ConversationManager
 
         // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
         // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
-        var documentTask = await DocumentTaskContextAsync(userId, text, available, selection.ContextLength, cancellationToken);
+        var documentTask = await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
+            selection.ContextLength, cancellationToken);
 
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
@@ -132,8 +133,10 @@ public partial class ConversationManager
         var documents = await DocumentContextAsync(userId, text, ConversationAttachments(history), searchDocuments,
             selection.ContextLength, project.FolderIds, vector, cancellationToken);
         // Hukommelsen og tidligere samtaler (ConversationManager.Memory.cs). Oplæsningens instrukser står sidst i systembeskeden, hvor små modeller
-        // følger dem bedst.
-        var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector, cancellationToken);
+        // følger dem bedst. Et kort svar som "Ja." og en dokumentopgave søger ikke i tidligere samtaler (step 65): "Ja." hentede en anden samtale
+        // om en oplæsning ind, og en opgave om at gemme en indkøbsliste fik en anden samtales opgave med, som modellen gik i gang med.
+        var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector,
+            !documentTask.IsTask && !SmallTalk.IsShortReply(text, PreviousAssistantText(history, userMessage.Id)), cancellationToken);
         // Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter (tidspunktet,
         // hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
         var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
@@ -202,6 +205,10 @@ public partial class ConversationManager
             {
                 run.NoTools = plan.Route == AgentRoute.Answer;
                 run.ExpectsCall = plan.Route == AgentRoute.Work && plan.ExpectsCall;
+                run.ExpectedCallNudge = documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
+                run.ReadsAloud = documentTask.ReadAloud;
+                run.ReadAloudPath = documentTask.ReadAloudPath;
+                run.NamesDocument = documentTask.MentionsDocuments;
                 await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
                 {
                     yield return answerEvent;

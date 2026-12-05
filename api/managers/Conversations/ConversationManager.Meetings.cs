@@ -60,7 +60,7 @@ public partial class ConversationManager
             : [];
         var transcript = await transcriptSegments.GetForMeetingAsync(userId, meetingId, cancellationToken);
         // Uden embedding: svaret i mødet må ikke vente på rollen Embeddings (step 25).
-        var memory = await MemoryContextAsync(userId, null, question, settings, selection.ContextLength, null, cancellationToken);
+        var memory = await MemoryContextAsync(userId, null, question, settings, selection.ContextLength, null, true, cancellationToken);
         // Systembeskeden med mødets instrukser er den samme ved hvert svar, så serveren kan genbruge den med værktøjerne. Hukommelsen og
         // transskriptionen, der vokser under mødet, står før spørgsmålet (step 24).
         var systemPrompt = MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory);

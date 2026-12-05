@@ -31,6 +31,9 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
 
     public const string ToolName = "documents_read";
 
+    /// <summary>Funktionen, der læser en fil. Samtalens sidste udvej i en opgave om at finde og læse kalder den (step 65, DocumentDraft).</summary>
+    public const string ReadFileFunction = "read_file";
+
     public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Viser mapper og filer, finder dokumenter ud fra navnet, søger i teksten og læser filer i dine dokumenter (Dokumenthotel, Møder og Projekter).";
@@ -53,7 +56,7 @@ public class DocumentReadingTool(IDocumentManager documents) : ITool
             "Searches the text of the user's documents (all are Markdown files) and returns the best matching sections with the file path. " +
             "Use it only when the user mentions their documents, files or folders, or asks you to look in them, never on your own to find background " +
             "knowledge for an answer. Search with the important words, not a whole sentence. To find a document by its name, use find_document."),
-        AIFunctionFactory.Create(ReadFileAsync, "read_file",
+        AIFunctionFactory.Create(ReadFileAsync, ReadFileFunction,
             "Reads a Markdown file in the user's documents, e.g. 'Dokumenthotel/Noter/Møde.md'. The path can also be just the name as the user " +
             "said it: a document whose name is clearly the one meant is read, and the result says which (note). Files the user uploaded as Word, " +
             "Excel, PDF and similar are stored as Markdown with the name ending in .md. Long files are returned in parts: call again with offset " +

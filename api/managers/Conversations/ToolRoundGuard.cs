@@ -65,6 +65,34 @@ public static class ToolRoundGuard
         "Fortsæt: opgaven kræver en funktion, så kald den nu med et rigtigt kald. Det, du mangler (id'er, navne og lister), finder du selv med funktionerne. " +
         "Spørg kun brugeren om det, ingen funktion kan finde.";
 
+    // Skubbene til dokumentopgaver (step 65). Målingen efter step 64 (gemma4:e4b-it-qat) viste, at det generelle skub ikke var nok: til »gem en kort
+    // rapport om varmepumper« spurgte modellen tre gange, hvad rapporten skulle indeholde, fordi »spørg kun om det, ingen funktion kan finde« passer
+    // på indhold, og til »fortæl kort, hvad dokumentet handler om« spurgte den, hvad brugeren ville vide. Skubbet siger derfor, hvad opgaven er.
+
+    /// <summary>Skubbet, når brugeren har bedt om at få et dokument læst op, og svaret ikke har kaldt en funktion.</summary>
+    public const string ReadAloudTaskMessage =
+        "Fortsæt: brugeren har bedt dig læse et dokument op. Kald read_document_aloud nu med et rigtigt kald og ikke som tekst, med stien fra titeltræet " +
+        "eller navnet, som brugeren sagde det, så finder funktionen det dokument, der ligner. Spørg ikke, hvor det ligger, eller hvad det hedder.";
+
+    /// <summary>
+    /// Skubbet, når brugeren har svaret på spørgsmålet om, hvad der skal springes over i oplæsningen af dokumentet på path, og svaret ikke har
+    /// kaldt en funktion (step 65). Stien står i skubbet, fordi modellen ellers skrev kaldet som tekst.
+    /// </summary>
+    public static string ReadAloudAnswerMessage(string path) =>
+        $"Fortsæt: brugeren har svaret på dit spørgsmål om oplæsningen af \"{path}\". Kald read_document_aloud nu med et rigtigt kald og ikke som " +
+        $"tekst, med path \"{path}\" og skip med det, brugeren vil have sprunget over, eller en tom liste, hvis det hele skal læses op.";
+
+    /// <summary>Skubbet, når brugeren har bedt om at få noget skrevet og gemt, og svaret ikke har kaldt en funktion.</summary>
+    public const string SaveTaskMessage =
+        "Fortsæt: brugeren har bedt dig skrive og gemme noget. Skriv selv indholdet ud fra samtalen, dokumenterne og din egen viden, og gem det nu med " +
+        "create_file med et rigtigt kald og ikke som tekst (stien starter med Dokumenthotel, hvis brugeren ikke har sagt andet, og filen hedder .md). " +
+        "Spørg ikke om indhold, form, navn eller mappe.";
+
+    /// <summary>Skubbet, når beskeden handler om brugerens dokumenter, og svaret ikke har kaldt en funktion.</summary>
+    public const string DocumentTaskMessage =
+        "Fortsæt: beskeden handler om brugerens dokumenter. Find dokumentet i titeltræet før beskeden eller med find_document, læs det med read_file, " +
+        "og svar ud fra det, med rigtige kald og ikke som tekst. Spørg ikke, hvor det ligger, hvad det hedder, eller hvad brugeren vil vide.";
+
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
         "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";
@@ -86,6 +114,30 @@ public static class ToolRoundGuard
     private static readonly Regex DoneClaim = new(
         @"\b(?:(?:jeg\s+(?:har|har\s+nu|har\s+lige)|har\s+jeg)\s+(?:nu\s+|lige\s+)?(?:oprettet|gemt|sendt|slettet|booket|tilføjet|flyttet|aflyst)|(?:påmindelsen|aftalen|mailen|beskeden|opgaven|notatet|mødet i kalenderen)\s+(?:er|bliver)\s+(?:nu\s+)?(?:oprettet|gemt|sendt|slettet|booket|tilføjet|flyttet|aflyst)|(?:jeg\s+(?:har|har\s+nu)|har\s+jeg)\s+sat\s+(?:en|din|dit|et)\s+(?:påmindelse|aftale|alarm))\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Step 65: i en opgave om at gemme sagde gemma4:e4b-it-qat »Dokumenthotel/Noter/Næste møde med Peter Hansen.md er gemt.« uden at kalde en funktion.
+    // DoneClaim kender kun assistentens egne ting (påmindelsen, aftalen …), så et dokument, en fil eller en sti, der »er gemt«, kom igennem.
+    private static readonly Regex SavedClaim = new(
+        @"\b(?:er|bliver|blev)\s+(?:nu\s+)?(?:gemt|oprettet)\b|\b(?:jeg\s+har|har\s+jeg)\s+(?:nu\s+|lige\s+)?(?:gemt|oprettet)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Om teksten siger, at noget er gemt eller oprettet (»… er gemt«, »filen er oprettet«, »jeg har gemt den«). Samtalen bruger det kun i en opgave om
+    /// at gemme, hvor intet er gemt i svaret, så det er en påstand, der ikke passer (step 65). »er ikke gemt« og »skal jeg gemme den?« tæller ikke.
+    /// </summary>
+    public static bool ClaimsSaved(string roundText) => SavedClaim.IsMatch(roundText);
+
+    // Step 65: i en oplæsningsopgave sagde gemma4:e4b-it-qat »Jeg starter oplæsningen af opskriften på rabarber tærte for dig.« og »Læs projekt planen
+    // for kunde portalen højt er startet.« uden at kalde read_document_aloud.
+    private static readonly Regex ReadingClaim = new(
+        @"\b(?:er|bliver|blev)\s+(?:nu\s+)?(?:startet|begyndt|sat\s+i\s+gang|i\s+gang)\b|\b(?:jeg\s+(?:starter|begynder|har\s+startet|har\s+sat\s+gang\s+i)|lad\s+mig\s+(?:starte|begynde))\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Om teksten siger, at en oplæsning er startet eller starter nu (»oplæsningen er startet«, »jeg starter oplæsningen«). Samtalen bruger det kun i en
+    /// oplæsningsopgave uden et kald af read_document_aloud, så det er en påstand, der ikke passer (step 65). »er ikke startet« og spørgsmål tæller ikke.
+    /// </summary>
+    public static bool ClaimsReadingAloud(string roundText) => ReadingClaim.IsMatch(roundText);
 
     // Assistenten siger, at den vil, skal eller kan gøre noget med et værktøj ("jeg henter", "jeg skal læse", "lad mig", "jeg kan beregne det"),
     // men ikke "jeg vil gerne hjælpe", "jeg kan se" eller "jeg kan hjælpe".
@@ -132,6 +184,11 @@ public static class ToolRoundGuard
             return null;
         }
 
+        if (WritesOfferedCall(text, offered))
+        {
+            return Reason.TextCall;
+        }
+
         if (MentionsUncalledTool(text, offered, called))
         {
             return Reason.MentionsTool;
@@ -167,6 +224,14 @@ public static class ToolRoundGuard
 
         return false;
     }
+
+    /// <summary>
+    /// En af de tilbudte funktioner skrevet som et kald i Python eller JavaScript (<c>read_document_aloud(path="…", skip=[])</c>), som gemma4:e4b-it-qat
+    /// skrev efter et skub i målingen i step 65. Kun funktionernes egne navne, så almindelig kode i et svar ikke tæller.
+    /// </summary>
+    private static bool WritesOfferedCall(string text, IReadOnlyCollection<Offered> offered) =>
+        offered.Any(x => x.Function.Length > 0 &&
+                         Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(x.Function)}\s*\(", RegexOptions.IgnoreCase));
 
     private static bool Mentions(string text, string name) =>
         name.Length > 0 && Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(name)}(?![\p{{L}}\p{{N}}_])", RegexOptions.IgnoreCase);

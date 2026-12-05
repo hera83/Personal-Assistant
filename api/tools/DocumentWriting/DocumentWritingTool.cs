@@ -23,6 +23,12 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
 
     public const string ToolName = "documents_write";
 
+    /// <summary>Funktionen, der gemmer en fil. Samtalen kører den også, når modellen skrev filen som tekst i en opgave om at gemme (step 65).</summary>
+    public const string CreateFileFunction = "create_file";
+
+    /// <summary>Funktionen, der retter en fil. Samtalen ser efter den, når den afgør, om et dokument er gemt i svaret (step 65).</summary>
+    public const string EditFileFunction = "edit_file";
+
     public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Opretter mapper og Markdown-filer og retter Markdown-filer i dine dokumenter. Det tidligere indhold gemmes som en version.";
@@ -36,16 +42,17 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
             "The path should start with Dokumenthotel, Møder or Projekter; without one of them the folder is put in Dokumenthotel. " +
             "An existing folder with almost the same name is used instead of a new one. " +
             "The result has the full path, where it is and a link: tell the user the path from the result."),
-        AIFunctionFactory.Create(CreateFileAsync, "create_file",
+        AIFunctionFactory.Create(CreateFileAsync, CreateFileFunction,
             "Saves a Markdown file in the user's documents, where the user can see it under Dokumenter, e.g. 'Dokumenthotel/Noter/Møde.md'. " +
             "All files in the documents are Markdown: the name should end with .md, also for tables and lists (write them as Markdown tables); " +
             ".md is added when the name has no extension, and .txt or .docx becomes .md. " +
             "The path should start with Dokumenthotel, Møder or Projekter; without one of them the file is saved in Dokumenthotel. " +
             "Without another agreement, put a report in 'Dokumenthotel/Rapporter/'. " +
             "Missing folders are created too, and an existing folder with almost the same name is used. " +
+            "Write the real content yourself from the conversation and what you know, never placeholders like '[Indsæt punkt 1 her]'. " +
             "A file is only saved by calling this function. The result has the full path, where it is and a link: tell the user the path " +
             "from the result (it may differ a little from the one you gave), and only after you have got the result."),
-        AIFunctionFactory.Create(EditFileAsync, "edit_file",
+        AIFunctionFactory.Create(EditFileAsync, EditFileFunction,
             "Changes a Markdown file in the user's documents. Either give content with the complete new text, or find (text that occurs exactly once in the file) and replace. " +
             "Read the file first. The previous text is kept as a version. The result has the full path, where it is and a link: tell the user the path.")
     ];
@@ -92,7 +99,7 @@ public class DocumentWritingTool(IDocumentManager documents) : ITool
     private async Task<DocumentChangeDto> CreateFileAsync(
         AIFunctionArguments arguments,
         [Description("The file path ending with .md, e.g. 'Dokumenthotel/Noter/Møde.md'.")] string path,
-        [Description("The text in the file as Markdown.")] string content,
+        [Description("The text in the file as Markdown, written in full (no placeholders).")] string content,
         CancellationToken cancellationToken = default)
     {
         var result = await documents.CreateFileAtPathAsync(ToolContext.From(arguments).UserId, path, content, DocumentSource.Assistant, cancellationToken);

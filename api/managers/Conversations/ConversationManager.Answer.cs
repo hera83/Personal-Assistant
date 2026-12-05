@@ -6,6 +6,9 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.ModelRoles.Dtos;
+using api.Tools.DocumentReading;
+using api.Tools.DocumentReadingAloud;
+using api.Tools.DocumentWriting;
 
 namespace api.Managers.Conversations;
 
@@ -33,6 +36,40 @@ public partial class ConversationManager
 
         /// <summary>Vurderingen sagde work: et svar uden et eneste kald, der ikke er et spørgsmål, får et skub (ToolRoundGuard.Reason.ExpectedCall).</summary>
         public bool ExpectsCall { get; set; }
+
+        /// <summary>
+        /// Skubbet, når ExpectsCall er sat, og svaret ikke har kaldt noget. En dokumentopgave (step 65) får et skub, der siger, hvad opgaven er
+        /// (ToolRoundGuard.ReadAloudTaskMessage, SaveTaskMessage eller DocumentTaskMessage), og det bruges også, når modellen skrev om kaldet eller
+        /// skrev det som tekst.
+        /// </summary>
+        public string ExpectedCallNudge { get; set; } = ToolRoundGuard.ExpectedCallMessage;
+
+        /// <summary>Om ExpectedCallNudge er et skub til en bestemt opgave (dokumentopgaver, step 65) og ikke det generelle.</summary>
+        public bool HasTaskNudge => ExpectedCallNudge != ToolRoundGuard.ExpectedCallMessage;
+
+        /// <summary>Om brugeren har bedt om at gemme et dokument (step 65), så en fil skrevet som tekst gemmes med create_file.</summary>
+        public bool SavesDocument => ExpectedCallNudge == ToolRoundGuard.SaveTaskMessage;
+
+        /// <summary>Om svaret har gemt eller rettet et dokument (et kald af create_file eller edit_file, også et, der fejlede eller blev afvist).</summary>
+        public bool HasSaved => Records.Any(x => x.Name is DocumentWritingTool.CreateFileFunction or DocumentWritingTool.EditFileFunction);
+
+        /// <summary>Om den sidste udvej i en opgave om at gemme eller læse op (DocumentDraft eller ReadAloudDraft) er prøvet. Højst én gang pr. svar.</summary>
+        public bool DraftRequested { get; set; }
+
+        /// <summary>Om brugeren har bedt om at få et dokument læst op eller svarer på oplæsningens spørgsmål (step 65).</summary>
+        public bool ReadsAloud { get; set; }
+
+        /// <summary>Dokumentets sti, når beskeden svarer på spørgsmålet om, hvad der skal springes over i oplæsningen (step 65), ellers null.</summary>
+        public string? ReadAloudPath { get; set; }
+
+        /// <summary>Om beskeden er en opgave om at finde og læse et dokument (skubbet DocumentTaskMessage, step 65).</summary>
+        public bool ReadsDocument => ExpectedCallNudge == ToolRoundGuard.DocumentTaskMessage;
+
+        /// <summary>Om beskeden nævner et af brugerens dokumenter ved navn (DocumentTaskContext.MentionsDocuments, step 65).</summary>
+        public bool NamesDocument { get; set; }
+
+        /// <summary>Om svaret har kaldt read_document_aloud (også et kald, der fejlede, eller som spurgte brugeren).</summary>
+        public bool HasReadAloud => Records.Any(x => x.Name == DocumentReadingAloudTool.FunctionName);
 
         /// <summary>Det endelige svar, som brugeren ser og som gemmes. Mellemtekst fra runder med værktøjskald kommer aldrig med.</summary>
         public StringBuilder Content { get; } = new();
@@ -180,6 +217,75 @@ public partial class ConversationManager
                 yield break;
             }
 
+            // Er hele teksten ét kald af en tilbudt funktion, skrevet som tekst, køres det som et kald (step 65, TextToolCall). I en opgave om at gemme
+            // er en fil skrevet som tekst (stien på første linje og så indholdet) et kald af create_file. Det går gennem de samme tilladelser og den samme
+            // bekræftelse som et rigtigt kald.
+            if (requested.Count == 0 && offerTools)
+            {
+                var roundContent = roundText.ToString();
+                var textCall = TextToolCall.TryParse(roundContent, offered.Select(x => x.Function).ToList()) ??
+                    (run.SavesDocument && offered.Any(x => x.Function == DocumentWritingTool.CreateFileFunction) &&
+                     !run.Records.Any(x => x.Name == DocumentWritingTool.CreateFileFunction)
+                        ? TextToolCall.TryParseFile(roundContent, DocumentWritingTool.CreateFileFunction)
+                        : null);
+                if (textCall is not null)
+                {
+                    logger.LogInformation("The model wrote a call to {Function} as text, so it is run as a call", textCall.Name);
+                    requested.Add(textCall);
+                    roundText.Clear();
+                }
+            }
+
+            // Den sidste udvej i en opgave om at gemme eller læse op (step 65, DocumentDraft og ReadAloudDraft): skubbene er brugt, og funktionen er ikke
+            // kaldt. Modellen skriver dokumentet og stien (eller stien til oplæsningen) i et skjult kald med et JSON-skema, og det køres som et kald med
+            // de samme tilladelser og den samme bekræftelse. Højst én gang pr. svar.
+            if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0 && nudges >= settings.MaxNudgesPerAnswer && !run.DraftRequested)
+            {
+                if (run.SavesDocument && !run.HasSaved && offered.Any(x => x.Function == DocumentWritingTool.CreateFileFunction))
+                {
+                    run.DraftRequested = true;
+                    var draft = await WriteDraftAsync(run, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not save the document after the nudges, so it wrote it as JSON: {Outcome}",
+                        draft is null ? "no document, so nothing is saved" : "saved with create_file after the approval");
+                    if (draft is not null)
+                    {
+                        requested.Add(draft);
+                        roundText.Clear();
+                    }
+                }
+                else if (run.ReadsAloud && !run.HasReadAloud && offered.Any(x => x.Function == DocumentReadingAloudTool.FunctionName))
+                {
+                    run.DraftRequested = true;
+                    var readAloud = await WriteReadAloudCallAsync(run, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not start the reading after the nudges, so it wrote the path as JSON: {Outcome}",
+                        readAloud is null ? "no path, so nothing is read aloud" : "read_document_aloud is called");
+                    if (readAloud is not null)
+                    {
+                        requested.Add(readAloud);
+                        roundText.Clear();
+                    }
+                }
+                else if (run.ReadsDocument && run.Records.Count == 0 && offered.Any(x => x.Function == DocumentReadingTool.ReadFileFunction) &&
+                         (ToolRoundGuard.Check(roundText.ToString(), offered, []) is ToolRoundGuard.Reason.Empty or ToolRoundGuard.Reason.Announces or
+                              ToolRoundGuard.Reason.MentionsTool or ToolRoundGuard.Reason.TextCall ||
+                          run.NamesDocument && !roundText.ToString().Contains('?')))
+                {
+                    // Et opslag, hvor modellen kun sagde »Jeg henter lige dine mødenoter …« (eller intet), eller hvor beskeden nævner et dokument ved navn,
+                    // og modellen svarede uden at læse det (»Her er dine mødenoter med Peter Hansen.« og stien): den skriver stien, dokumentet læses, og
+                    // modellen svarer ud fra det. Et spørgsmål til brugeren og et svar ud fra titeltræet uden et dokument nævnt ved navn (fx en liste
+                    // over dokumenterne) rører det ikke.
+                    run.DraftRequested = true;
+                    var read = await WriteReadCallAsync(run, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not look up the document after the nudges, so it wrote the path as JSON: {Outcome}",
+                        read is null ? "no path, so nothing is read" : "read_file is called");
+                    if (read is not null)
+                    {
+                        requested.Add(read);
+                        roundText.Clear();
+                    }
+                }
+            }
+
             // Uden kald er runden svaret, med mindre modellen holdt op uden at have svaret (ToolRoundGuard). Kald, modellen finder på uden at have
             // fået værktøjer, ignoreres.
             if (requested.Count == 0 || !offerTools)
@@ -190,10 +296,25 @@ public partial class ConversationManager
                     var calledNames = run.Records.Select(x => x.Name).ToList();
                     var reason = ToolRoundGuard.Check(text, offered, calledNames);
                     var nudge = reason is null ? null : ToolRoundGuard.NudgeFor(text, run.Records.Count > 0, offered, calledNames);
-                    if (reason is null && run.ExpectsCall && run.Records.Count == 0 && ToolRoundGuard.NeedsCall(text))
+                    if (run.SavesDocument && !run.HasSaved && ToolRoundGuard.ClaimsSaved(text) ||
+                        run.ReadsAloud && !run.HasReadAloud && ToolRoundGuard.ClaimsReadingAloud(text))
+                    {
+                        // I en opgave om at gemme er »… er gemt« uden et kald af create_file eller edit_file en påstand, der ikke passer, og i en
+                        // oplæsningsopgave »oplæsningen er startet« uden et kald af read_document_aloud (step 65).
+                        reason = ToolRoundGuard.Reason.ClaimsDone;
+                        nudge = run.ExpectedCallNudge;
+                    }
+                    else if (reason is null && run.ExpectsCall && run.Records.Count == 0 && ToolRoundGuard.NeedsCall(text))
                     {
                         reason = ToolRoundGuard.Reason.ExpectedCall;
-                        nudge = ToolRoundGuard.ExpectedCallMessage;
+                        nudge = run.ExpectedCallNudge;
+                    }
+                    else if (reason is ToolRoundGuard.Reason.Empty or ToolRoundGuard.Reason.MentionsTool or ToolRoundGuard.Reason.Announces or
+                                 ToolRoundGuard.Reason.TextCall &&
+                             run.ExpectsCall && run.Records.Count == 0 && run.HasTaskNudge)
+                    {
+                        // En dokumentopgave, hvor modellen svarede tomt, skrev om funktionen eller skrev kaldet som tekst: skubbet siger, hvad opgaven er (step 65).
+                        nudge = run.ExpectedCallNudge;
                     }
 
                     if (reason is not null)

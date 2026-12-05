@@ -83,6 +83,18 @@ public static class SmallTalk
         return tail.EndsWith('?') && !GenericOffer.IsMatch(tail.Length > 160 ? tail[^160..] : tail);
     }
 
+    /// <summary>Så mange ord har et kort svar højst (IsShortReply).</summary>
+    public const int MaxShortReplyWords = 3;
+
+    /// <summary>
+    /// Er beskeden et kort svar i en samtale, der er i gang (step 65): højst 3 ord efter et svar fra assistenten, fx "Ja.", "Nej tak" eller
+    /// "Ja, gem den". Så søges der ikke i tidligere samtaler: et kort ord som "ja" passer til mange samtaler, og målingen 2026-12-05 viste, at
+    /// "Ja." hentede en tidligere samtale om en oplæsning ind, så modellen svarede på den i stedet for på sit eget spørgsmål.
+    /// </summary>
+    public static bool IsShortReply(string text, string? previousAssistantText) =>
+        !string.IsNullOrWhiteSpace(previousAssistantText) && Normalize(text) is { Length: > 0 } normalized &&
+        normalized.Split(' ').Length <= MaxShortReplyWords;
+
     /// <summary>Små bogstaver, uden tegnsætning og emojis og med ét mellemrum mellem ordene.</summary>
     private static string Normalize(string text) =>
         Regex.Replace(Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " "), @"\s+", " ").Trim();
