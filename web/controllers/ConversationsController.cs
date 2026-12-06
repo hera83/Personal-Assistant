@@ -6,8 +6,9 @@ using web.ViewModels.Conversations;
 namespace web.Controllers;
 
 /// <summary>
-/// Siden Samtaler (step 13): de gemte samtaler, nyeste først, med søgning i beskeder, titler og resuméer. En samtale åbnes på siden
-/// Assistent (/Assistant/Index/{id}) og kan fortsættes der. Sletning sker med POST og svarer med en omdirigering (Post/Redirect/Get).
+/// Siden Samtaler (step 13): de gemte samtaler uden for projekter, nyeste først, med søgning i beskeder, titler og resuméer (også i projekterne,
+/// med projektets navn, step 67). En samtale åbnes på siden Assistent (/Assistant/Index/{id}) og kan fortsættes der. Samtaler i et projekt står
+/// på projektets fane Samtaler. Sletning sker med POST og svarer med en omdirigering (Post/Redirect/Get).
 /// </summary>
 public class ConversationsController(IAssistantApiService assistantApi) : Controller
 {
@@ -37,12 +38,9 @@ public class ConversationsController(IAssistantApiService assistantApi) : Contro
         }
 
         var page = Math.Max(1, side ?? 1);
-        var history = Value(await assistantApi.GetConversationsAsync((page - 1) * PageSize, PageSize, cancellationToken));
-        // Projektets navn ved samtaler i et projekt (step 18).
-        var projectNames = history.Items.Any(x => x.ProjectId is not null)
-            ? Value(await assistantApi.GetProjectsAsync(cancellationToken)).ToDictionary(x => x.Id, x => x.Name)
-            : [];
-        return View(history.ToIndexConversationsViewModel(page, PageSize, historyOff, projectNames, message, error));
+        // Kun samtaler uden for projekter (step 67). Projektets samtaler står på projektets fane Samtaler.
+        var history = Value(await assistantApi.GetConversationsAsync((page - 1) * PageSize, PageSize, cancellationToken: cancellationToken));
+        return View(history.ToIndexConversationsViewModel(page, PageSize, historyOff, message, error));
     }
 
     [HttpPost]
@@ -63,13 +61,14 @@ public class ConversationsController(IAssistantApiService assistantApi) : Contro
     }
 
     /// <summary>
-    /// Slet alle samtaler (step 47): knappen øverst til højre på siden. Det samme api-kald som Slet al samtalehistorik under Privatliv og data,
-    /// så der er én sletning at ændre. Det, assistenten husker (Hukommelse), bliver. Spørgsmålet stilles i browseren (data-confirm).
+    /// Slet alle samtaler (step 47): knappen øverst til højre på siden. Sletter kun de samtaler, siden viser, og ikke samtalerne i projekter (step 67).
+    /// Slet al samtalehistorik under Privatliv og data sletter alt. Det, assistenten husker (Hukommelse), bliver. Spørgsmålet stilles i browseren
+    /// (data-confirm).
     /// </summary>
     [HttpPost]
     public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken)
     {
-        var deleted = Value(await assistantApi.DeleteAllConversationsAsync(cancellationToken)).Deleted;
+        var deleted = Value(await assistantApi.DeleteAllConversationsAsync(outsideProjects: true, cancellationToken)).Deleted;
         TempData[MessageKey] = deleted switch
         {
             0 => "Der var ingen samtaler at slette.",

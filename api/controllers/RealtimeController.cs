@@ -41,7 +41,7 @@ public partial class RealtimeController(
     IConfiguration configuration,
     ILogger<RealtimeController> logger) : ControllerBase
 {
-    public const int ProtocolVersion = 8;
+    public const int ProtocolVersion = 9;
     public const int MaxMessageBytes = 64 * 1024;
 
     /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>

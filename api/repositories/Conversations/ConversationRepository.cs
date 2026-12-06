@@ -90,9 +90,11 @@ public class ConversationRepository(ApiDbContext dbContext) : IConversationRepos
         return await dbContext.Conversations.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
-    public async Task<ConversationHistoryDto> GetHistoryAsync(Guid userId, int skip, int take, CancellationToken cancellationToken = default)
+    public async Task<ConversationHistoryDto> GetHistoryAsync(Guid userId, int skip, int take, bool includeProjects = false,
+        CancellationToken cancellationToken = default)
     {
-        var query = dbContext.Conversations.AsNoTracking().Where(x => x.UserId == userId && !x.IsTemporary && x.LastMessageAt != null);
+        var query = dbContext.Conversations.AsNoTracking()
+            .Where(x => x.UserId == userId && !x.IsTemporary && x.LastMessageAt != null && (includeProjects || x.ProjectLink == null));
         return new ConversationHistoryDto
         {
             TotalCount = await query.CountAsync(cancellationToken),
@@ -101,6 +103,16 @@ public class ConversationRepository(ApiDbContext dbContext) : IConversationRepos
                 .Select(ConversationMapper.ToListItemDtoExpression)
                 .ToListAsync(cancellationToken)
         };
+    }
+
+    public async Task<int> DeleteAllOutsideProjectsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var ids = await dbContext.Conversations.AsNoTracking()
+            .Where(x => x.UserId == userId && x.ProjectLink == null)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        await DeleteConversationsAsync(ids, cancellationToken);
+        return ids.Count;
     }
 
     public async Task<List<ConversationHitDto>> SearchAsync(Guid userId, string text, int take, Guid? excludeConversationId = null,
@@ -164,7 +176,9 @@ public class ConversationRepository(ApiDbContext dbContext) : IConversationRepos
                 Title = x.Title,
                 Summary = x.Summary,
                 LastMessageAt = x.LastMessageAt ?? x.CreatedAt,
-                HasExternalContent = x.HasExternalContent
+                HasExternalContent = x.HasExternalContent,
+                ProjectId = x.ProjectLink != null ? x.ProjectLink.ProjectId : null,
+                ProjectName = x.ProjectLink != null ? dbContext.Projects.Where(p => p.Id == x.ProjectLink.ProjectId).Select(p => p.Name).FirstOrDefault() : null
             })
             .ToListAsync(cancellationToken);
 
@@ -246,7 +260,7 @@ public class ConversationRepository(ApiDbContext dbContext) : IConversationRepos
     public async Task<bool> SetProjectAsync(Guid userId, Guid id, Guid? projectId, CancellationToken cancellationToken = default)
     {
         var conversation = await dbContext.Conversations.Include(x => x.ProjectLink)
-            .FirstOrDefaultAsync(x => x.UserId == userId && x.Id == id && !x.IsTemporary, cancellationToken);
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.Id == id, cancellationToken);
         if (conversation is null)
         {
             return false;

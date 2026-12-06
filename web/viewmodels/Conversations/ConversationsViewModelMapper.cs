@@ -6,7 +6,7 @@ namespace web.ViewModels.Conversations;
 public static class ConversationsViewModelMapper
 {
     public static IndexConversationsViewModel ToIndexConversationsViewModel(this ConversationHistoryDto history, int page, int pageSize, bool historyOff,
-        IReadOnlyDictionary<Guid, string> projectNames, string? message, string? error) => new()
+        string? message, string? error) => new()
     {
         HistoryOff = historyOff,
         Items = history.Items.Select(x => new ConversationItemViewModel
@@ -15,8 +15,7 @@ public static class ConversationsViewModelMapper
             Title = x.Title,
             Text = x.Summary,
             LastMessageText = x.LastMessageAt.ToLocalDisplay(),
-            MessageCountText = x.MessageCount == 1 ? "1 besked" : $"{x.MessageCount} beskeder",
-            ProjectName = x.ProjectId is { } projectId && projectNames.TryGetValue(projectId, out var name) ? name : null
+            MessageCountText = x.MessageCount == 1 ? "1 besked" : $"{x.MessageCount} beskeder"
         }).ToList(),
         TotalCount = history.TotalCount,
         Page = page,
@@ -35,7 +34,8 @@ public static class ConversationsViewModelMapper
             Id = x.Id,
             Title = x.Title,
             Text = x.Excerpt ?? x.Summary,
-            LastMessageText = x.LastMessageAt.ToLocalDisplay()
+            LastMessageText = x.LastMessageAt.ToLocalDisplay(),
+            ProjectName = x.ProjectName
         }).ToList(),
         TotalCount = search.Hits.Count,
         Message = message,

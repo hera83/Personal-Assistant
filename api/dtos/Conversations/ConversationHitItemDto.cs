@@ -8,4 +8,9 @@ public class ConversationHitItemDto
     public string? Summary { get; set; }
     public DateTime LastMessageAt { get; set; }
     public string? Excerpt { get; set; }
+
+    /// <summary>Projektet, samtalen hører til (step 67), eller null. Samtaler i projekter står ikke i GetAll, men findes af søgningen.</summary>
+    public Guid? ProjectId { get; set; }
+
+    public string? ProjectName { get; set; }
 }

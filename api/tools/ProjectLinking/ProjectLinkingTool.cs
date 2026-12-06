@@ -65,7 +65,7 @@ public class ProjectLinkingTool(IProjectManager projects) : ITool
         if (outcome != ProjectOutcome.Success)
         {
             throw new ToolException(meeting is null
-                ? "Samtalen kan ikke knyttes til et projekt. En samtale, der ikke gemmes i historikken, kan ikke knyttes til et projekt."
+                ? "Samtalen findes ikke, så den kan ikke knyttes til et projekt."
                 : "Mødet findes ikke.");
         }
 

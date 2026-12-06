@@ -14,6 +14,11 @@ public class ConversationEventDto
     public DateTime? AssistantMessageCreatedAt { get; set; }
     public string? ModelName { get; set; }
 
+    /// <summary>Started og ProjectChanged: samtalens projekt (step 67), null uden projekt.</summary>
+    public Guid? ProjectId { get; set; }
+
+    public string? ProjectName { get; set; }
+
     /// <summary>Started: antal ældre beskeder, der ikke er med i prompten, fordi de ikke kan være i kontekstvinduet.</summary>
     public int DroppedMessages { get; set; }
 

@@ -12,4 +12,9 @@ public class ConversationHitDto
     /// <summary>Har samtalen fået indhold udefra? Så kommer den ikke af sig selv med i prompten i en ny samtale (tools.md regel 11).</summary>
     public bool HasExternalContent { get; set; }
     public double Score { get; set; }
+
+    /// <summary>Projektet, samtalen hører til (step 67), eller null.</summary>
+    public Guid? ProjectId { get; set; }
+
+    public string? ProjectName { get; set; }
 }

@@ -54,7 +54,9 @@ public static class ConversationsMapper
             Title = x.Title,
             Summary = x.Summary,
             LastMessageAt = x.LastMessageAt,
-            Excerpt = x.Excerpt
+            Excerpt = x.Excerpt,
+            ProjectId = x.ProjectId,
+            ProjectName = x.ProjectName
         }).ToList()
     };
 

@@ -25,8 +25,17 @@ public interface IConversationRepository
     /// <summary>Sletter alle brugerens samtaler med beskeder og deres rækker i søgeindeksene. Returnerer antallet af samtaler.</summary>
     Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
-    /// <summary>Historikken: samtaler, der ikke er midlertidige og har beskeder, nyeste først (højst MaxPageSize ad gangen).</summary>
-    Task<ConversationHistoryDto> GetHistoryAsync(Guid userId, int skip, int take, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Historikken: samtaler, der ikke er midlertidige og har beskeder, nyeste først (højst MaxPageSize ad gangen). Uden includeProjects kun
+    /// samtaler uden for projekter (siden Samtaler, step 67).
+    /// </summary>
+    Task<ConversationHistoryDto> GetHistoryAsync(Guid userId, int skip, int take, bool includeProjects = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sletter brugerens samtaler uden for projekter (også midlertidige) med beskeder og søgeindeks (Slet alle på siden Samtaler, step 67).
+    /// Returnerer antallet af samtaler.
+    /// </summary>
+    Task<int> DeleteAllOutsideProjectsAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Samtaler, der ikke er midlertidige, hvor beskederne, titlen eller resuméet passer til teksten (FTS5, bedste først), med det
@@ -51,7 +60,7 @@ public interface IConversationRepository
 
     /// <summary>
     /// Knytter samtalen til et projekt eller fjerner tilknytningen (null) (step 18). Kalderen har tjekket, at projektet er brugerens. false,
-    /// når samtalen ikke findes (eller er midlertidig).
+    /// når samtalen ikke findes. En midlertidig samtale kan også høre til et projekt (step 67), men slettes stadig efter tiden.
     /// </summary>
     Task<bool> SetProjectAsync(Guid userId, Guid id, Guid? projectId, CancellationToken cancellationToken = default);
 

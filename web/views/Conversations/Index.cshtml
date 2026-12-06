@@ -5,7 +5,7 @@
 <div class="page-header page-header-fit">
     <div>
         <h1>@ViewData["Title"]</h1>
-        <p>Dine tidligere samtaler med assistenten. Åbn en samtale for at læse den eller fortsætte den.</p>
+        <p>Dine tidligere samtaler med assistenten. Åbn en samtale for at læse den eller fortsætte den. Samtaler i et projekt står under projektet på siden <a asp-controller="Projects" asp-action="Index">Projekter</a>, og søgningen finder dem også.</p>
     </div>
     <div class="header-tools">
         <form asp-action="Index" method="get" class="doc-search" role="search">
@@ -19,8 +19,8 @@
         @if (!Model.IsSearch && Model.TotalCount > 0)
         {
             var deleteAllText = Model.TotalCount == 1
-                ? "Samtalen slettes for altid. Det kan ikke fortrydes."
-                : $"Alle {Model.TotalCount} samtaler slettes for altid. Det kan ikke fortrydes.";
+                ? "Samtalen på listen slettes for altid. Samtaler i projekter bliver. Det kan ikke fortrydes."
+                : $"Alle {Model.TotalCount} samtaler på listen slettes for altid. Samtaler i projekter bliver. Det kan ikke fortrydes.";
             <form asp-action="DeleteAll" method="post" class="inline-form">
                 <button type="submit" class="btn btn-secondary btn-icon btn-icon-danger" aria-label="Slet alle samtaler" title="Slet alle samtaler"
                         data-confirm="@deleteAllText" data-confirm-title="Slet alle samtaler?" data-confirm-ok="Slet alle">

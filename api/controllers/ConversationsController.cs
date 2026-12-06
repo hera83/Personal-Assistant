@@ -17,16 +17,16 @@ namespace api.Controllers;
 [Authorize(Policy = AuthorizationPolicies.UserContext)]
 public class ConversationsController(IConversationRepository conversationRepository, ILogger<ConversationsController> logger) : ControllerBase
 {
-    /// <summary>Historikken, nyeste først, med resuméer, når de er lavet.</summary>
+    /// <summary>Historikken, nyeste først, med resuméer, når de er lavet. Samtaler i projekter kun med includeProjects (step 67).</summary>
     [HttpGet]
     public async Task<ActionResult<GetAllConversationsResponseDto>> GetAll([FromQuery] GetAllConversationsRequestDto request, CancellationToken cancellationToken)
     {
         var take = Math.Min(request.Take, ConversationRepository.MaxPageSize);
-        var history = await conversationRepository.GetHistoryAsync(UserContext.RequireUserId(User), request.Skip, take, cancellationToken);
+        var history = await conversationRepository.GetHistoryAsync(UserContext.RequireUserId(User), request.Skip, take, request.IncludeProjects, cancellationToken);
         return Ok(history.ToGetAllConversationsResponseDto(request.Skip, take));
     }
 
-    /// <summary>Samtaler, hvor beskederne, titlen eller resuméet passer til søgningen, bedste først.</summary>
+    /// <summary>Samtaler, hvor beskederne, titlen eller resuméet passer til søgningen, bedste først, også samtaler i projekter med projektets navn.</summary>
     [HttpGet]
     public async Task<ActionResult<SearchConversationsResponseDto>> Search([FromQuery] SearchConversationsRequestDto request, CancellationToken cancellationToken) =>
         Ok((await conversationRepository.SearchAsync(UserContext.RequireUserId(User), request.Query, request.Take, cancellationToken: cancellationToken))
@@ -60,13 +60,19 @@ public class ConversationsController(IConversationRepository conversationReposit
         return NoContent();
     }
 
-    /// <summary>Sletter al brugerens samtalehistorik, også midlertidige samtaler (Indstillinger → Privatliv og data).</summary>
+    /// <summary>
+    /// Sletter al brugerens samtalehistorik, også midlertidige samtaler (Indstillinger → Privatliv og data). Med outsideProjects kun samtalerne uden
+    /// for projekter (Slet alle på siden Samtaler, step 67).
+    /// </summary>
     [HttpDelete]
-    public async Task<ActionResult<DeleteAllConversationsResponseDto>> DeleteAll(CancellationToken cancellationToken)
+    public async Task<ActionResult<DeleteAllConversationsResponseDto>> DeleteAll([FromQuery] DeleteAllConversationsRequestDto request,
+        CancellationToken cancellationToken)
     {
         var userId = UserContext.RequireUserId(User);
-        var deleted = await conversationRepository.DeleteAllForUserAsync(userId, cancellationToken);
-        logger.LogAudit("DeleteAllConversations", $"User:{userId}", UserContext.Describe(User));
+        var deleted = request.OutsideProjects
+            ? await conversationRepository.DeleteAllOutsideProjectsAsync(userId, cancellationToken)
+            : await conversationRepository.DeleteAllForUserAsync(userId, cancellationToken);
+        logger.LogAudit(request.OutsideProjects ? "DeleteConversationsOutsideProjects" : "DeleteAllConversations", $"User:{userId}", UserContext.Describe(User));
         return Ok(ConversationsMapper.ToDeleteAllConversationsResponseDto(deleted));
     }
 }

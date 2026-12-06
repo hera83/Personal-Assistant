@@ -6,7 +6,7 @@
 @* Samtalen kører i js/assistant.js på realtidskanalen. Siden viser samtalen fra cookien og velkomsten, når samtalen er ny. *@
 <div class="assistant" data-assistant data-state="@Model.State" data-conversation-id="@Model.ConversationId"
      data-conversation-cookie="@Model.ConversationCookie" data-assistant-name="@Model.AssistantName"
-     data-document-url="@Url.Action("File", "Documents")" data-project-id="@(Model.StartsInProject ? Model.ProjectId : null)"
+     data-document-url="@Url.Action("File", "Documents")" data-project-id="@(Model.StartsInProject ? Model.ProjectId : null)" data-project-url="@Url.Action("Details", "Projects")"
      data-save-history="@(Model.SaveHistory ? "true" : "false")" data-discard-url="@Url.Action("Discard", "Assistant")">
     <div class="page-header assistant-header">
         <div class="assistant-title">
@@ -14,12 +14,10 @@
             <div>
                 <h1>Assistent</h1>
                 <p>Få sparring, idéer og hjælp til dine opgaver.</p>
-                @if (Model.ProjectName is not null)
-                {
-                    <a class="project-link" data-project asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId">
-                        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>Projekt: @Model.ProjectName
-                    </a>
-                }
+                @* Projektet øverst. Det er der altid, så js/assistant.js kan vise det, når samtalen kommer i et projekt (step 67). *@
+                <a class="project-link" data-project data-project-link href="@(Model.ProjectId is { } shownProject ? Url.Action("Details", "Projects", new { id = shownProject }) : Url.Action("Index", "Projects"))" hidden="@(Model.ProjectName is null)">
+                    <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#folder-kanban"></use></svg>Projekt: <span data-project-name>@Model.ProjectName</span>
+                </a>
             </div>
         </div>
         <div class="actions">

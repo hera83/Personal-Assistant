@@ -33,5 +33,8 @@ public enum ConversationEventKind
     AudioEnd,
 
     /// <summary>Svaret kan ikke læses op (Text har grunden), men teksten kommer stadig.</summary>
-    AudioError
+    AudioError,
+
+    /// <summary>Samtalens projekt er skiftet under svaret, fx efter et funktionskald (ProjectId og ProjectName, step 67).</summary>
+    ProjectChanged
 }

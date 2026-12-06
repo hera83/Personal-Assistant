@@ -23,6 +23,9 @@ public static class RealtimeMessageTypes
     public const string Hello = "hello";
     public const string Pong = "pong";
     public const string AssistantStart = "assistant_start";
+
+    /// <summary>Samtalens projekt er skiftet under svaret (protokol 9, step 67).</summary>
+    public const string ConversationProject = "conversation_project";
     public const string AssistantDelta = "assistant_delta";
     public const string AssistantDone = "assistant_done";
     public const string Sources = "sources";

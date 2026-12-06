@@ -67,7 +67,7 @@ public class ProjectsController(IAssistantApiService assistantApi) : Controller
                 model.WithFolder(folder.Outcome == ApiOutcome.NotFound ? null : Value(folder));
                 break;
             case ProjectsViewModelMapper.ConversationsTab:
-                var history = Value(await assistantApi.GetConversationsAsync(0, ConversationChoices, cancellationToken));
+                var history = Value(await assistantApi.GetConversationsAsync(0, ConversationChoices, includeProjects: true, cancellationToken));
                 model.WithConversationOptions(history.Items, Value(await assistantApi.GetProjectsAsync(cancellationToken)));
                 break;
             case ProjectsViewModelMapper.MeetingsTab:

@@ -259,7 +259,7 @@ public class ProjectManager(
         var summaries = await SummariesAsync(userId, [.. all.Where(x => x.Status == ProjectStatus.Active)], cancellationToken);
         return new OverviewDto
         {
-            Conversations = (await conversations.GetHistoryAsync(userId, 0, 5, cancellationToken)).Items,
+            Conversations = (await conversations.GetHistoryAsync(userId, 0, 5, includeProjects: true, cancellationToken)).Items,
             Meetings = [.. allMeetings.Take(5)],
             Tasks = await taskItems.GetOpenAsync(userId, 10, cancellationToken),
             Projects = summaries,

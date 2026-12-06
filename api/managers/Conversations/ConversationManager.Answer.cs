@@ -31,6 +31,9 @@ public partial class ConversationManager
         public List<AiChatMessageDto> Messages { get; } = messages;
         public Guid AnswerId { get; } = answerId;
 
+        /// <summary>Samtalens projekt, som siden kender det (step 67). Skifter et funktionskald det, får siden conversation_project.</summary>
+        public Guid? ProjectId { get; set; }
+
         /// <summary>Ingen værktøjer i dette svar (vurderingen sagde answer, step 40). Svaret streames.</summary>
         public bool NoTools { get; set; }
 
@@ -391,6 +394,11 @@ public partial class ConversationManager
                     : Refuse(record, "Loftet for værktøjskald i et svar er nået. Svar med det, du har.");
                 run.Records.Add(record);
                 yield return new ConversationEventDto { Kind = ConversationEventKind.ToolResult, AssistantMessageId = run.AnswerId, ToolCall = record };
+                if (await ProjectChangeAsync(run, record, cancellationToken) is { } projectChanged)
+                {
+                    yield return projectChanged;
+                }
+
                 messages.Add(new AiChatMessageDto { Role = "tool", Content = result, ToolCallId = record.CallId, ToolName = record.Name });
             }
         }

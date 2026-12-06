@@ -17,4 +17,9 @@ public class AssistantStartMessageDto
 
     /// <summary>Antal ældre beskeder, der ikke er med i svaret, fordi samtalen er længere end kontekstvinduet.</summary>
     public int DroppedMessages { get; set; }
+
+    /// <summary>Samtalens projekt (protokol 9, step 67), null uden projekt.</summary>
+    public Guid? ProjectId { get; set; }
+
+    public string? ProjectName { get; set; }
 }

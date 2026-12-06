@@ -41,7 +41,16 @@ public static class RealtimeMapper
             MessageId = conversationEvent.AssistantMessageId ?? Guid.Empty,
             CreatedAt = conversationEvent.AssistantMessageCreatedAt ?? default,
             Model = conversationEvent.ModelName ?? string.Empty,
-            DroppedMessages = conversationEvent.DroppedMessages
+            DroppedMessages = conversationEvent.DroppedMessages,
+            ProjectId = conversationEvent.ProjectId,
+            ProjectName = conversationEvent.ProjectName
+        },
+        ConversationEventKind.ProjectChanged => new ConversationProjectMessageDto
+        {
+            ConversationId = conversationEvent.ConversationId ?? Guid.Empty,
+            MessageId = conversationEvent.AssistantMessageId,
+            ProjectId = conversationEvent.ProjectId,
+            ProjectName = conversationEvent.ProjectName
         },
         ConversationEventKind.Delta => new AssistantDeltaMessageDto
         {

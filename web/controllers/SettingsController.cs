@@ -106,7 +106,7 @@ public class SettingsController(IAssistantApiService assistantApi) : Controller
     [HttpPost]
     public async Task<IActionResult> DeleteHistory(CancellationToken cancellationToken)
     {
-        var deleted = Value(await assistantApi.DeleteAllConversationsAsync(cancellationToken)).Deleted;
+        var deleted = Value(await assistantApi.DeleteAllConversationsAsync(cancellationToken: cancellationToken)).Deleted;
         TempData[MessageKey] = deleted == 1 ? "Al samtalehistorik er slettet (1 samtale)." : $"Al samtalehistorik er slettet ({deleted} samtaler).";
         return RedirectToAction(nameof(Privacy));
     }

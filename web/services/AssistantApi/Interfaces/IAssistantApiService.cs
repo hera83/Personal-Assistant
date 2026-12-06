@@ -34,7 +34,8 @@ public interface IAssistantApiService
     Task<ApiResult<ConversationDto>> GetConversationAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Historikken: brugerens gemte samtaler, nyeste først (højst 100 ad gangen).</summary>
-    Task<ApiResult<ConversationHistoryDto>> GetConversationsAsync(int skip, int take, CancellationToken cancellationToken = default);
+    /// <summary>Historikken. Uden includeProjects kun samtaler uden for projekter (siden Samtaler, step 67).</summary>
+    Task<ApiResult<ConversationHistoryDto>> GetConversationsAsync(int skip, int take, bool includeProjects = false, CancellationToken cancellationToken = default);
 
     /// <summary>Samtaler, hvor beskederne, titlen eller resuméet passer til søgningen.</summary>
     Task<ApiResult<ConversationSearchDto>> SearchConversationsAsync(string query, int take, CancellationToken cancellationToken = default);
@@ -42,7 +43,8 @@ public interface IAssistantApiService
     Task<ApiResult> DeleteConversationAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Sletter al brugerens samtalehistorik.</summary>
-    Task<ApiResult<DeleteAllConversationsResponseDto>> DeleteAllConversationsAsync(CancellationToken cancellationToken = default);
+    /// <summary>Sletter al samtalehistorik, eller med outsideProjects kun samtalerne uden for projekter (step 67).</summary>
+    Task<ApiResult<DeleteAllConversationsResponseDto>> DeleteAllConversationsAsync(bool outsideProjects = false, CancellationToken cancellationToken = default);
 
     // Hukommelsen (siden Hukommelse).
     Task<ApiResult<MemoryOverviewDto>> GetMemoryAsync(CancellationToken cancellationToken = default);

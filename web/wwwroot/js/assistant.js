@@ -370,10 +370,16 @@ function start(root) {
           projectId = null;
           if (location.search) history.replaceState(null, '', '/Assistant');
         }
+        // Samtalens projekt (protokol 9, step 67).
+        if ('projectId' in message) showProject(message.projectId, message.projectName);
         addTime(answer.meta, new Date(message.createdAt));
         if (message.droppedMessages > 0) {
           addText(answer.meta, 'Ældre beskeder er ikke med i svaret, fordi samtalen er lang.');
         }
+        break;
+      case 'conversation_project':
+        // Samtalen er kommet i et projekt (eller ud af det) under svaret, fx fordi assistenten åbnede projektet (step 67).
+        if (message.conversationId === conversationId) showProject(message.projectId, message.projectName);
         break;
       case 'assistant_delta':
         if (answer && message.messageId === answer.id) {
@@ -1201,6 +1207,19 @@ function start(root) {
   // Projektet sendes kun, mens samtalen er ny. Bagefter hører samtalen til projektet i api.
   function newProjectId() {
     return conversationId ? null : projectId;
+  }
+
+  // Projektet øverst (step 67): et link til projektet med navnet, eller skjult uden projekt.
+  function showProject(id, name) {
+    const link = root.querySelector('[data-project-link]');
+    if (!link) return;
+    if (!id || !name) {
+      link.hidden = true;
+      return;
+    }
+    link.href = `${root.dataset.projectUrl}/${id}`;
+    link.querySelector('[data-project-name]').textContent = name;
+    link.hidden = false;
   }
 
   // Ny samtale uden projekt: projektet skjules, og adressen bliver /Assistant.

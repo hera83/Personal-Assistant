@@ -179,7 +179,9 @@ public partial class ConversationManager
             AssistantMessageId = answer.Id,
             AssistantMessageCreatedAt = answer.CreatedAt,
             ModelName = selection.ModelName,
-            DroppedMessages = prompt.DroppedMessages
+            DroppedMessages = prompt.DroppedMessages,
+            ProjectId = project.Id,
+            ProjectName = project.Name
         };
 
         if (documents.Sources.Count > 0)
@@ -188,7 +190,7 @@ public partial class ConversationManager
         }
 
         var call = new ToolCallState(userId, conversation.Id, answer.Id, hasExternalContent, available, confirmAsync, ToolSettings.From(configuration));
-        var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id);
+        var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id) { ProjectId = project.Id };
         try
         {
             // Vurderingen (step 40): svar, spørg eller arbejd. Fejl fra serveren går videre og gemmer svaret som fejlet, som i et almindeligt svar.
