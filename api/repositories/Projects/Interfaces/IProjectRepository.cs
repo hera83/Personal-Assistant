@@ -17,6 +17,9 @@ public interface IProjectRepository
     /// <summary>Retter projektet, eller null, når det ikke findes.</summary>
     Task<ProjectDto?> UpdateAsync(Guid userId, Guid id, UpdateProjectDto dto, CancellationToken cancellationToken = default);
 
+    /// <summary>Sætter projektbeskrivelsens fil (step 66). False, når projektet ikke findes.</summary>
+    Task<bool> SetBriefFileAsync(Guid userId, Guid id, Guid? fileId, CancellationToken cancellationToken = default);
+
     /// <summary>Sletter projektet med noterne og projektets egne opgaver. Samtaler og møder mister kun tilknytningen (databasen).</summary>
     Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
 

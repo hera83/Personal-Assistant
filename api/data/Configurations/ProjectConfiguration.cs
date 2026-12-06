@@ -16,6 +16,9 @@ public class ProjectConfiguration : IEntityTypeConfiguration<Project>
 
         // Slettes mappen for altid, mister projektet kun koblingen. Noterne slettes med projektet.
         builder.HasOne(x => x.Folder).WithMany().HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.SetNull);
+
+        // Projektbeskrivelsen (step 66): slettes filen for altid, mister projektet kun koblingen.
+        builder.HasOne(x => x.BriefFile).WithMany().HasForeignKey(x => x.BriefFileId).OnDelete(DeleteBehavior.SetNull);
         builder.HasMany(x => x.Notes).WithOne().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }

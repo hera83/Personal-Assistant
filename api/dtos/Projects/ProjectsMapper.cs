@@ -34,6 +34,7 @@ public static class ProjectsMapper
         dto.Tags = project.Tags;
         dto.FolderId = project.FolderId;
         dto.FolderPath = summary.FolderPath;
+        dto.BriefFileId = project.BriefFileId;
         dto.ConversationCount = summary.ConversationCount;
         dto.MeetingCount = summary.MeetingCount;
         dto.OpenTaskCount = summary.OpenTaskCount;
@@ -50,6 +51,8 @@ public static class ProjectsMapper
         dto.Meetings = [.. workspace.Meetings.Select(x => x.Fill(new ProjectMeetingItemDto()))];
         dto.Tasks = [.. workspace.Tasks.Select(x => x.Fill(new ProjectTaskItemDto(), workspace.MeetingTitles, null))];
         dto.Deliverables = [.. workspace.Deliverables.Select(ToItem)];
+        dto.BriefFileId = workspace.Brief?.FileId ?? dto.BriefFileId;
+        dto.BriefPath = workspace.Brief?.Path;
         return dto;
     }
 

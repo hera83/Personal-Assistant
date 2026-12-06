@@ -60,6 +60,25 @@ public class ProjectRepository(ApiDbContext dbContext) : IProjectRepository
         return entity.ToDto();
     }
 
+    public async Task<bool> SetBriefFileAsync(Guid userId, Guid id, Guid? fileId, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.Projects.FirstOrDefaultAsync(x => x.UserId == userId && x.Id == id, cancellationToken);
+        if (entity is null)
+        {
+            return false;
+        }
+
+        // Filen skal være brugerens egen, så et projekt aldrig peger på en andens fil.
+        if (fileId is { } file && !await dbContext.DocumentFiles.AnyAsync(x => x.UserId == userId && x.Id == file, cancellationToken))
+        {
+            return false;
+        }
+
+        entity.BriefFileId = fileId;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
         await dbContext.Projects.Where(x => x.UserId == userId && x.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
 

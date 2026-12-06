@@ -14,6 +14,7 @@ public static class ProjectMapper
         Status = x.Status,
         Tags = x.Tags,
         FolderId = x.FolderId,
+        BriefFileId = x.BriefFileId,
         CreatedAt = x.CreatedAt,
         UpdatedAt = x.UpdatedAt
     };

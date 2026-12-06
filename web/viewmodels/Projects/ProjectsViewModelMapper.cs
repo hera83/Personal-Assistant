@@ -144,6 +144,9 @@ public static class ProjectsViewModelMapper
             FolderId = project.FolderId,
             FolderPath = project.FolderPath,
             FolderMissing = project.FolderId is null,
+            Brief = project.BriefFileId is { } briefId && project.FolderId is not null
+                ? new ProjectBriefViewModel { FileId = briefId, Name = Path.GetFileName(project.BriefPath) ?? string.Empty, Path = project.BriefPath ?? string.Empty }
+                : null,
             Conversations = project.Conversations.Select(ToProjectConversationViewModel).ToList(),
             Meetings = project.Meetings.Select(ToProjectMeetingViewModel).ToList(),
             Notes = project.Notes.Select(ToProjectNoteViewModel).ToList(),
@@ -170,7 +173,16 @@ public static class ProjectsViewModelMapper
 
         model.FolderPath = folder.Path;
         model.Folders = folder.Folders.Select(x => new ProjectFolderViewModel { Id = x.Id, Name = x.Name }).ToList();
-        model.Files = folder.Files.Select(ToProjectFileViewModel).ToList();
+        var files = folder.Files.Select(ToProjectFileViewModel).ToList();
+        if (model.Brief is { } brief && files.FirstOrDefault(x => x.Id == brief.FileId) is { } briefFile)
+        {
+            // Projektbeskrivelsen står for sig øverst og ikke også på listen.
+            files.Remove(briefFile);
+            brief.Name = briefFile.Name;
+            brief.MetaText = briefFile.MetaText;
+        }
+
+        model.Files = files;
         return model;
     }
 

@@ -10,6 +10,9 @@ public class ProjectDto
     public List<string> Tags { get; set; } = [];
     public Guid? FolderId { get; set; }
     public string? FolderPath { get; set; }
+
+    /// <summary>Projektbeskrivelsens fil i projektets mappe (step 66). Null for et projekt fra før, indtil det åbnes, eller uden mappe.</summary>
+    public Guid? BriefFileId { get; set; }
     public int ConversationCount { get; set; }
     public int MeetingCount { get; set; }
     public int OpenTaskCount { get; set; }

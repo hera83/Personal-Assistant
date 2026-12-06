@@ -2005,6 +2005,9 @@ namespace api.data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("BriefFileId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -2038,6 +2041,8 @@ namespace api.data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BriefFileId");
 
                     b.HasIndex("FolderId");
 
@@ -2911,10 +2916,17 @@ namespace api.data.Migrations
 
             modelBuilder.Entity("api.Data.Models.Project", b =>
                 {
+                    b.HasOne("api.Data.Models.DocumentFile", "BriefFile")
+                        .WithMany()
+                        .HasForeignKey("BriefFileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("api.Data.Models.DocumentFolder", "Folder")
                         .WithMany()
                         .HasForeignKey("FolderId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("BriefFile");
 
                     b.Navigation("Folder");
                 });

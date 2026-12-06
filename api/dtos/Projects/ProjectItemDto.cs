@@ -16,6 +16,9 @@ public class ProjectItemDto
     /// <summary>Fx "Projekter/Kundeportal", eller null, når mappen er slettet.</summary>
     public string? FolderPath { get; set; }
 
+    /// <summary>Projektbeskrivelsen (step 66), eller null, før den er oprettet.</summary>
+    public Guid? BriefFileId { get; set; }
+
     public int ConversationCount { get; set; }
     public int MeetingCount { get; set; }
     public int OpenTaskCount { get; set; }

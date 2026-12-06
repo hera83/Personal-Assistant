@@ -18,4 +18,7 @@ public class ProjectWorkspaceDto
 
     /// <summary>Titlerne på de møder, projektets opgaver kommer fra.</summary>
     public Dictionary<Guid, string> MeetingTitles { get; set; } = [];
+
+    /// <summary>Projektbeskrivelsen (step 66), eller null, når projektet ikke har en mappe.</summary>
+    public ProjectBriefFileDto? Brief { get; set; }
 }

@@ -54,6 +54,13 @@ public class ProjectManager(
             return null;
         }
 
+        // Projekter fra før step 66 får deres projektbeskrivelse, første gang de hentes, og en slettet fil giver en ny.
+        var brief = await ProjectBriefFiles.EnsureAsync(userId, project, projects, folders, files, cancellationToken);
+        if (brief is not null && project.BriefFileId != brief.FileId)
+        {
+            project.BriefFileId = brief.FileId;
+        }
+
         var projectMeetings = await meetings.GetForProjectAsync(userId, id, cancellationToken);
         var tasks = await taskItems.GetForProjectAsync(userId, id, cancellationToken);
         var taskMeetings = tasks.Where(x => x.MeetingId is not null).Select(x => x.MeetingId!.Value).Distinct().ToHashSet();
@@ -68,7 +75,8 @@ public class ProjectManager(
             Meetings = projectMeetings,
             Tasks = tasks,
             Deliverables = await deliverables.GetForProjectAsync(userId, id, cancellationToken),
-            MeetingTitles = titles
+            MeetingTitles = titles,
+            Brief = brief
         };
     }
 
@@ -99,6 +107,7 @@ public class ProjectManager(
             Tags = values.Tags,
             FolderId = folder.Id
         }, cancellationToken);
+        project = await WithBriefAsync(userId, project, cancellationToken);
         return new ProjectResultDto { Outcome = ProjectOutcome.Success, Project = (await SummariesAsync(userId, [project], cancellationToken))[0] };
     }
 
@@ -135,9 +144,13 @@ public class ProjectManager(
             Tags = values.Tags,
             FolderId = folder.Id
         }, cancellationToken);
-        return project is null
-            ? ProjectResultDto.Fail(ProjectOutcome.NotFound)
-            : new ProjectResultDto { Outcome = ProjectOutcome.Success, Project = (await SummariesAsync(userId, [project], cancellationToken))[0] };
+        if (project is null)
+        {
+            return ProjectResultDto.Fail(ProjectOutcome.NotFound);
+        }
+
+        project = await WithBriefAsync(userId, project, cancellationToken);
+        return new ProjectResultDto { Outcome = ProjectOutcome.Success, Project = (await SummariesAsync(userId, [project], cancellationToken))[0] };
     }
 
     public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
@@ -286,6 +299,18 @@ public class ProjectManager(
             ? (await meetings.GetByIdAsync(userId, meeting, cancellationToken))?.ProjectId
             : conversationId is { } conversation ? (await conversations.GetByIdAsync(userId, conversation, cancellationToken))?.ProjectId : null;
         return projectId is { } id ? await projects.GetByIdAsync(userId, id, cancellationToken) : null;
+    }
+
+    /// <summary>Projektet med projektbeskrivelsen, som oprettes, hvis den mangler (step 66).</summary>
+    private async Task<ProjectDto> WithBriefAsync(Guid userId, ProjectDto project, CancellationToken cancellationToken)
+    {
+        var brief = await ProjectBriefFiles.EnsureAsync(userId, project, projects, folders, files, cancellationToken);
+        if (brief is not null)
+        {
+            project.BriefFileId = brief.FileId;
+        }
+
+        return project;
     }
 
     private async Task<List<ProjectSummaryDto>> SummariesAsync(Guid userId, List<ProjectDto> list, CancellationToken cancellationToken)

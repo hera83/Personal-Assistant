@@ -23,7 +23,12 @@ public class DetailsProjectsViewModel
     /// <summary>Mappen er slettet eller ligger i papirkurven. Gem projektet under Ret, så oprettes den igen.</summary>
     public bool FolderMissing { get; set; }
 
+    /// <summary>Projektbeskrivelsen øverst på fanen Filer (step 66), eller null uden mappe.</summary>
+    public ProjectBriefViewModel? Brief { get; set; }
+
     public List<ProjectFolderViewModel> Folders { get; set; } = [];
+
+    /// <summary>Filerne i projektets mappe uden projektbeskrivelsen, som vises for sig.</summary>
     public List<ProjectFileViewModel> Files { get; set; } = [];
     public List<ProjectConversationViewModel> Conversations { get; set; } = [];
 

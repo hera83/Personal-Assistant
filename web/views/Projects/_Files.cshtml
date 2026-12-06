@@ -16,13 +16,25 @@
             </a>
         }
     </div>
+    @if (!Model.FolderMissing && Model.Brief is { } brief)
+    {
+        <a class="project-brief" asp-controller="Documents" asp-action="File" asp-route-id="@brief.FileId">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#book-open"></use></svg>
+            <span class="project-file-main">
+                <span class="project-brief-title">Projektbeskrivelse</span>
+                <span class="project-file-name">@brief.Name</span>
+                <span class="project-meta">@(string.IsNullOrEmpty(brief.MetaText) ? brief.Path : brief.MetaText)</span>
+                <span class="muted small">Projektets hukommelse. Assistenten læser den, når I arbejder på projektet, og skriver det, I bliver enige om. Du kan selv rette den, og du kan få den læst op på siden Assistent.</span>
+            </span>
+        </a>
+    }
     @if (Model.FolderMissing)
     {
         <p class="muted">Projektets mappe findes ikke længere. Ligger den i <a asp-controller="Documents" asp-action="Trash">papirkurven</a>, kan den gendannes derfra. Ellers får projektet en ny mappe, når du gemmer det under <a asp-action="Edit" asp-route-id="@Model.Id">Ret</a>.</p>
     }
     else if (Model.Folders.Count == 0 && Model.Files.Count == 0)
     {
-        <p class="muted">Mappen er tom. Upload filer under <a asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">Dokumenter</a>, så bruger assistenten dem i projektets samtaler.</p>
+        <p class="muted">@(Model.Brief is null ? "Mappen er tom." : "Der er ingen andre filer endnu.") Upload filer under <a asp-controller="Documents" asp-action="Index" asp-route-id="@Model.FolderId">Dokumenter</a>, så bruger assistenten dem i projektets samtaler.</p>
     }
     else
     {
