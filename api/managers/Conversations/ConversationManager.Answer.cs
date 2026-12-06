@@ -77,6 +77,20 @@ public partial class ConversationManager
         /// <summary>Om beskeden nævner et af brugerens dokumenter ved navn (DocumentTaskContext.MentionsDocuments, step 65).</summary>
         public bool NamesDocument { get; set; }
 
+        /// <summary>
+        /// Opgaven, når brugeren har bedt om at få noget skrevet i projektbeskrivelsen eller tilføjet en note i projektet (ProjectWriteTask, step 71).
+        /// </summary>
+        public ProjectWriteTask? WriteTask { get; set; }
+
+        /// <summary>Om svaret har en opgave om at skrive i projektet og endnu ikke har kaldt dens funktion (også et kald, der fejlede eller blev afvist, tæller).</summary>
+        public bool WriteTaskPending => WriteTask is { } task && Records.All(x => x.Name != task.Function);
+
+        /// <summary>
+        /// Om en påstand om, at noget er skrevet i projektbeskrivelsen eller tilføjet som en note, uden kaldet bliver til en skriveopgave
+        /// (ProjectWriteTask.ForClaim, step 71). Kun i en samtale i et projekt, når beskeden ikke allerede er en opgave, et spørgsmål eller en oplæsning.
+        /// </summary>
+        public bool WritesClaims { get; set; }
+
         /// <summary>Om svaret har kaldt read_document_aloud (også et kald, der fejlede, eller som spurgte brugeren).</summary>
         public bool HasReadAloud => Records.Any(x => x.Name == DocumentReadingAloudTool.FunctionName);
 
@@ -274,6 +288,21 @@ public partial class ConversationManager
                         roundText.Clear();
                     }
                 }
+                else if (run is { WriteTaskPending: true, WriteTask: { } writeTask } && offered.Any(x => x.Function == writeTask.Function) &&
+                         !roundText.ToString().TrimEnd().EndsWith('?'))
+                {
+                    // Step 71: modellen har ikke skrevet i projektbeskrivelsen eller tilføjet noten efter skubbene. Den skriver argumenterne som JSON,
+                    // og funktionen kaldes med dem. Et spørgsmål til brugeren (fx hvad der skal skrives) rører det ikke.
+                    run.DraftRequested = true;
+                    var call = await WriteProjectCallAsync(run, writeTask, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not call {Function} after the nudges, so it wrote the arguments as JSON: {Outcome}",
+                        writeTask.Function, call is null ? "nothing readable, so nothing is written" : "the function is called");
+                    if (call is not null)
+                    {
+                        requested.Add(call);
+                        roundText.Clear();
+                    }
+                }
                 else if (run.ReadsAloud && !run.HasReadAloud && offered.Any(x => x.Function == DocumentReadingAloudTool.FunctionName))
                 {
                     run.DraftRequested = true;
@@ -317,8 +346,19 @@ public partial class ConversationManager
                     var calledNames = run.Records.Select(x => x.Name).ToList();
                     var reason = ToolRoundGuard.Check(text, offered, calledNames);
                     var nudge = reason is null ? null : ToolRoundGuard.NudgeFor(text, run.Records.Count > 0, offered, calledNames);
+                    if (run is { WritesClaims: true, WriteTask: null } &&
+                        ProjectWriteTask.ForClaim(text, offered.Select(x => x.Function).ToList()) is { } claimed && calledNames.All(x => x != claimed.Function))
+                    {
+                        // Step 71: modellen siger, at den har skrevet i projektbeskrivelsen eller tilføjet en note, uden at have kaldt funktionen. Så er det
+                        // opgaven: den får opgavens skub og sidste udvej, så det sker, som den sagde (projektbeskrivelsen springer dubletter over).
+                        logger.LogInformation("The answer claims {Function} is done without the call, so it becomes the task", claimed.Function);
+                        run.WriteTask = claimed;
+                        run.ExpectedCallNudge = claimed.Nudge;
+                    }
+
                     if (run.SavesDocument && !run.HasSaved && ToolRoundGuard.ClaimsSaved(text) ||
-                        run.ReadsAloud && !run.HasReadAloud && ToolRoundGuard.ClaimsReadingAloud(text))
+                        run.ReadsAloud && !run.HasReadAloud && ToolRoundGuard.ClaimsReadingAloud(text) ||
+                        run.WriteTaskPending && ProjectWriteTask.ClaimsDone(text))
                     {
                         // I en opgave om at gemme er »… er gemt« uden et kald af create_file eller edit_file en påstand, der ikke passer, og i en
                         // oplæsningsopgave »oplæsningen er startet« uden et kald af read_document_aloud (step 65).
@@ -327,6 +367,13 @@ public partial class ConversationManager
                     }
                     else if (reason is null && run.ExpectsCall && run.Records.Count == 0 && ToolRoundGuard.NeedsCall(text))
                     {
+                        reason = ToolRoundGuard.Reason.ExpectedCall;
+                        nudge = run.ExpectedCallNudge;
+                    }
+                    else if (reason is null && run.WriteTaskPending && ToolRoundGuard.NeedsCall(text) && !text.TrimEnd().EndsWith('?'))
+                    {
+                        // Step 71: et svar på en opgave om at skrive i projektbeskrivelsen eller tilføje en note, der ikke har skrevet noget, også efter
+                        // et kald af read_file. Et spørgsmål til brugeren får lov at stå.
                         reason = ToolRoundGuard.Reason.ExpectedCall;
                         nudge = run.ExpectedCallNudge;
                     }

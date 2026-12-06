@@ -124,6 +124,12 @@ public partial class ConversationManager
         // før modellen svarer, eller svaret er et fast spørgsmål (flere projekter ligner, eller intet hedder det). Kun med Åbn projekt.
         var projectRequest = await ProjectRequestPlanAsync(userId, text, PreviousAssistantText(history, userMessage.Id), available, cancellationToken);
 
+        // Step 71: beder beskeden i en samtale i et projekt om at skrive i projektbeskrivelsen eller tilføje en note, går den direkte til arbejde, og
+        // skubbet siger, hvilken funktion der skal kaldes (ProjectWriteTask). Kun når funktionen er tilgængelig.
+        var writeTask = project.Id is not null && !projectRequest.IsRequest
+            ? ProjectWriteTask.For(text, available.Select(x => x.Function.Name).ToList())
+            : null;
+
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
         // den, og små modeller læste udsnittet i svaret i stedet. Vedhæftede filer er altid med.
@@ -201,7 +207,7 @@ public partial class ConversationManager
             // En besked om et projekt springer vurderingen over (step 68): koden ved allerede, hvad der skal ske.
             var plan = projectRequest.IsRequest
                 ? new AgentPlan(projectRequest.Reply is null ? AgentRoute.Work : AgentRoute.Ask, projectRequest.Reply ?? string.Empty, ExpectsCall: false)
-                : await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask, cancellationToken);
+                : await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
@@ -219,12 +225,24 @@ public partial class ConversationManager
                     // Brugeren bad om et projekt (step 68): samtalen åbner det selv, og dokumentopgavernes skub og sidste udveje gælder ikke.
                     run.ForcedCalls.Add(forced);
                 }
+                else if (writeTask is not null)
+                {
+                    // At skrive i projektet går før dokumentopgaverne: »gem i projektbeskrivelsen, at …« og »gem en note om …« skal ikke blive en ny fil.
+                    logger.LogInformation("The message asks to write in the project, so the model gets the nudge for {Function}", writeTask.Function);
+                    run.WriteTask = writeTask;
+                    run.ExpectedCallNudge = writeTask.Nudge;
+                }
                 else
                 {
                     run.ExpectedCallNudge = documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
                     run.ReadsAloud = documentTask.ReadAloud;
                     run.ReadAloudPath = documentTask.ReadAloudPath;
                     run.NamesDocument = documentTask.MentionsDocuments;
+
+                    // Step 71: i en samtale i et projekt bliver "Jeg har tilføjet … til projektbeskrivelsen" uden kaldet til opgaven. Ikke efter et
+                    // spørgsmål ("Er noten tilføjet?"), hvor svaret kan handle om et tidligere kald.
+                    run.WritesClaims = project.Id is not null && !documentTask.IsTask && !text.TrimEnd().EndsWith('?') &&
+                                       !ProjectBriefTask.IsQuestionOrReadAloud(text);
                 }
                 await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
                 {

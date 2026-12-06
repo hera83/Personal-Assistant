@@ -5,13 +5,32 @@ namespace api.Managers.Conversations;
 
 /// <summary>
 /// Beder beskeden om at arbejde på et projekt (step 68)? Fx "Hej, jeg ønsker at arbejde på projektet Vagtplanlægning", "Åbn projektet Kundeportal",
-/// "Fortsæt med projektet …", "Skift til projektet …" og "Lad os snakke om projektet …". Kun med ordet projekt foran navnet: "Lad os snakke om
-/// Vagtplanlægning" kan lige så godt være et dokument. Ordgrænser, så "projektplan" og "projekter" ikke tæller. Ren hjælper.
+/// "Fortsæt med projektet …", "Skift til projektet …" og "Lad os snakke om projektet …". Kun med ordet projekt før eller efter navnet: "Lad os
+/// snakke om Vagtplanlægning" kan lige så godt være et dokument. Ordgrænser, så "projektplan" og "projekter" ikke tæller. Navnet efter ordet projekt
+/// findes med Name, og navnet foran ("arbejde videre på vagt planlægning projektet", step 71) med NameBefore. Ren hjælper.
 /// </summary>
 public static partial class ProjectRequest
 {
     /// <summary>Så mange ord efter "projektet" bruges højst som navnet.</summary>
     public const int MaxNameWords = 8;
+
+    /// <summary>Så mange ord foran "projektet" kan højst være navnet (NameBefore).</summary>
+    public const int MaxNameBeforeWords = 5;
+
+    // Ord, der kan stå foran navnet uden at være en del af det: "det nye kundeportal projekt".
+    private static readonly HashSet<string> LeadingWords =
+    [
+        "det", "den", "de", "et", "en", "mit", "min", "mine", "dit", "din", "vores", "vort", "jeres", "hans", "hendes", "deres", "ny", "nye", "nyt",
+        "gamle", "hele", "andet", "anden", "andre", "næste", "sidste", "første", "samme", "dette", "denne", "disse", "store", "stort", "lille"
+    ];
+
+    // Ord, der viser, at teksten foran "projektet" ikke er et navn: "snakke om hvordan projektet går", "se på ændringerne i projektet".
+    private static readonly HashSet<string> NotNameWords =
+    [
+        "på", "i", "om", "til", "af", "med", "for", "fra", "ved", "og", "eller", "end", "at", "som", "der", "hvordan", "hvad", "hvor", "hvornår",
+        "hvorfor", "hvilket", "hvilken", "hvilke", "hvem", "noget", "nogen", "ikke", "også", "så", "lige", "videre", "igen", "mere", "lidt", "dig",
+        "mig", "os", "jer", "sammen"
+    ];
 
     private static readonly HashSet<string> TrailingWords =
     [
@@ -51,6 +70,38 @@ public static partial class ProjectRequest
 
         var name = string.Join(' ', words);
         return name.Length == 0 || TrailingWords.Contains(name.ToLowerInvariant()) ? null : name;
+    }
+
+    /// <summary>
+    /// Navnet, når det står foran ordet projekt (step 71): "jeg vil gerne arbejde videre på vagt planlægning projektet", "Kan vi fortsætte med
+    /// kundeportal-projektet?". Højst MaxNameBeforeWords ord. Ord som "det", "mit" og "nye" foran navnet fjernes, og tekst med småord og spørgeord
+    /// ("hvordan projektet går", "ændringerne i projektet") er ikke et navn. Null, når beskeden ikke har den form. Samtalen bruger det kun, når navnet
+    /// ligner et af brugerens projekter, og spørger aldrig, om et nyt skal oprettes ud fra det.
+    /// </summary>
+    public static string? NameBefore(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var match = RequestNameFirst().Match(text);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var words = NameSeparator().Split(match.Groups["name"].Value)
+            .Select(x => x.Trim('"', '\'', '»', '«', '“', '”', '„', ',', ';', ':'))
+            .Where(x => x.Length > 0)
+            .SkipWhile(x => LeadingWords.Contains(x.ToLowerInvariant()))
+            .ToList();
+        if (words.Count == 0 || words.Count > MaxNameBeforeWords || words.Any(x => NotNameWords.Contains(x.ToLowerInvariant())))
+        {
+            return null;
+        }
+
+        return string.Join(' ', words);
     }
 
     /// <summary>Det korte navn til en besked: navnet til det første komma eller "og", fx "Kundeportal" for "Kundeportal og fortæl mig status".</summary>
@@ -144,16 +195,32 @@ public static partial class ProjectRequest
     [GeneratedRegex(@"\b(?:den|det|nummer|nr\.?)\s+(?<word>første|anden|andet|tredje|sidste|[123])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Ordinal();
 
+    // Udsagnsordene foran et projekt: "arbejde (lidt) (videre) på", "åbne", "fortsætte med", "snakke om" …
+    private const string Verbs =
+        @"\b(?:arbejde(?:r)?\s+(?:lidt\s+)?(?:videre\s+)?(?:på|med)|arbejd\s+(?:lidt\s+)?(?:videre\s+)?(?:på|med)|åbne?|åbner|fortsætte?(?:\s+med)?|" +
+        @"fortsæt(?:\s+med)?|gå\s+videre\s+med|skifte?\s+til|skift\s+til|snakke?\s+(?:lidt\s+)?om|tale\s+(?:lidt\s+)?om|tage?\s+fat\s+på|se\s+på|" +
+        @"kigge?\s+på|komme?\s+videre\s+med|starte?\s+på|genoptage?)";
+
     // Udsagnsordet, evt. "det/mit/vores/vort", "projekt" eller "projektet" (aldrig "projektplan" eller "projekter"), evt. "der/som hedder" eller
     // "kaldet", og navnet til sætningens slutning.
     [GeneratedRegex(
-        @"\b(?:arbejde(?:r)?\s+(?:videre\s+)?(?:på|med)|arbejd\s+(?:videre\s+)?(?:på|med)|åbne?|åbner|fortsætte?(?:\s+med)?|fortsæt(?:\s+med)?|" +
-        @"gå\s+videre\s+med|skifte?\s+til|skift\s+til|snakke?\s+(?:lidt\s+)?om|tale\s+(?:lidt\s+)?om|tage?\s+fat\s+på|se\s+på|kigge?\s+på|" +
-        @"komme?\s+videre\s+med|starte?\s+på|genoptage?)\s+" +
+        Verbs + @"\s+" +
         @"(?:(?:det|mit|vores|vort)\s+)?projekt(?:et)?\b(?!\s*(?:plan|planen|beskrivelse|beskrivelsen)\b)" +
         @"(?:\s*,?\s*(?:der|som)\s+hedder|\s+kaldet|\s+med\s+navnet|\s+om)?\s+(?<name>[^.!?\n]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Request();
+
+    // Udsagnsordet, op til 6 ord (navnet, evt. med "det nye" foran) og "projekt" eller "projektet" som et ord for sig eller med bindestreg
+    // ("kundeportal-projektet"), men ikke "projektets", "projektplan" eller "projektbeskrivelsen".
+    [GeneratedRegex(
+        Verbs + @"\s+" +
+        @"(?<name>[\p{L}\d][\p{L}\d'’]*(?:(?:\s+|-)[\p{L}\d][\p{L}\d'’]*){0,5}?)(?:\s+|\s*-\s*)projekt(?:et)?\b" +
+        @"(?!\s*-?\s*(?:plan|planen|beskrivelse|beskrivelsen)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RequestNameFirst();
+
+    [GeneratedRegex(@"\s+|-")]
+    private static partial Regex NameSeparator();
 
     [GeneratedRegex(@"\s*(?:,|;|\s-\s|\bog\b|\bsamt\b|\bså\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ShortCut();

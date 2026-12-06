@@ -49,7 +49,17 @@ public partial class ConversationManager
             return new ProjectRequestPlan(Call(ProjectOpeningTool.FunctionName, new { project = chosen }), null);
         }
 
-        if (ProjectRequest.Name(text) is not { } name)
+        // Navnet efter ordet projekt ("arbejde på projektet Vagtplanlægning"), ellers foran det ("arbejde videre på vagt planlægning projektet",
+        // step 71). Navnet foran bruges kun, når det ligner et af brugerens projekter, fordi teksten foran "projektet" oftere er noget andet.
+        var name = ProjectRequest.Name(text);
+        var nameBefore = false;
+        if (name is null && ProjectRequest.NameBefore(text) is { } before)
+        {
+            name = before;
+            nameBefore = true;
+        }
+
+        if (name is null)
         {
             return ProjectRequestPlan.None;
         }
@@ -60,6 +70,11 @@ public partial class ConversationManager
         {
             logger.LogInformation("The message asks to work on a project, and the name is {Kind}, so open_project is called", match.Kind);
             return new ProjectRequestPlan(Call(ProjectOpeningTool.FunctionName, new { project = match.Project.Name }), null);
+        }
+
+        if (nameBefore && found.Suggestions.Count == 0)
+        {
+            return ProjectRequestPlan.None;
         }
 
         if (found.Suggestions.Count > 0)
@@ -76,6 +91,14 @@ public partial class ConversationManager
                 ? $"Du har intet projekt, der hedder »{shortName}«, og du har ingen projekter endnu."
                 : $"Du har intet projekt, der hedder »{shortName}«. Dine projekter er {string.Join(", ", all.Take(10).Select(x => x.Name))}.");
     }
+
+    /// <summary>
+    /// Den sidste udvej i en opgave om at skrive i projektbeskrivelsen eller tilføje en note (step 71, ProjectWriteTask): modellen skriver argumenterne
+    /// som JSON, og det bliver et kald af opgavens funktion, som svaret kører med de samme tilladelser og den samme bekræftelse, eller null.
+    /// </summary>
+    private Task<AiToolCallDto?> WriteProjectCallAsync(AnswerRun run, ProjectWriteTask task, string roundText, List<AiToolDefinitionDto> definitions,
+        CancellationToken cancellationToken) =>
+        DraftCallAsync(run, roundText, definitions, task.Instruction, task.Schema, task.MaxTokens, task.Function, task.Parse, cancellationToken);
 
     private static AiToolCallDto Call(string function, object arguments) => new()
     {

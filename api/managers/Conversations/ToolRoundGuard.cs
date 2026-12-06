@@ -100,6 +100,23 @@ public static class ToolRoundGuard
         "Fortsæt: beskeden handler om brugerens dokumenter. Find dokumentet i titeltræet før beskeden eller med find_document, læs det med read_file, " +
         "og svar ud fra det, med rigtige kald og ikke som tekst. Spørg ikke, hvor det ligger, hvad det hedder, eller hvad brugeren vil vide.";
 
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om at få noget skrevet i projektbeskrivelsen, og svaret ikke har kaldt update_project_brief (step 71). Målingen:
+    /// gemma4:e4b-it-qat læste projektbeskrivelsen og svarede »Jeg har opdateret projektbeskrivelsen …« uden at skrive noget.
+    /// </summary>
+    public const string BriefTaskMessage =
+        "Fortsæt: brugeren har bedt dig skrive i projektbeskrivelsen. Kald update_project_brief nu med et rigtigt kald og ikke som tekst, med " +
+        "afsnittet (Formål, Baggrund, Mål, Krav og idéer, Beslutninger, Åbne spørgsmål eller Næste skridt) og teksten skrevet ud fra beskeden. " +
+        "Spørg ikke om lov, og sig først, at det er skrevet, når funktionen har svaret.";
+
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om at få tilføjet en note i projektet, og svaret ikke har kaldt add_project_note (step 71). Målingen:
+    /// gemma4:e4b-it-qat svarede »Du er blevet mindet om, at du skal ringe …« uden at tilføje noten.
+    /// </summary>
+    public const string NoteTaskMessage =
+        "Fortsæt: brugeren har bedt dig tilføje en note i projektet. Kald add_project_note nu med et rigtigt kald og ikke som tekst, med noten " +
+        "skrevet ud fra beskeden. Spørg ikke om lov, og sig først, at noten er tilføjet, når funktionen har svaret.";
+
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
         "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";

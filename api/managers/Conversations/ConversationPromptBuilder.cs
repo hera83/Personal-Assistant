@@ -369,6 +369,11 @@ public static class ConversationPromptBuilder
         {
             text.Append(" Det, I bliver enige om, skriver du i projektbeskrivelsen med update_project_brief.");
         }
+        else if (project.BriefPath is not null)
+        {
+            // Step 71: uden funktionen sagde gemma4:e4b-it-qat "Jeg har tilføjet en ny beslutning til projektets beskrivelse".
+            text.Append(" Du kan ikke selv skrive i projektbeskrivelsen, så sig aldrig, at du har skrevet, tilføjet eller opdateret noget i den.");
+        }
 
         if (project.FolderPath is not null)
         {
