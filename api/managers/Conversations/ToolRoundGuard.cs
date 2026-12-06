@@ -75,6 +75,13 @@ public static class ToolRoundGuard
         "eller navnet, som brugeren sagde det, så finder funktionen det dokument, der ligner. Spørg ikke, hvor det ligger, eller hvad det hedder.";
 
     /// <summary>
+    /// Skubbet til en oplæsning i en samtale i et projekt (step 69): som ReadAloudTaskMessage, og projektbeskrivelsen læses op uden sti, og projektets
+    /// egne filer findes først.
+    /// </summary>
+    public const string ReadAloudProjectTaskMessage = ReadAloudTaskMessage +
+        " Samtalen hører til et projekt: udelad path for at læse projektbeskrivelsen op, og et navn findes først blandt projektets filer.";
+
+    /// <summary>
     /// Skubbet, når brugeren har svaret på spørgsmålet om, hvad der skal springes over i oplæsningen af dokumentet på path, og svaret ikke har
     /// kaldt en funktion (step 65). Stien står i skubbet, fordi modellen ellers skrev kaldet som tekst.
     /// </summary>

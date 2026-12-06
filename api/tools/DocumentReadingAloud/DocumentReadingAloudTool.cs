@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using api.Infrastructure.Realtime;
+using api.Managers.Projects.Interfaces;
 using api.Managers.ReadAloud;
 using api.Managers.ReadAloud.Dtos;
 using api.Managers.ReadAloud.Interfaces;
@@ -17,9 +18,10 @@ namespace api.Tools.DocumentReadingAloud;
 /// dokumentet dele, brugeren ikke har svaret på (indholdsfortegnelse, tabeller, kildeliste og bilag), starter oplæsningen ikke, men giver
 /// modellen et spørgsmål. Svaret kommer tilbage som skip og huskes i oplæsningsprofilen. Spørgsmålet huskes på forbindelsen, så modellen
 /// ikke kan spørge i ring. Step 62: path kan være bare navnet, som brugeren sagde det. Et navn, der sikkert ligner, læses op, og beskeden siger
-/// hvilket. Ligner flere, eller er det ikke sikkert, starter oplæsningen ikke, og resultatet har forslagene og et spørgsmål til brugeren.
+/// hvilket. Ligner flere, eller er det ikke sikkert, starter oplæsningen ikke, og resultatet har forslagene og et spørgsmål til brugeren. Step 69:
+/// i en samtale i et projekt læser path uden en sti projektbeskrivelsen op, og et navn findes først blandt projektets filer.
 /// </summary>
-public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswerContext answer) : ITool
+public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswerContext answer, IProjectManager projects) : ITool
 {
     public const string Title = "Læs dokument op";
 
@@ -45,7 +47,8 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
             "Reads a Markdown document from the user's documents aloud in the chat, with the voice from the role Tale ud. The reading plays in " +
             "the browser sentence by sentence, and a card in the chat shows how far it is and has buttons to pause, resume and stop. Use it at " +
             "once when the user asks you to read a document aloud (læs op, læs højt, oplæs): path can be the full path or just the document's " +
-            "name as the user said it, also when it is misheard (e.g. 'rabarber tærte'). If no document has that name but one clearly does, it " +
+            "name as the user said it, also when it is misheard (e.g. 'rabarber tærte'). In a conversation in a project, leave path empty to read " +
+            "the project brief aloud, and a name is found among the project's files first. If no document has that name but one clearly does, it " +
             "is read and the message says which: tell the user. If only similar documents exist, the reading does not start and the result " +
             "has suggestions and a question: ask the user, and call again with the path the user chooses. Give fromHeading to start at a heading. Only one document is read at a time: a new " +
             "reading replaces the one in progress. The document's text is not returned to you: never read or repeat the document yourself. " +
@@ -83,21 +86,21 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                 : null;
         }
 
-        if (!arguments.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String)
-        {
-            return null;
-        }
+        // Step 69: uden sti læses projektbeskrivelsen op.
+        var path = arguments.TryGetProperty("path", out var pathValue) && pathValue.ValueKind == JsonValueKind.String ? pathValue.GetString()?.Trim() : null;
+        var document = string.IsNullOrEmpty(path) ? "projektbeskrivelsen" : path;
 
         // Step 60: det, der springes over, med de ord, modellen brugte.
         var skip = arguments.TryGetProperty("skip", out var list) && list.ValueKind == JsonValueKind.Array
             ? list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).ToList()
             : [];
-        return skip.Count == 0 ? $"Læs {path.GetString()} op" : $"Læs {path.GetString()} op uden {ReadAloudSkipping.Join(skip)}";
+        return skip.Count == 0 ? $"Læs {document} op" : $"Læs {document} op uden {ReadAloudSkipping.Join(skip)}";
     }
 
     private async Task<ReadAloudStartedDto> ReadDocumentAloudAsync(
         AIFunctionArguments arguments,
-        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Planer/Plan.md', or just its name as the user said it, e.g. 'budget 2027'.")] string path,
+        [Description("The path of the Markdown document, e.g. 'Dokumenthotel/Planer/Plan.md', or just its name as the user said it, e.g. 'budget 2027'. " +
+            "In a conversation in a project, leave it empty to read the project brief aloud.")] string? path = null,
         [Description("Optional: a heading in the document to start at, e.g. 'Budget'. Leave it out to start from the beginning.")] string? fromHeading = null,
         [Description("Optional: the user's answer to the question about what to skip: any of 'indholdsfortegnelse', 'tabeller', 'kildeliste' " +
             "(also notes and footnotes) and 'bilag' (or table of contents, tables, references, appendices). An empty list reads everything. " +
@@ -120,9 +123,20 @@ public class DocumentReadingAloudTool(IReadAloudManager readAloud, RealtimeAnswe
                 $"Brug {ReadAloudSkipping.ValidNames}, eller en tom liste for at læse det hele op.");
         }
 
+        // Step 69: i en samtale i et projekt findes et navn først blandt projektets filer, og uden sti læses projektbeskrivelsen op.
+        var scope = context.ConversationId == Guid.Empty ? null : await projects.ReadingScopeAsync(context.UserId, context.ConversationId, cancellationToken);
+        path = path?.Trim();
+        if (string.IsNullOrEmpty(path))
+        {
+            path = scope?.Brief?.Path ?? throw new ToolException(scope is null
+                ? "Skriv stien til dokumentet, eller navnet, som brugeren sagde det."
+                : $"Projektet {scope.Project.Name} har ingen projektbeskrivelse, fordi projektets mappe er slettet. Skriv stien til dokumentet.");
+        }
+
         var document = await readAloud.PrepareAsync(context.UserId, new ReadAloudRequestDto
         {
             Path = path,
+            PreferFolderIds = scope?.FolderIds ?? [],
             FromHeading = fromHeading,
             Skip = kinds,
             AskAgain = askAgain,

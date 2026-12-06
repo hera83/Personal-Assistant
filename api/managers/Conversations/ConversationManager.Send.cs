@@ -118,7 +118,7 @@ public partial class ConversationManager
         // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
         // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
         var documentTask = await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
-            selection.ContextLength, cancellationToken);
+            selection.ContextLength, project.Id is not null, cancellationToken);
 
         // Projekter (step 68): beder beskeden om at arbejde på et projekt, kalder samtalen selv open_project (eller create_project efter et ja),
         // før modellen svarer, eller svaret er et fast spørgsmål (flere projekter ligner, eller intet hedder det). Kun med Åbn projekt.

@@ -11,7 +11,7 @@ namespace api.Managers.Projects;
 /// <summary>
 /// Henter det, assistenten arbejder ud fra i et projekt (step 68): projektbeskrivelsen (oprettet, hvis den mangler, ProjectBriefFiles), de åbne
 /// opgaver (projektets egne og dem fra projektets møder, ikke forslag, der ikke er bekræftet), noterne og filerne i projektets mappe med undermapper.
-/// Statisk hjælper, så både projekterne (Åbn projekt) og samtalen (konteksten) kan bruge den (managers.md regel 6).
+/// Statisk hjælper, så både projekterne (Åbn projekt og Vis projekt) og samtalen (konteksten) kan bruge den (managers.md regel 6).
 /// </summary>
 public static class ProjectMaterial
 {
@@ -22,11 +22,6 @@ public static class ProjectMaterial
         IDocumentFileRepository files, ITaskItemRepository taskItems, CancellationToken cancellationToken = default)
     {
         var material = new ProjectMaterialDto { Project = project };
-        if (project.FolderId is { } folderId && await folders.GetByIdAsync(userId, folderId, cancellationToken) is { IsRoot: false })
-        {
-            material.FolderIds = await folders.GetSubtreeIdsAsync(userId, folderId, cancellationToken);
-        }
-
         material.Brief = await ProjectBriefFiles.EnsureAsync(userId, project, projects, folders, files, cancellationToken);
         if (material.Brief is not null)
         {
@@ -35,31 +30,49 @@ public static class ProjectMaterial
         }
 
         material.OpenTasks = [.. (await taskItems.GetForProjectAsync(userId, project.Id, cancellationToken))
-            .Where(x => !x.IsDone && x.LiveStatus is null or LiveSuggestionStatus.Confirmed)
+            .Where(x => !x.IsDone && IsTask(x))
             .OrderBy(x => x.DueDate is null)
             .ThenBy(x => x.DueDate)
             .ThenBy(x => x.CreatedAt)];
         material.Notes = [.. (await projects.GetNotesAsync(userId, project.Id, cancellationToken)).OrderByDescending(x => x.CreatedAt)];
 
-        if (material.FolderIds.Count > 0)
+        var projectFiles = await FilesAsync(userId, project, folders, files, MaxFiles, cancellationToken);
+        material.FolderIds = projectFiles.FolderIds;
+        material.FolderPath = projectFiles.FolderPath;
+        material.Files = projectFiles.Files;
+        return material;
+    }
+
+    /// <summary>En opgave, der hører til projektet: ikke et forslag under et møde, som brugeren ikke har bekræftet (step 17).</summary>
+    public static bool IsTask(Repositories.TaskItems.Dtos.TaskItemDto task) => task.LiveStatus is null or LiveSuggestionStatus.Confirmed;
+
+    /// <summary>
+    /// Filerne i projektets mappe med undermapper, de nyeste først (højst take), og mappens sti (step 69: også Vis projekt). Tom, når projektets
+    /// mappe er slettet eller er en rod.
+    /// </summary>
+    public static async Task<ProjectFilesDto> FilesAsync(Guid userId, ProjectDto project, IDocumentFolderRepository folders, IDocumentFileRepository files,
+        int take = MaxFiles, CancellationToken cancellationToken = default)
+    {
+        var result = new ProjectFilesDto();
+        if (project.FolderId is not { } folderId || await folders.GetByIdAsync(userId, folderId, cancellationToken) is not { IsRoot: false })
         {
-            var inProject = material.FolderIds.ToHashSet();
-            var names = (await files.GetNamesAsync(userId, cancellationToken))
-                .Where(x => inProject.Contains(x.FolderId))
-                .OrderByDescending(x => x.ContentUpdatedAt)
-                .Take(MaxFiles)
-                .ToList();
-            var paths = await folders.GetPathsAsync(userId, [.. names.Select(x => x.FolderId).Distinct()], cancellationToken);
-            material.FolderPath = (await folders.GetPathsAsync(userId, [project.FolderId!.Value], cancellationToken)).GetValueOrDefault(project.FolderId!.Value);
-            material.Files = [.. names.Select(x => new ProjectFileDto
-            {
-                Id = x.Id,
-                Name = x.Name,
-                Path = paths.TryGetValue(x.FolderId, out var path) ? $"{path}/{x.Name}" : x.Name,
-                ContentUpdatedAt = x.ContentUpdatedAt
-            })];
+            return result;
         }
 
-        return material;
+        result.FolderIds = await folders.GetSubtreeIdsAsync(userId, folderId, cancellationToken);
+        var inProject = result.FolderIds.ToHashSet();
+        var all = (await files.GetNamesAsync(userId, cancellationToken)).Where(x => inProject.Contains(x.FolderId)).ToList();
+        var names = all.OrderByDescending(x => x.ContentUpdatedAt).Take(Math.Max(0, take)).ToList();
+        var paths = await folders.GetPathsAsync(userId, [.. names.Select(x => x.FolderId).Append(folderId).Distinct()], cancellationToken);
+        result.Total = all.Count;
+        result.FolderPath = paths.GetValueOrDefault(folderId);
+        result.Files = [.. names.Select(x => new ProjectFileDto
+        {
+            Id = x.Id,
+            Name = x.Name,
+            Path = paths.TryGetValue(x.FolderId, out var path) ? $"{path}/{x.Name}" : x.Name,
+            ContentUpdatedAt = x.ContentUpdatedAt
+        })];
+        return result;
     }
 }

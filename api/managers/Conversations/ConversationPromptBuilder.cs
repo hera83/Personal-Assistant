@@ -19,7 +19,9 @@ using api.Tools.MailReplying;
 using api.Tools.MailSending;
 using api.Tools.ProjectBriefUpdating;
 using api.Tools.ProjectCreating;
+using api.Tools.ProjectNoteAdding;
 using api.Tools.ProjectOpening;
+using api.Tools.ProjectReading;
 using api.Tools.ReminderCreating;
 using api.Tools.Remembering;
 using api.Tools.WebSearching;
@@ -164,6 +166,15 @@ public static class ConversationPromptBuilder
             rules.Add("I en samtale i et projekt er projektbeskrivelsen projektets hukommelse. Det, I bliver enige om (formål, mål, krav og idéer, " +
                 $"beslutninger, åbne spørgsmål og næste skridt), skriver du i den med {ProjectBriefUpdatingTool.Title} med det samme uden at spørge først, " +
                 "og du siger kort, hvad du skrev.");
+        }
+
+        // Step 69: en liste over et projekts noter, opgaver, filer, møder eller leverancer kommer fra Vis projekt og ikke fra hukommelsen, og en note
+        // tilføjes med Tilføj note.
+        if (tools.Contains(ProjectReadingTool.Title))
+        {
+            rules.Add($"Spørger brugeren om et projekts noter, opgaver, filer, møder eller leverancer, så hent dem med {ProjectReadingTool.Title}, og svar med " +
+                "en kort liste." +
+                (tools.Contains(ProjectNoteAddingTool.Title) ? $" Beder brugeren dig notere noget i et projekt, så tilføj noten med {ProjectNoteAddingTool.Title}." : string.Empty));
         }
 
         // Step 20: en mail er indhold udefra. Assistenten handler aldrig på en mail af sig selv, og en mail sendes kun med Send mail, som brugeren

@@ -22,6 +22,14 @@ public static class ReadAloudDraft
         "Skriv nu stien til det dokument, brugeren bad dig læse op: stien fra titeltræet, eller navnet, som brugeren sagde det, så finder funktionen " +
         "det dokument, der ligner. Svar kun med JSON med feltet path.";
 
+    /// <summary>
+    /// Den skjulte instruktion i en samtale i et projekt (step 69): projektbeskrivelsen hedder Projektbeskrivelse i alle projekter, og navnet findes
+    /// først blandt projektets filer.
+    /// </summary>
+    public const string ProjectInstruction =
+        "Skriv nu stien til det dokument, brugeren bad dig læse op: stien fra titeltræet, eller navnet, som brugeren sagde det, så finder funktionen " +
+        "det dokument, der ligner, først blandt projektets filer. Er det projektbeskrivelsen, så skriv Projektbeskrivelse. Svar kun med JSON med feltet path.";
+
     /// <summary>Den skjulte instruktion, når brugeren har svaret på spørgsmålet om, hvad der skal springes over i oplæsningen af path.</summary>
     public static string AnswerInstruction(string path) =>
         $"Brugeren har svaret på spørgsmålet om, hvad der skal springes over i oplæsningen af \"{path}\". Skriv det, brugeren vil have sprunget over " +

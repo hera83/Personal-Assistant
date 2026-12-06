@@ -62,4 +62,22 @@ public interface IProjectManager
     /// </summary>
     Task<ProjectBriefUpdateResultDto> UpdateBriefAsync(Guid userId, Guid projectId, string section, string text, bool replace,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Projektet, et værktøj skal arbejde i (step 69): det nævnte (id, det samme navn, et navn, der sikkert ligner, eller en del af navnet, når kun ét
+    /// projekt har den) eller, uden et navn, samtalens eller mødets projekt. Ellers fejlen til modellen (med spørgsmålet, når flere ligner).
+    /// </summary>
+    Task<ProjectTargetDto> TargetAsync(Guid userId, string? project, Guid? conversationId, Guid? meetingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Projektets indhold til værktøjet Vis projekt (step 69): projektbeskrivelsens sti (oprettet, hvis den mangler), noterne, opgaverne (åbne og
+    /// færdige), filerne (højst maxFiles, de nyeste), møderne, leverancerne og antallet af samtaler. Null, når projektet ikke findes.
+    /// </summary>
+    Task<ProjectContentDto?> GetContentAsync(Guid userId, Guid projectId, int maxFiles, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Samtalens projekt til oplæsningen (step 69): projektets mappe med undermapper og projektbeskrivelsen (oprettet, hvis den mangler), eller null,
+    /// når samtalen ikke hører til et projekt.
+    /// </summary>
+    Task<ProjectReadingScopeDto?> ReadingScopeAsync(Guid userId, Guid conversationId, CancellationToken cancellationToken = default);
 }

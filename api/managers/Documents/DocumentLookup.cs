@@ -133,6 +133,52 @@ public static class DocumentLookup
     }
 
     /// <summary>
+    /// Som Resolve, men filerne i de foretrukne mapper går først (step 69: samtalens projekt med undermapper). Den præcise sti gælder altid. Så
+    /// findes filen blandt filerne i de foretrukne mapper med de samme regler (det samme navn, eller et, der sikkert ligner), og ellers blandt alle
+    /// filerne. Det samme navn uden for mapperne går dog før et navn, der kun ligner, i mapperne. Ligner flere, kommer forslagene fra de foretrukne
+    /// mapper først. Uden foretrukne mapper er det Resolve.
+    /// </summary>
+    public static DocumentFileResolutionDto Resolve(DocumentCatalogDto catalog, string query, bool allowSimilar, IReadOnlyCollection<Guid>? preferFolderIds)
+    {
+        if (preferFolderIds is not { Count: > 0 })
+        {
+            return Resolve(catalog, query, allowSimilar);
+        }
+
+        var text = Clean(query);
+        var literal = catalog.Files.Where(x => string.Equals(x.Path, text, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (literal.Count == 1)
+        {
+            return new DocumentFileResolutionDto { File = Match(literal[0], DocumentMatchKind.Exact, 1) };
+        }
+
+        var preferred = preferFolderIds.ToHashSet();
+        var inside = Resolve(new DocumentCatalogDto { Folders = catalog.Folders, Files = [.. catalog.Files.Where(x => preferred.Contains(x.FolderId))] },
+            query, allowSimilar);
+        if (inside.File is { Kind: DocumentMatchKind.Exact })
+        {
+            return inside;
+        }
+
+        // Det samme navn uden for mapperne går før et navn, der kun ligner, i mapperne.
+        var everywhere = Resolve(catalog, query, allowSimilar);
+        if (everywhere.File is { Kind: DocumentMatchKind.Exact } || (everywhere.File is not null && inside.File is null))
+        {
+            return everywhere;
+        }
+
+        if (inside.File is not null)
+        {
+            return inside;
+        }
+
+        return new DocumentFileResolutionDto
+        {
+            Suggestions = [.. inside.Suggestions.Concat(everywhere.Suggestions).DistinctBy(x => x.FileId).Take(MaxSuggestions)]
+        };
+    }
+
+    /// <summary>
     /// De dokumenter, hvis navn passer til eller ligner query, det bedste først (højst take). Det bedste er Sure, når det har en høj score og er
     /// klart bedre end det næste (DocumentNameMatcher.SureScore og SureGap). Navne under SimilarScore kommer ikke med.
     /// </summary>

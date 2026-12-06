@@ -19,4 +19,10 @@ public class ReadAloudRequestDto
 
     /// <summary>Dokumenter, brugeren lige er spurgt om på forbindelsen. Om dem spørges der ikke igen (ingen løkke): de læses op uden at spørge.</summary>
     public IReadOnlyCollection<Guid> RecentlyAsked { get; set; } = [];
+
+    /// <summary>
+    /// Mapperne, hvor et navn findes først (step 69: samtalens projekt med undermapper), så »projektbeskrivelsen« er projektets egen. Tom = alle
+    /// dokumenter lige.
+    /// </summary>
+    public IReadOnlyCollection<Guid> PreferFolderIds { get; set; } = [];
 }

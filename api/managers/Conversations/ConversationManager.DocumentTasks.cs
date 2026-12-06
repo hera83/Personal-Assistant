@@ -41,8 +41,8 @@ public partial class ConversationManager
     /// og hvilke værktøjer der er med. At gemme kun, når beskeden beder om det (DocumentTask.AsksToSave), og ikke når den spørger, hvor noget er gemt.
     /// Null, når ingen af dem passer, så det generelle skub bruges.
     /// </summary>
-    public static string? DocumentTaskNudge(string text, bool readAloud, IReadOnlySet<string> tools) =>
-        readAloud ? ToolRoundGuard.ReadAloudTaskMessage
+    public static string? DocumentTaskNudge(string text, bool readAloud, IReadOnlySet<string> tools, bool inProject = false) =>
+        readAloud ? (inProject ? ToolRoundGuard.ReadAloudProjectTaskMessage : ToolRoundGuard.ReadAloudTaskMessage)
         : DocumentTask.AsksToSave(text) && tools.Contains(DocumentWritingTool.ToolName) ? ToolRoundGuard.SaveTaskMessage
         : tools.Contains(DocumentReadingTool.ToolName) ? ToolRoundGuard.DocumentTaskMessage
         : null;
@@ -123,7 +123,7 @@ public partial class ConversationManager
     private static partial Regex ResultPath();
 
     private async Task<DocumentTaskContext> DocumentTaskContextAsync(Guid userId, string text, ReadAloudAnswer? readAloudAnswer,
-        IReadOnlyList<AvailableTool> available, int contextLength, CancellationToken cancellationToken)
+        IReadOnlyList<AvailableTool> available, int contextLength, bool inProject, CancellationToken cancellationToken)
     {
         var tools = available.Select(x => x.Tool.Name).ToHashSet(StringComparer.Ordinal);
         if (!DocumentToolNames.Any(tools.Contains))
@@ -165,7 +165,7 @@ public partial class ConversationManager
             "in the overview, {Mentioned} mentioned by name", kind, answersReadAloud, catalog.Folders.Count, catalog.Files.Count, mentioned.Count);
         return new DocumentTaskContext(true, readAloud, mentioned.Count > 0,
             ConversationPromptBuilder.BuildDocumentOverviewContext(overview, mentioned.Select(x => x.Path).ToList()),
-            answerPath is not null ? ToolRoundGuard.ReadAloudAnswerMessage(answerPath) : DocumentTaskNudge(text, readAloud, tools),
+            answerPath is not null ? ToolRoundGuard.ReadAloudAnswerMessage(answerPath) : DocumentTaskNudge(text, readAloud, tools, inProject),
             answerPath);
     }
 
@@ -185,7 +185,8 @@ public partial class ConversationManager
         run.ReadAloudPath is { } path
             ? DraftCallAsync(run, roundText, definitions, ReadAloudDraft.AnswerInstruction(path), ReadAloudDraft.AnswerSchema, ReadAloudDraft.MaxTokens,
                 DocumentReadingAloudTool.FunctionName, x => ReadAloudDraft.TryParseAnswer(x, DocumentReadingAloudTool.FunctionName, path), cancellationToken)
-            : DraftCallAsync(run, roundText, definitions, ReadAloudDraft.Instruction, ReadAloudDraft.Schema, ReadAloudDraft.MaxTokens,
+            : DraftCallAsync(run, roundText, definitions, run.ProjectId is null ? ReadAloudDraft.Instruction : ReadAloudDraft.ProjectInstruction,
+                ReadAloudDraft.Schema, ReadAloudDraft.MaxTokens,
                 DocumentReadingAloudTool.FunctionName, x => ReadAloudDraft.TryParse(x, DocumentReadingAloudTool.FunctionName), cancellationToken);
 
     private Task<AiToolCallDto?> WriteReadCallAsync(AnswerRun run, string roundText, List<AiToolDefinitionDto> definitions, CancellationToken cancellationToken) =>

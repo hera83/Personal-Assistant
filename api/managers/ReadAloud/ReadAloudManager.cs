@@ -57,8 +57,10 @@ public class ReadAloudManager(
         }
         else
         {
-            // Step 62: stien eller bare navnet, som brugeren sagde det. Et navn, der sikkert ligner, læses op, ellers spørges brugeren.
-            var resolution = DocumentLookup.Resolve(await DocumentLookup.LoadAsync(userId, folders, files, cancellationToken), path, allowSimilar: true);
+            // Step 62: stien eller bare navnet, som brugeren sagde det. Et navn, der sikkert ligner, læses op, ellers spørges brugeren. Step 69: i et
+            // projekt findes navnet først blandt projektets filer.
+            var resolution = DocumentLookup.Resolve(await DocumentLookup.LoadAsync(userId, folders, files, cancellationToken), path, allowSimilar: true,
+                request.PreferFolderIds);
             file = resolution.File is { } match ? await files.GetByIdAsync(userId, match.FileId, cancellationToken) : null;
             if (file is null)
             {
