@@ -22,7 +22,7 @@ namespace api.Managers.Projects;
 /// tværs af repositories: mappen oprettes, før projektet gemmes, og lægges i papirkurven, før projektet slettes, så en handling, der stopper
 /// midt i, kan gentages.
 /// </summary>
-public class ProjectManager(
+public partial class ProjectManager(
     IProjectRepository projects,
     IConversationRepository conversations,
     IMeetingRepository meetings,

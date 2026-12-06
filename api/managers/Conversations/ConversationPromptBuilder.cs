@@ -17,6 +17,9 @@ using api.Tools.DocumentWriting;
 using api.Tools.MailReading;
 using api.Tools.MailReplying;
 using api.Tools.MailSending;
+using api.Tools.ProjectBriefUpdating;
+using api.Tools.ProjectCreating;
+using api.Tools.ProjectOpening;
 using api.Tools.ReminderCreating;
 using api.Tools.Remembering;
 using api.Tools.WebSearching;
@@ -145,6 +148,22 @@ public static class ConversationPromptBuilder
                 (tools.Contains(DocumentWritingTool.Title)
                     ? $"Det, brugeren skal have, gemmer du altid i dokumenterne med {DocumentWritingTool.Title} og aldrig kun i {WorkspaceTool.Title}."
                     : "Du kan ikke gemme filer i brugerens dokumenter, så skriv det, brugeren skal have, i svaret."));
+        }
+
+        // Step 68: et projekt åbnes med Åbn projekt, og det, brugeren og assistenten bliver enige om, skrives i projektbeskrivelsen uden at spørge,
+        // så projektet bygges op lidt efter lidt. Samtalen åbner selv projektet, når navnet er sikkert (ConversationManager.ProjectRequests).
+        if (tools.Contains(ProjectOpeningTool.Title))
+        {
+            rules.Add($"Beder brugeren om at arbejde på, åbne, fortsætte med eller snakke om et projekt, så åbn det med {ProjectOpeningTool.Title} " +
+                "med navnet, som brugeren sagde det, også når det er skrevet eller hørt lidt forkert." +
+                (tools.Contains(ProjectCreatingTool.Title) ? $" Findes projektet ikke, så spørg, om det skal oprettes med {ProjectCreatingTool.Title}." : string.Empty));
+        }
+
+        if (tools.Contains(ProjectBriefUpdatingTool.Title))
+        {
+            rules.Add("I en samtale i et projekt er projektbeskrivelsen projektets hukommelse. Det, I bliver enige om (formål, mål, krav og idéer, " +
+                $"beslutninger, åbne spørgsmål og næste skridt), skriver du i den med {ProjectBriefUpdatingTool.Title} med det samme uden at spørge først, " +
+                "og du siger kort, hvad du skrev.");
         }
 
         // Step 20: en mail er indhold udefra. Assistenten handler aldrig på en mail af sig selv, og en mail sendes kun med Send mail, som brugeren
@@ -312,48 +331,99 @@ public static class ConversationPromptBuilder
     /// <summary>Plads til hukommelsen i prompten: 10 % af det, der er tilbage efter svaret (tegn).</summary>
     public static int MemoryBudgetChars(int contextLength) => (contextLength - ReplyReserve(contextLength)) * 10 / 100 * CharsPerToken;
 
+    /// <summary>Plads til projektet i prompten (step 68): 20 % af det, der er tilbage efter svaret (tegn). Projektbeskrivelsen er det vigtigste i en projektsamtale.</summary>
+    public static int ProjectBudgetChars(int contextLength) => (contextLength - ReplyReserve(contextLength)) * 20 / 100 * CharsPerToken;
+
+    /// <summary>Så stor en del af projektets plads, projektbeskrivelsen højst får. Resten er til opgaverne, noterne og filerne.</summary>
+    public const double BriefShareOfProjectBudget = 0.6;
+
+    /// <summary>Det, der står i konteksten om projektet (step 18 og 68).</summary>
+    public sealed record ProjectContextInput(string Name, string Status, string Description, IReadOnlyList<string> Tags, string? FolderPath,
+        string? BriefPath, string? BriefText, IReadOnlyList<string> OpenTasks, IReadOnlyList<(string Date, string Text)> Notes,
+        IReadOnlyList<string> Files, bool CanUpdateBrief);
+
     /// <summary>
-    /// Projektet, samtalen hører til (step 18): navn, status, beskrivelse, tags, mappen og noterne (nyeste først), så længe der er plads.
-    /// Noterne er brugerens egne. Afsnit fra projektets mappe kommer først blandt kilderne.
+    /// Projektet, samtalen hører til (step 18 og 68): navn, status, beskrivelse, tags og mappen, projektbeskrivelsen (højst 60 % af pladsen: er den
+    /// længere, kommer starten og afsnittenes overskrifter med, og resten kan læses med read_file), de åbne opgaver, noterne (nyeste først) og filerne
+    /// (nyeste først), så længe der er plads. Som data og ikke instrukser.
     /// </summary>
-    public static string BuildProjectContext(string name, string status, string description, IReadOnlyList<string> tags, string? folderPath,
-        IReadOnlyList<(string Date, string Text)> notes, int budgetChars)
+    public static string BuildProjectContext(ProjectContextInput project, int budgetChars)
     {
         // Step 43: projektets filer slås kun op, når brugeren nævner dem, ligesom brugerens øvrige dokumenter. Står der "brug projektets filer",
         // åbner små modeller filerne med Læs dokumenter i stedet for at svare ud fra udsnittene (livetesten i step 18).
-        var text = new System.Text.StringBuilder($"Samtalen hører til brugerens projekt »{name}« ({status}). Brug projektets oplysninger og noter, når de passer til spørgsmålet.");
-        if (folderPath is not null)
+        var text = new System.Text.StringBuilder(
+            $"Samtalen hører til brugerens projekt »{project.Name}« ({project.Status}). Arbejd ud fra projektbeskrivelsen og projektets oplysninger nedenfor, " +
+            "så brugeren ikke skal begynde forfra.");
+        if (project.CanUpdateBrief && project.BriefPath is not null)
         {
-            text.Append($" Projektets filer ligger i mappen {folderPath}. Brug dem kun, når brugeren nævner dem, og udsnit fra dem står så først blandt udsnittene fra brugerens dokumenter.");
-        }
-        if (description.Length > 0)
-        {
-            text.Append("\n\nBeskrivelse: ").Append(description);
+            text.Append(" Det, I bliver enige om, skriver du i projektbeskrivelsen med update_project_brief.");
         }
 
-        if (tags.Count > 0)
+        if (project.FolderPath is not null)
         {
-            text.Append("\nTags: ").Append(string.Join(", ", tags));
+            text.Append($" Projektets filer ligger i mappen {project.FolderPath}. Brug dem kun, når brugeren nævner dem, og udsnit fra dem står så først blandt udsnittene fra brugerens dokumenter.");
         }
 
+        if (project.Description.Length > 0)
+        {
+            text.Append("\n\nBeskrivelse: ").Append(project.Description);
+        }
+
+        if (project.Tags.Count > 0)
+        {
+            text.Append("\nTags: ").Append(string.Join(", ", project.Tags));
+        }
+
+        var brief = ProjectBriefText(project.BriefText, project.BriefPath, (int)(budgetChars * BriefShareOfProjectBudget) - text.Length);
+        if (brief.Length > 0)
+        {
+            text.Append($"\n\nProjektbeskrivelsen ({project.BriefPath}):\n").Append(brief);
+        }
+
+        AppendLines(text, "\n\nÅbne opgaver:", project.OpenTasks.Select(x => "\n- " + x), budgetChars);
+        AppendLines(text, "\n\nProjektets noter, nyeste først:", project.Notes.Select(x => $"\n- ({x.Date}) {x.Text.Replace('\n', ' ')}"), budgetChars);
+        AppendLines(text, "\n\nProjektets filer, nyeste først:", project.Files.Select(x => "\n- " + x), budgetChars);
+        return text.ToString();
+    }
+
+    /// <summary>Projektbeskrivelsen inden for max tegn: hele, eller starten og overskrifterne med en henvisning til read_file. Tom uden en.</summary>
+    private static string ProjectBriefText(string? brief, string? path, int max)
+    {
+        var markdown = (brief ?? string.Empty).Replace("\r\n", "\n").Trim();
+        if (markdown.Length == 0 || max < 200)
+        {
+            return string.Empty;
+        }
+
+        if (markdown.Length <= max)
+        {
+            return markdown;
+        }
+
+        var headings = Projects.ProjectBrief.Headings(markdown);
+        var tail = $"\n…\n(Projektbeskrivelsen er længere. Afsnittene er {string.Join(", ", headings.Select(x => x.TrimStart('#', ' ')))}. Læs resten med read_file og stien {path}.)";
+        var room = Math.Max(0, max - tail.Length);
+        var cut = markdown.LastIndexOf('\n', Math.Min(room, markdown.Length - 1));
+        return markdown[..(cut > room / 2 ? cut : room)] + tail;
+    }
+
+    private static void AppendLines(System.Text.StringBuilder text, string heading, IEnumerable<string> lines, int budgetChars)
+    {
         var added = 0;
-        foreach (var (date, note) in notes)
+        foreach (var line in lines)
         {
-            var line = $"\n- ({date}) {note.Replace('\n', ' ')}";
-            if (text.Length + line.Length > budgetChars)
+            if (text.Length + line.Length + (added == 0 ? heading.Length : 0) > budgetChars)
             {
                 break;
             }
 
             if (added++ == 0)
             {
-                text.Append("\n\nProjektets noter, nyeste først:");
+                text.Append(heading);
             }
 
             text.Append(line);
         }
-
-        return text.ToString();
     }
 
     /// <summary>Plads til tidligere samtaler i prompten: 10 % af det, der er tilbage efter svaret (tegn).</summary>

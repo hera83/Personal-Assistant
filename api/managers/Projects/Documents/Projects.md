@@ -1,6 +1,6 @@
 # Projects (manager)
 
-**Formål:** projekter som arbejdsrum (step 18): projektet med mappen **Projekter/<navn>**, noterne, samtalerne og møderne, der er knyttet til det, opgaverne (projektets egne og dem fra projektets møder), leverancerne fra projektets møder og samtaler, **Overblik** og opslagene bag værktøjerne **Find projekt**, **Knyt til projekt** og **Opret opgave**.
+**Formål:** projekter som arbejdsrum (step 18): projektet med mappen **Projekter/<navn>**, noterne, samtalerne og møderne, der er knyttet til det, opgaverne (projektets egne og dem fra projektets møder), leverancerne fra projektets møder og samtaler, **Overblik** og opslagene bag værktøjerne **Find projekt**, **Knyt til projekt**, **Opret opgave**, **Åbn projekt**, **Opret projekt** og **Opdatér projektbeskrivelsen** (step 68).
 **Brug det når:** opgaven handler om at oprette, vise, rette eller slette projekter, knytte en samtale eller et møde til et projekt eller oprette en opgave i et projekt.
 **Brug det ikke til:** projektets kontekst og projekt-RAG i en samtale (det er `managers/Conversations/`, `ConversationManager.Projects.cs`, fordi managers ikke kalder hinanden) eller at rette, krydse af og slette opgaver (det er `managers/MeetingReports/`, som gælder alle opgaver).
 **Bruger:** `IProjectRepository`, `IConversationRepository`, `IMeetingRepository`, `ITaskItemRepository`, `IDeliverableRepository`, `IDocumentFolderRepository`, `IDocumentFileRepository` og `TimeProvider`.
@@ -20,6 +20,10 @@
 | `FindAsync(Guid userId, string? query, int take)` | **Find projekt**: projekter, hvor alle ordene står i navnet, beskrivelsen eller et tag, aktive først. Uden ord alle projekterne. |
 | `ResolveAsync(Guid userId, string projectIdOrName)` | Projektet ud fra id'et eller navnet, som modellen skriver det: samme navn uden forskel på store og små bogstaver, ellers det eneste projekt med teksten i navnet, ellers `null`. |
 | `ProjectOfAsync(Guid userId, Guid? conversationId, Guid? meetingId)` | Projektet, en samtale eller et møde hører til, eller `null`. |
+| `ResolveNameAsync(Guid userId, string name)` | Projektet ud fra navnet, som brugeren sagde det (step 68, `ProjectNames.Resolve`): `Project` med `Exact` eller `Sure`, ellers højst 5 `Suggestions`. |
+| `OpenAsync(Guid userId, Guid projectId, Guid? conversationId)` | Åbner projektet (step 68): knytter samtalen til det (`Linked`, når den ikke var det) og giver projektets materiale (`ProjectMaterial.LoadAsync`). `NotFound` for et projekt eller en samtale, der ikke findes. |
+| `CreateAndOpenAsync(Guid userId, Guid? conversationId, string name, string? description)` | Opretter projektet (som `CreateAsync`, status aktivt) og åbner det. Samme udfald som `CreateAsync`. |
+| `UpdateBriefAsync(Guid userId, Guid projectId, string section, string text, bool replace)` | Tilføjer punkter til et afsnit i projektbeskrivelsen (`ProjectBrief.Add`, uden dubletter) eller skriver afsnittet om (`ProjectBrief.Replace`) og gemmer en ny version, når teksten er ændret (`Changed`). `Invalid` på `section` (et afsnit, der ikke findes, med afsnittenes navne) eller `text` (tom eller over `MaxBriefTextLength` = 8000 tegn) og `NotFound` (også uden mappe). |
 
 ## Projektbeskrivelsen (step 66)
 | Hjælper | Beskrivelse |
@@ -32,7 +36,15 @@
 | `ProjectBriefFiles.EnsureAsync(userId, project, …)` | Projektbeskrivelsens fil: den med `BriefFileId`, ellers en fil med navnet i mappen, ellers en ny. `null` uden mappe. |
 | `ProjectBriefFiles.FindAsync` / `ReadAsync` / `SaveAsync` | Find uden at oprette, læs teksten og gem ny tekst som en ny version med kilden `Assistant`. |
 
+## Projekter i assistenten (step 68)
+| Hjælper | Beskrivelse |
+|---|---|
+| `ProjectNames.Resolve(projects, query)` | Projektet ud fra navnet med reglerne fra dokumenternes navne (`DocumentNameMatcher`): det samme navn uden forskel på store og små bogstaver, mellemrum og tegn (`Exact`), et navn, der sikkert ligner (`Sure`: mindst `SureScore` og `SureGap` foran det næste), ellers højst 5 forslag med mindst `SimilarScore`. Teksten og dens begyndelser prøves, så "Kundeportal og fortæl mig status" finder Kundeportal. Ved lige score først de aktive og de senest rettede. Et tal i navnet skal også stå i teksten, før navnet er sikkert (»Budget 2027« giver »Budget 2026« som forslag). |
+| `ProjectNames.Question(suggestions)` | "Mente du projektet »A« eller »B«?" (højst 3 navne). `ProjectRequest.SuggestedNames` i samtalen læser det igen. |
+| `ProjectMaterial.LoadAsync(userId, project, …)` | Det, assistenten arbejder ud fra: projektbeskrivelsen (oprettet, hvis den mangler) med teksten, de åbne opgaver (projektets egne og fra projektets møder, ikke forslag, der ikke er bekræftet, med frist først), noterne (nyeste først), mappens sti og filerne i mappen med undermapper (højst 50, nyeste først). Bruges af `OpenAsync` og af samtalens kontekst (`managers.md` regel 6). |
+
 ## Faldgruber
+- `UpdateBriefAsync` skriver kun i ét afsnit ad gangen, så brugerens egne afsnit og rettelser bliver. Et punkt, der allerede står der, tilføjes ikke igen, og uden ændringer gemmes ingen ny version.
 - Projektbeskrivelsen kendes på sit id og ikke sit navn. En fil i papirkurven eller flyttet ud af projektets mappe giver en ny fil, næste gang projektet bruges.
 - Ingen transaktioner på tværs af repositories: mappen oprettes, før projektet gemmes, og lægges i papirkurven, før projektet slettes, så en handling, der stopper midt i, kan gentages.
 - Navnet er også mappens navn, så det tjekkes med `DocumentNames.Validate` (ingen `/` og `\`, ikke `.` eller `..`).

@@ -113,12 +113,16 @@ public partial class ConversationManager
         var history = await conversations.GetMessagesAsync(userId, conversation.Id, cancellationToken);
 
         // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
-        var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, cancellationToken);
+        var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, available, cancellationToken);
 
         // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
         // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
         var documentTask = await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
             selection.ContextLength, cancellationToken);
+
+        // Projekter (step 68): beder beskeden om at arbejde på et projekt, kalder samtalen selv open_project (eller create_project efter et ja),
+        // før modellen svarer, eller svaret er et fast spørgsmål (flere projekter ligner, eller intet hedder det). Kun med Åbn projekt.
+        var projectRequest = await ProjectRequestPlanAsync(userId, text, PreviousAssistantText(history, userMessage.Id), available, cancellationToken);
 
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
@@ -194,7 +198,10 @@ public partial class ConversationManager
         try
         {
             // Vurderingen (step 40): svar, spørg eller arbejd. Fejl fra serveren går videre og gemmer svaret som fejlet, som i et almindeligt svar.
-            var plan = await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask, cancellationToken);
+            // En besked om et projekt springer vurderingen over (step 68): koden ved allerede, hvad der skal ske.
+            var plan = projectRequest.IsRequest
+                ? new AgentPlan(projectRequest.Reply is null ? AgentRoute.Work : AgentRoute.Ask, projectRequest.Reply ?? string.Empty, ExpectsCall: false)
+                : await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
@@ -207,10 +214,18 @@ public partial class ConversationManager
             {
                 run.NoTools = plan.Route == AgentRoute.Answer;
                 run.ExpectsCall = plan.Route == AgentRoute.Work && plan.ExpectsCall;
-                run.ExpectedCallNudge = documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
-                run.ReadsAloud = documentTask.ReadAloud;
-                run.ReadAloudPath = documentTask.ReadAloudPath;
-                run.NamesDocument = documentTask.MentionsDocuments;
+                if (projectRequest.Call is { } forced)
+                {
+                    // Brugeren bad om et projekt (step 68): samtalen åbner det selv, og dokumentopgavernes skub og sidste udveje gælder ikke.
+                    run.ForcedCalls.Add(forced);
+                }
+                else
+                {
+                    run.ExpectedCallNudge = documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
+                    run.ReadsAloud = documentTask.ReadAloud;
+                    run.ReadAloudPath = documentTask.ReadAloudPath;
+                    run.NamesDocument = documentTask.MentionsDocuments;
+                }
                 await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
                 {
                     yield return answerEvent;

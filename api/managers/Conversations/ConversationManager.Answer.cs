@@ -34,6 +34,12 @@ public partial class ConversationManager
         /// <summary>Samtalens projekt, som siden kender det (step 67). Skifter et funktionskald det, får siden conversation_project.</summary>
         public Guid? ProjectId { get; set; }
 
+        /// <summary>
+        /// Kald, samtalen selv laver, før modellen svarer (step 68: open_project og create_project, når brugeren beder om et projekt). De går
+        /// gennem de samme tilladelser og den samme bekræftelse som modellens egne kald, og modellen ser kaldet og resultatet.
+        /// </summary>
+        public List<AiToolCallDto> ForcedCalls { get; } = [];
+
         /// <summary>Ingen værktøjer i dette svar (vurderingen sagde answer, step 40). Svaret streames.</summary>
         public bool NoTools { get; set; }
 
@@ -129,6 +135,18 @@ public partial class ConversationManager
 
         // Et sidste kald uden værktøjer (step 39), når modellen har brugt værktøjer, men ikke selv giver et svar efter skubbene.
         var finalRound = false;
+
+        // Kald, samtalen selv laver, før modellen svarer (step 68). Modellen ser dem som sine egne og svarer ud fra resultatet.
+        if (run.ForcedCalls.Count > 0)
+        {
+            List<AiToolCallDto> forced = [.. run.ForcedCalls];
+            run.ForcedCalls.Clear();
+            messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = string.Empty, ToolCalls = forced });
+            await foreach (var callEvent in RunCallsAsync(run, forced, cancellationToken))
+            {
+                yield return callEvent;
+            }
+        }
 
         // Når loftet er nået, får modellen ingen værktøjer og skal svare med det, den har. Et skub koster en runde, men ikke et kald, og det
         // sidste kald uden værktøjer er den ene ekstra runde.
@@ -384,23 +402,36 @@ public partial class ConversationManager
             }
 
             messages.Add(new AiChatMessageDto { Role = ConversationRoles.Assistant, Content = string.Empty, ToolCalls = requested });
-            foreach (var toolCall in requested)
+            await foreach (var callEvent in RunCallsAsync(run, requested, cancellationToken))
             {
-                var record = await NewRecordAsync(toolCall, cancellationToken);
-                yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = record };
-
-                var result = run.Records.Count < settings.MaxCallsPerAnswer
-                    ? await ExecuteToolCallAsync(run.Call, toolCall, record, cancellationToken)
-                    : Refuse(record, "Loftet for værktøjskald i et svar er nået. Svar med det, du har.");
-                run.Records.Add(record);
-                yield return new ConversationEventDto { Kind = ConversationEventKind.ToolResult, AssistantMessageId = run.AnswerId, ToolCall = record };
-                if (await ProjectChangeAsync(run, record, cancellationToken) is { } projectChanged)
-                {
-                    yield return projectChanged;
-                }
-
-                messages.Add(new AiChatMessageDto { Role = "tool", Content = result, ToolCallId = record.CallId, ToolName = record.Name });
+                yield return callEvent;
             }
+        }
+    }
+
+    /// <summary>
+    /// Kører kaldene i en runde (eller dem, samtalen selv laver, step 68) med tilladelser og bekræftelse og lægger resultaterne til beskederne.
+    /// Skifter et kald samtalens projekt, kommer ProjectChanged lige efter resultatet (step 67).
+    /// </summary>
+    private async IAsyncEnumerable<ConversationEventDto> RunCallsAsync(AnswerRun run, List<AiToolCallDto> calls,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (var toolCall in calls)
+        {
+            var record = await NewRecordAsync(toolCall, cancellationToken);
+            yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = record };
+
+            var result = run.Records.Count < run.Call.Settings.MaxCallsPerAnswer
+                ? await ExecuteToolCallAsync(run.Call, toolCall, record, cancellationToken)
+                : Refuse(record, "Loftet for værktøjskald i et svar er nået. Svar med det, du har.");
+            run.Records.Add(record);
+            yield return new ConversationEventDto { Kind = ConversationEventKind.ToolResult, AssistantMessageId = run.AnswerId, ToolCall = record };
+            if (await ProjectChangeAsync(run, record, cancellationToken) is { } projectChanged)
+            {
+                yield return projectChanged;
+            }
+
+            run.Messages.Add(new AiChatMessageDto { Role = "tool", Content = result, ToolCallId = record.CallId, ToolName = record.Name });
         }
     }
 }

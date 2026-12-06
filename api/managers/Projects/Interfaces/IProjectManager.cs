@@ -42,4 +42,24 @@ public interface IProjectManager
 
     /// <summary>Projektet, samtalen eller mødet hører til, eller null (værktøjerne).</summary>
     Task<ProjectDto?> ProjectOfAsync(Guid userId, Guid? conversationId, Guid? meetingId, CancellationToken cancellationToken = default);
+
+    /// <summary>Projektet ud fra navnet, som brugeren sagde det (step 68): det samme navn, et, der sikkert ligner, eller forslag (ProjectNames).</summary>
+    Task<ProjectNameResolutionDto> ResolveNameAsync(Guid userId, string name, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Åbner projektet (step 68): knytter samtalen til det (når den er givet) og giver projektbeskrivelsen, de åbne opgaver, noterne og filerne.
+    /// NotFound, når projektet eller samtalen ikke findes.
+    /// </summary>
+    Task<ProjectOpenResultDto> OpenAsync(Guid userId, Guid projectId, Guid? conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Opretter projektet med mappe og projektbeskrivelse og åbner det (step 68). Samme udfald som CreateAsync.</summary>
+    Task<ProjectOpenResultDto> CreateAndOpenAsync(Guid userId, Guid? conversationId, string name, string? description,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tilføjer punkter til et afsnit i projektbeskrivelsen eller skriver afsnittet om (step 68). Den gamle tekst bliver en version.
+    /// Invalid for et afsnit, der ikke findes, eller en tekst, der er tom eller for lang.
+    /// </summary>
+    Task<ProjectBriefUpdateResultDto> UpdateBriefAsync(Guid userId, Guid projectId, string section, string text, bool replace,
+        CancellationToken cancellationToken = default);
 }
