@@ -3,7 +3,7 @@
 **Formål:** projekter som arbejdsrum (step 18): projektet med mappen **Projekter/<navn>**, noterne, samtalerne og møderne, der er knyttet til det, opgaverne (projektets egne og dem fra projektets møder), leverancerne fra projektets møder og samtaler, **Overblik** og opslagene bag værktøjerne **Find projekt**, **Knyt til projekt**, **Opret opgave**, **Åbn projekt**, **Opret projekt** og **Opdatér projektbeskrivelsen** (step 68).
 **Brug det når:** opgaven handler om at oprette, vise, rette eller slette projekter, knytte en samtale eller et møde til et projekt eller oprette en opgave i et projekt.
 **Brug det ikke til:** projektets kontekst og projekt-RAG i en samtale (det er `managers/Conversations/`, `ConversationManager.Projects.cs`, fordi managers ikke kalder hinanden) eller at rette, krydse af og slette opgaver (det er `managers/MeetingReports/`, som gælder alle opgaver).
-**Bruger:** `IProjectRepository`, `IConversationRepository`, `IMeetingRepository`, `ITaskItemRepository`, `IDeliverableRepository`, `IDocumentFolderRepository`, `IDocumentFileRepository` og `TimeProvider`.
+**Bruger:** `IProjectRepository`, `IConversationRepository`, `IMeetingRepository`, `ITaskItemRepository`, `IDeliverableRepository`, `IDocumentFolderRepository`, `IDocumentFileRepository`, `TimeProvider` og til baggrundsjobbet (step 70) `IModelRoleRepository`, `IAiServerModelRepository`, `AiAdapterFactory`, `IConfiguration` og `ILogger<ProjectManager>`.
 
 ## Metoder
 | Metode | Beskrivelse |
@@ -27,6 +27,7 @@
 | `TargetAsync(Guid userId, string? project, Guid? conversationId, Guid? meetingId)` | Projektet til et værktøj (step 69): tomt `project` giver samtalens eller mødets projekt, et id giver projektet med id'et, og et navn slås op med `ProjectNames.Resolve` (et sikkert navn med `MatchedFrom`, så værktøjet beder modellen sige navnet). Flere, der ligner, giver `Error` med spørgsmålet til brugeren, et navn, som kun ét projekt indeholder, giver det projekt, og ellers står brugerens projekter (højst 20) i `Error`. |
 | `GetContentAsync(Guid userId, Guid projectId, int maxFiles)` | **Vis projekt** (step 69): projektet, projektbeskrivelsen, noterne (nyeste først), opgaverne (projektets egne og fra projektets møder, ikke forslag), filerne i mappen med undermapper (højst `maxFiles`, nyeste først, og antallet), møderne, leverancerne, antallet af samtaler og mødernes titler. `null`, når projektet ikke findes. |
 | `ReadingScopeAsync(Guid userId, Guid conversationId)` | Oplæsningen i en samtale i et projekt (step 69): projektet, projektbeskrivelsen (oprettet, hvis den mangler) og mappens id'er med undermapper, hvor et navn findes først. `null`, når samtalen ikke hører til et projekt. |
+| `ProcessNextBriefAsync()` | Baggrundsjobbet (step 70, `ProjectBriefWorker`), på tværs af brugere: tager én samtale i et projekt, der har stået stille i `Projects:BriefIdleMinutes` med beskeder efter `BriefProcessedAt`, skriver de nye punkter i projektbeskrivelsen og markerer samtalen. `false`, når der ingen er, eller rollen **Hukommelse** mangler eller er slået fra. Fejl fra modellen går til jobbet, og samtalen er ikke markeret. |
 
 ## Projektbeskrivelsen (step 66)
 | Hjælper | Beskrivelse |
@@ -48,7 +49,16 @@
 | `ProjectMaterial.FilesAsync(userId, project, folders, files, take)` | Filerne i projektets mappe med undermapper (step 69): mappens id'er (`FolderIds`), stien, de nyeste `take` filer med stier og det samlede antal. Tom, når projektet ikke har en mappe, eller mappen er en rod. |
 | `ProjectMaterial.IsTask(task)` | Er opgaven en rigtig opgave (ikke et forslag fra et møde, der ikke er bekræftet)? |
 
+## Projektbeskrivelsen bygges op (step 70)
+| Hjælper | Beskrivelse |
+|---|---|
+| `ProjectBriefPrompts.BuildMessages(projectName, brief, messages, contextLength)` | Instruktionen (`Instructions`: kun det nye, kun afsnittene i skabelonen, korte punkter og et fast JSON-format) og en brugerbesked med projektets navn, projektbeskrivelsen (højst 40 % af budgettet, ellers starten og en note) og de nye beskeder (`MemoryPrompts.BuildTranscript`, de nyeste inden for budgettet). |
+| `ProjectBriefPrompts.Schema` | JSON-skemaet til Ollamas `format`: `punkter` med højst 10 punkter, `afsnit` fra `ProjectBrief.Sections` og `tekst` på højst 500 tegn. |
+| `ProjectBriefPrompts.Parse(answer)` | Punkterne fra svaret: et objekt med `punkter` (også `items`, `points`), en liste eller ét punkt, også i en kodeblok. Afsnittet læses med `ProjectBrief.SectionName`, så engelske og bøjede navne virker. Ukendte afsnit, tomme punkter, "Intet endnu." og punkter over 500 tegn springes over. En tom liste, når svaret ikke kan læses. |
+
 ## Faldgruber
+- Baggrundsjobbet læser projektbeskrivelsen igen efter kaldet til modellen og tilføjer punkterne til den nyeste tekst, så en rettelse fra brugeren eller assistenten imens ikke går tabt. Uden ændringer gemmes ingen ny version.
+- `BriefProcessedAt` står på samtalens række i `ConversationProjects`, så en samtale, der flyttes til et andet projekt, læses forfra for det nye projekt, og en samtale, der fjernes fra projektet, glemmes.
 - `UpdateBriefAsync` skriver kun i ét afsnit ad gangen, så brugerens egne afsnit og rettelser bliver. Et punkt, der allerede står der, tilføjes ikke igen, og uden ændringer gemmes ingen ny version.
 - Projektbeskrivelsen kendes på sit id og ikke sit navn. En fil i papirkurven eller flyttet ud af projektets mappe giver en ny fil, næste gang projektet bruges.
 - Ingen transaktioner på tværs af repositories: mappen oprettes, før projektet gemmes, og lægges i papirkurven, før projektet slettes, så en handling, der stopper midt i, kan gentages.

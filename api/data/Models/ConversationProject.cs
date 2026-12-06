@@ -9,4 +9,10 @@ public class ConversationProject : EntityBase
 {
     public Guid ConversationId { get; set; }
     public Guid ProjectId { get; set; }
+
+    /// <summary>
+    /// Den nyeste besked, baggrundsjobbet har lagt i projektbeskrivelsen (step 70), eller null. Kun beskederne efter bruges næste gang.
+    /// Et nyt projekt giver en ny række, så samtalen læses forfra til det nye projekt.
+    /// </summary>
+    public DateTime? BriefProcessedAt { get; set; }
 }

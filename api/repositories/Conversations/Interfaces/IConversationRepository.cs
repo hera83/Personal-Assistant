@@ -82,6 +82,15 @@ public interface IConversationRepository
     /// </summary>
     Task<bool> SetProcessedAsync(Guid userId, Guid id, string? summary, DateTime processedAt, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Samtaler i et projekt, der gemmes (ikke midlertidige), med beskeder efter BriefProcessedAt, og som har stået stille siden idleBefore,
+    /// den, der har ventet længst, først (step 70, på tværs af brugere).
+    /// </summary>
+    Task<List<PendingProjectBriefDto>> GetPendingBriefsAsync(DateTime idleBefore, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>Husker den nyeste besked, baggrundsjobbet har set i samtalen til projektet. false, når samtalen ikke længere hører til projektet.</summary>
+    Task<bool> SetBriefProcessedAsync(Guid userId, Guid id, Guid projectId, DateTime processedAt, CancellationToken cancellationToken = default);
+
     /// <summary>Baggrundsjobbet: sletter midlertidige samtaler, hvis seneste besked er ældre end before. Returnerer antallet.</summary>
     Task<int> DeleteTemporaryBeforeAsync(DateTime before, CancellationToken cancellationToken = default);
 }

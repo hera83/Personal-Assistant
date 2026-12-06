@@ -344,6 +344,28 @@ public class ConversationRepository(ApiDbContext dbContext) : IConversationRepos
         return rows > 0;
     }
 
+    public Task<List<PendingProjectBriefDto>> GetPendingBriefsAsync(DateTime idleBefore, int take, CancellationToken cancellationToken = default) =>
+        dbContext.ConversationProjects.AsNoTracking()
+            .Join(dbContext.Conversations, link => link.ConversationId, conversation => conversation.Id, (link, conversation) => new { link, conversation })
+            .Where(x => !x.conversation.IsTemporary && x.conversation.LastMessageAt != null && x.conversation.LastMessageAt < idleBefore &&
+                        (x.link.BriefProcessedAt == null || x.link.BriefProcessedAt < x.conversation.LastMessageAt))
+            .OrderBy(x => x.conversation.LastMessageAt)
+            .Take(take)
+            .Select(x => new PendingProjectBriefDto
+            {
+                ConversationId = x.conversation.Id,
+                UserId = x.conversation.UserId,
+                ProjectId = x.link.ProjectId,
+                LastMessageAt = x.conversation.LastMessageAt!.Value,
+                BriefProcessedAt = x.link.BriefProcessedAt
+            })
+            .ToListAsync(cancellationToken);
+
+    public async Task<bool> SetBriefProcessedAsync(Guid userId, Guid id, Guid projectId, DateTime processedAt, CancellationToken cancellationToken = default) =>
+        await dbContext.ConversationProjects
+            .Where(x => x.ConversationId == id && x.ProjectId == projectId && dbContext.Conversations.Any(c => c.Id == id && c.UserId == userId))
+            .ExecuteUpdateAsync(x => x.SetProperty(link => link.BriefProcessedAt, processedAt), cancellationToken) > 0;
+
     public async Task<int> DeleteTemporaryBeforeAsync(DateTime before, CancellationToken cancellationToken = default)
     {
         var ids = await dbContext.Conversations.AsNoTracking()

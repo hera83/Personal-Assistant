@@ -80,4 +80,11 @@ public interface IProjectManager
     /// når samtalen ikke hører til et projekt.
     /// </summary>
     Task<ProjectReadingScopeDto?> ReadingScopeAsync(Guid userId, Guid conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Baggrundsjobbet (step 70, på tværs af brugere): én samtale i et projekt, der har stået stille i Projects:BriefIdleMinutes. Rollen Hukommelse
+    /// læser projektbeskrivelsen og de nye beskeder, og punkterne lægges i afsnittene uden dubletter. false, når der ikke er noget at gøre, eller
+    /// rollen mangler.
+    /// </summary>
+    Task<bool> ProcessNextBriefAsync(CancellationToken cancellationToken = default);
 }

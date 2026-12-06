@@ -491,6 +491,7 @@ builder.Services.AddHostedService<MailWorker>();
 builder.Services.AddHostedService<EmbeddingWorker>();
 builder.Services.AddHostedService<WorkspaceCleanupWorker>();
 builder.Services.AddHostedService<DocumentMarkdownMigrationWorker>();
+builder.Services.AddHostedService<ProjectBriefWorker>();
 
 var app = builder.Build();
 

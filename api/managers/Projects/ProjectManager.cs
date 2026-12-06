@@ -1,14 +1,17 @@
 using api.Data.Models;
+using api.Infrastructure.AiAdapters;
 using api.Managers.Documents;
 using api.Managers.MeetingReports;
 using api.Managers.Projects.Dtos;
 using api.Managers.Projects.Interfaces;
+using api.Repositories.AiServerModels.Interfaces;
 using api.Repositories.Conversations.Interfaces;
 using api.Repositories.Deliverables.Interfaces;
 using api.Repositories.DocumentFiles.Interfaces;
 using api.Repositories.DocumentFolders;
 using api.Repositories.DocumentFolders.Interfaces;
 using api.Repositories.Meetings.Interfaces;
+using api.Repositories.ModelRoles.Interfaces;
 using api.Repositories.Projects.Dtos;
 using api.Repositories.Projects.Interfaces;
 using api.Repositories.TaskItems.Dtos;
@@ -30,7 +33,12 @@ public partial class ProjectManager(
     IDeliverableRepository deliverables,
     IDocumentFolderRepository folders,
     IDocumentFileRepository files,
-    TimeProvider time) : IProjectManager
+    TimeProvider time,
+    IModelRoleRepository modelRoles,
+    IAiServerModelRepository aiServerModels,
+    AiAdapterFactory adapters,
+    IConfiguration configuration,
+    ILogger<ProjectManager> logger) : IProjectManager
 {
     public const int MaxDescriptionLength = 2000;
     public const int MaxNoteLength = 4000;
