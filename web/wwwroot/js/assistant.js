@@ -1128,12 +1128,16 @@ function start(root) {
     attachmentList.hidden = true;
   }
 
-  // Kilderne fra dokumenterne under svaret: nummeret, som svaret henviser til, og et link til afsnittet i filen.
+  // Kilderne fra dokumenterne under svaret: nummeret, som svaret henviser til, og et link til afsnittet i filen. De er foldet sammen under
+  // "Kilder (N)" (step 72), som i views/Assistant/_Message.cshtml, så chatten er enkel.
   function showSources(container, sources) {
     if (!sources?.length) return;
+    const summary = document.createElement('summary');
+    summary.innerHTML = `<svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#book-open"></use></svg>`;
     const title = document.createElement('span');
     title.className = 'msg-sources-title';
-    title.textContent = 'Kilder';
+    title.textContent = `Kilder (${sources.length})`;
+    summary.append(title);
     const list = document.createElement('ol');
     for (const source of sources) {
       const item = document.createElement('li');
@@ -1155,7 +1159,8 @@ function start(root) {
       list.append(item);
     }
 
-    container.replaceChildren(title, list);
+    container.open = false;
+    container.replaceChildren(summary, list);
     container.hidden = false;
   }
 
@@ -1169,7 +1174,7 @@ function start(root) {
       '<span class="tool-group-text"></span></summary><div class="tool-activity"></div></details>' +
       '<div class="markdown"><div class="thinking" role="status"><span class="typing" role="img" aria-label="Assistenten tænker"><span></span><span></span><span></span></span>' +
       '<span class="thinking-text"></span></div></div>' +
-      '<div class="msg-sources" hidden></div>';
+      '<details class="msg-sources" hidden></details>';
     log.append(element);
     return {
       id: null,

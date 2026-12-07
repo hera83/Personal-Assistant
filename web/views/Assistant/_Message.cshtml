@@ -54,8 +54,9 @@
                 }
                 @if (Model.Sources.Count > 0)
                 {
-                    <div class="msg-sources">
-                        <span class="msg-sources-title">Kilder</span>
+                    @* Kilderne er foldet sammen under "Kilder (N)" (step 72), så chatten er enkel. js/assistant.js bygger samme opbygning for nye svar. *@
+                    <details class="msg-sources">
+                        <summary><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#book-open"></use></svg><span class="msg-sources-title">Kilder (@Model.Sources.Count)</span></summary>
                         <ol>
                             @foreach (var source in Model.Sources)
                             {
@@ -68,7 +69,7 @@
                                 </li>
                             }
                         </ol>
-                    </div>
+                    </details>
                 }
             </div>
         }
