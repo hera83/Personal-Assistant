@@ -104,6 +104,9 @@ public static class PersonTexts
         };
     }
 
+    /// <summary>Relationen set fra brugeren med "din" eller "dit" foran: "din datter", "dit barn", "din nabo" (step 75).</summary>
+    public static string WithYour(string word) => (word is "barn" or "barnebarn" ? "dit " : "din ") + word;
+
     /// <summary>Teksten med ét mellemrum mellem ordene og uden mellemrum i enderne.</summary>
     public static string Clean(string? text) =>
         string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

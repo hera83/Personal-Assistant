@@ -31,9 +31,12 @@ public partial class ConversationManager
 
     private static readonly string[] MemoryToolNames = [RememberTool.ToolName, MemorySearchTool.ToolName, ConversationSearchTool.ToolName];
 
-    /// <summary>Værktøjer, der er slået fra med brugerens indstillinger: alle hukommelsens uden Læring og hukommelse, søgning i samtaler uden historik.</summary>
+    /// <summary>
+    /// Værktøjer, der er slået fra med brugerens indstillinger: alle hukommelsens og personregistrets (step 75) uden Læring og hukommelse, søgning i
+    /// samtaler uden historik.
+    /// </summary>
     private static HashSet<string> HiddenTools(UserSettingDto settings) =>
-        !settings.LearningAndMemory ? [.. MemoryToolNames]
+        !settings.LearningAndMemory ? [.. MemoryToolNames, .. PeopleToolNames]
         : !settings.SaveConversationHistory ? [ConversationSearchTool.ToolName]
         : [];
 

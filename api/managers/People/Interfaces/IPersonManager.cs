@@ -34,6 +34,18 @@ public interface IPersonManager
 
     Task<bool> DeleteRelationAsync(Guid userId, Guid personId, Guid relationId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Find person (step 75): personerne, query passer til (navne, også dem der ligner, relationsord som "datter", brugeren selv og ord i
+    /// oplysningerne), med de oplysninger, der passer, først. En tom query giver alle personerne uden oplysninger. Højst maxResults (1-20).
+    /// </summary>
+    Task<List<PersonFoundDto>> FindAsync(Guid userId, string? query, int maxResults, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Én person til Vis person og Tilføj oplysning om person (step 75) ud fra id'et, "mig", navnet, fornavnet eller et kaldenavn, et relationsord
+    /// ("min datter") eller et navn, der sikkert ligner. Ellers en fejl til modellen med de navne, der ligner, eller hvad den kan gøre.
+    /// </summary>
+    Task<PersonLookupDto> LookUpAsync(Guid userId, string? person, CancellationToken cancellationToken = default);
+
     /// <summary>Sletter hele registret (Privatliv og data) og returnerer antallet af personer.</summary>
     Task<int> DeleteAllAsync(Guid userId, CancellationToken cancellationToken = default);
 }

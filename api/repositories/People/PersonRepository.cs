@@ -46,14 +46,14 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
     public Task<List<PersonFactDto>> GetFactsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default) =>
         dbContext.PersonFacts.AsNoTracking()
             .Where(x => x.UserId == userId && x.PersonId == personId)
-            .OrderBy(x => x.CreatedAt)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .Select(PersonMapper.ToFactDtoExpression)
             .ToListAsync(cancellationToken);
 
     public Task<List<PersonRelationDto>> GetRelationsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default) =>
         dbContext.PersonRelations.AsNoTracking()
             .Where(x => x.UserId == userId && (x.PersonId == personId || x.RelatedPersonId == personId))
-            .OrderBy(x => x.CreatedAt)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .Select(PersonMapper.ToRelationDtoExpression)
             .ToListAsync(cancellationToken);
 
@@ -68,12 +68,12 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
                 .ToListAsync(cancellationToken),
             Facts = await dbContext.PersonFacts.AsNoTracking()
                 .Where(x => x.UserId == userId)
-                .OrderBy(x => x.CreatedAt)
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
                 .Select(PersonMapper.ToFactDtoExpression)
                 .ToListAsync(cancellationToken),
             Relations = await dbContext.PersonRelations.AsNoTracking()
                 .Where(x => x.UserId == userId)
-                .OrderBy(x => x.CreatedAt)
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
                 .Select(PersonMapper.ToRelationDtoExpression)
                 .ToListAsync(cancellationToken)
         };
@@ -104,9 +104,12 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
 
         var entity = dto.Person.ToEntity(userId);
         dbContext.People.Add(entity);
-        foreach (var text in dto.Facts)
+
+        // Oplysningerne får samme CreatedAt. Sorterede id'er (UUIDv7) holder dem i den rækkefølge, de blev skrevet (CreatedAt og så Id).
+        var factIds = dto.Facts.Select(_ => Guid.CreateVersion7()).Order().ToList();
+        for (var i = 0; i < dto.Facts.Count; i++)
         {
-            dbContext.PersonFacts.Add(new PersonFact { UserId = userId, PersonId = entity.Id, Text = text, Source = dto.FactSource });
+            dbContext.PersonFacts.Add(new PersonFact { Id = factIds[i], UserId = userId, PersonId = entity.Id, Text = dto.Facts[i], Source = dto.FactSource });
         }
 
         if (dto.RelationToSelf is not null && self is not null)

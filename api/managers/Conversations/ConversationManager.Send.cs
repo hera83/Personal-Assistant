@@ -7,6 +7,7 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
+using api.Tools.PeopleReading;
 using api.Tools;
 
 namespace api.Managers.Conversations;
@@ -147,6 +148,9 @@ public partial class ConversationManager
         // om en oplæsning ind, og en opgave om at gemme en indkøbsliste fik en anden samtales opgave med, som modellen gik i gang med.
         var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector,
             !documentTask.IsTask && !SmallTalk.IsShortReply(text, PreviousAssistantText(history, userMessage.Id)), cancellationToken);
+        // Personregistret (step 75): linjen om brugeren og kun de personer, beskeden (eller med "hun" og "han" den forrige besked) handler om.
+        var peopleContext = await PeopleContextAsync(userId, text, PreviousUserText(history, userMessage.Id), assistantSettings, selection.ContextLength,
+            available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
         // Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter (tidspunktet,
         // hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
         var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
@@ -154,7 +158,7 @@ public partial class ConversationManager
             spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory);
         // Værktøjskald fra tidligere svar (step 36): modellen ved ellers ikke, hvad den har kaldt og fået at vide.
         var toolHistory = available.Count > 0 ? ToolHistoryContext(history, selection.ContextLength) : string.Empty;
-        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, project.Text, documents.Text, documentTask.Text, toolHistory]);
+        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext, project.Text, documents.Text, documentTask.Text, toolHistory]);
 
         var hasExternalContent = conversation.HasExternalContent;
         if (documents.HasExternalContent && !hasExternalContent)

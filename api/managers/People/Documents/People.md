@@ -19,6 +19,8 @@
 | `AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label)` | "Den anden er `type` for personen", fx at Jonas er Sofies far (`Parent`). Gemmes som "Jonas er forælder til Sofie" og returneres set fra personen. `Invalid` for en relation til sig selv og Other uden betegnelse, `NotFound`, når en af dem ikke er brugerens, og `Conflict`, når parret har en relation. |
 | `DeleteRelationAsync(Guid userId, Guid personId, Guid relationId)` | Sletter en af personens relationer. |
 | `DeleteAllAsync(Guid userId)` | Sletter hele registret (**Privatliv og data**). |
+| `FindAsync(Guid userId, string? query, int maxResults)` | **Find person** (step 75): personerne, `query` passer til, bedst først. Navne, kaldenavne, relationsord ("datter" betyder "min datter") og brugeren selv (`PersonMentions`) vægter mest, så navne, der ligner (`DocumentNameMatcher`), og så ord i oplysningerne. Hver person har alder, det den er for brugeren og højst 10 oplysninger, dem, der passer, først. En tom `query` giver alle uden oplysninger. Højst 20. |
+| `LookUpAsync(Guid userId, string? person)` | Én person til **Vis person** og **Tilføj oplysning om person** (step 75) ud fra id'et, "mig", navnet, fornavnet eller et kaldenavn (uden forskel på store og små bogstaver og tegn), et relationsord ("min datter") eller et navn, der sikkert ligner (`MatchedFrom` er det, modellen skrev). Flere, der passer, og intet, der passer, giver en fejl til modellen med navnene og id'erne, eller hvad den kan gøre (`find_people`, `create_person`). |
 
 ## `PersonTexts`
 | Metode | Beskrivelse |
@@ -29,7 +31,18 @@
 | `Today(utcNow, zone)` og `Age(birthDate, today)` | Dagen i dansk tid og alderen i hele år. Født 29. februar har fødselsdag 28. februar i andre år. |
 | `View(relation, fromPersonId, people)` | En gemt relation set fra en person: den anden, ordet og sætningen ("Jonas er Sofies far"). Other set fra den anden side har intet ord, og sætningen er den gemte. |
 | `Clean(text)` | Ét mellemrum mellem ordene. |
+| `WithYour(word)` | "din datter", "dit barn" (step 75). |
+
+## `PersonMentions` og `PersonRelationWords` (step 75)
+| Metode | Beskrivelse |
+|---|---|
+| `PersonMentions.Find(register, text, previousText)` | De personer, en besked handler om (højst 6, aldrig brugeren selv), om den handler om brugeren (`AboutSelf`), og om personerne kom fra den forrige besked (`FollowUp`). Navne og kaldenavne (sidste ord også i genitiv, navne på højst 3 bogstaver kun med stort), relationsord efter "min", "mit", "mine" eller "vores" med højst to ord imellem ("min ældste datter"), men ikke efter "din", "hans" … eller et ord i genitiv ("min datters veninde" er ikke min veninde), "børnene", "ungerne" og "familien" uden "min", brugeren selv ("mig selv", "hvem er jeg", "min alder" og brugerens navn) og ord på mindst 5 bogstaver fra oplysningerne (et ord, der passer til over 6 personer, springes over). Uden fund og med "hun", "han", "de" … eller "og" først: den forrige besked. |
+| `PersonMentions.RelationsToSelf(register)` | Relationerne til brugeren set fra brugeren. |
+| `PersonMentions.ContentWords(text)` og `SameWord(a, b)` | Ordene uden fyldord, og om to ord er det samme (samme ord, eller det korteste på mindst 5 bogstaver er starten af det længste). |
+| `PersonRelationWords.Get(word)` og `GetWithGenitive(word, out form)` | Relationstyperne og kønnet for et ord (datter, døtre, søn, børn, kone, mand, kæreste, mor, far, forældre, søster, bror, søskende, barnebarn, bedstemor, farmor, mormor, bedstefar, ven, veninde, kollega, familie …). |
+| `PersonRelationWords.Parse(text)` | Et relationsord som "min datter" eller "nabo" til type, køn og betegnelse (et ukendt ord bliver `Other` med ordet som betegnelse). Bruges af **Opret person**. |
 
 ## Faldgruber
 - Relationen gemmes fra den anden persons side ("den anden er `type` for personen"), så `AddRelationAsync` byder på samme ord som siden viser. Vend den aldrig selv: brug `PersonTexts.View`.
 - **Læring og hukommelse** slået fra skjuler ikke registret. Det betyder kun, at assistenten ikke bruger det (step 75).
+- Oplysninger, der oprettes sammen med personen, har samme `CreatedAt`. Repositoriet giver dem sorterede id'er og sorterer på `CreatedAt` og så `Id`, så de står i den rækkefølge, de blev skrevet (step 75).

@@ -11,7 +11,7 @@ namespace api.Managers.People;
 /// Personregistret (step 73). Brugeren fodrer det med personer, oplysninger og relationer, og assistenten slår op i det (step 75), når
 /// Læring og hukommelse er slået til. Registret kan altid ses, rettes og slettes.
 /// </summary>
-public class PersonManager(IPersonRepository people, IUserSettingRepository userSettings, TimeProvider time) : IPersonManager
+public partial class PersonManager(IPersonRepository people, IUserSettingRepository userSettings, TimeProvider time) : IPersonManager
 {
     /// <summary>Så mange personer kan en bruger have.</summary>
     public const int MaxPeople = 500;

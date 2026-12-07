@@ -34,7 +34,7 @@ public class RememberTool(IMemoryManager memory) : ITool
         AIFunctionFactory.Create(RememberAsync, "remember",
             "Saves something the user explicitly asks you to remember, so you know it in later conversations. Only use it when the user asks you to " +
             "remember something. Write the memory as one short Danish sentence addressed to the user, e.g. 'Du foretrækker korte svar.' or " +
-            "'Din datter hedder Sofie.'")
+            "'Du drikker kaffe uden mælk.' Facts about a specific person belong in the person register (add_person_fact), not here.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) =>

@@ -25,7 +25,9 @@ using api.Repositories.TranscriptSegments.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
 using api.Repositories.SpeechAbbreviations.Interfaces;
 using api.Repositories.TaskItems.Interfaces;
+using api.Repositories.People.Interfaces;
 using api.Tools;
+using api.Tools.PeopleReading;
 
 namespace api.Managers.Conversations;
 
@@ -53,6 +55,7 @@ public partial class ConversationManager(
     IProjectRepository projects,
     ITaskItemRepository taskItems,
     ISpeechAbbreviationRepository speechAbbreviations,
+    IPersonRepository people,
     ToolRegistry tools,
     AiAdapterFactory adapters,
     VoiceActivity voiceActivity,
@@ -120,8 +123,11 @@ public partial class ConversationManager(
 
         // Det, der står før brugerens besked (step 24): tidspunktet og hukommelsen, som en ny samtale ville få uden et spørgsmål
         // (præferencerne og de nyeste).
-        var memory = await MemoryContextAsync(userId, null, null, settings, role?.ContextLength ?? DefaultPreviewContextLength, null, true, cancellationToken);
-        return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory])}";
+        var contextLength = role?.ContextLength ?? DefaultPreviewContextLength;
+        var memory = await MemoryContextAsync(userId, null, null, settings, contextLength, null, true, cancellationToken);
+        // Personregistret (step 75): uden en besked kun linjen om brugeren.
+        var peopleContext = await PeopleContextAsync(userId, null, null, settings, contextLength, toolNames.Contains(PeopleReadingTool.Title), cancellationToken);
+        return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext])}";
     }
 
     /// <summary>Så længe venter opvarmningen højst på Embeddings, efter at samtalemodellen er klar (Conversations:WarmUpWaitSeconds).</summary>

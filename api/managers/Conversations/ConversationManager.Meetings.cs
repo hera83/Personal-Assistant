@@ -4,6 +4,7 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.TranscriptSegments.Dtos;
+using api.Tools.PeopleReading;
 using api.Tools;
 
 namespace api.Managers.Conversations;
@@ -61,13 +62,15 @@ public partial class ConversationManager
         var transcript = await transcriptSegments.GetForMeetingAsync(userId, meetingId, cancellationToken);
         // Uden embedding: svaret i mødet må ikke vente på rollen Embeddings (step 25).
         var memory = await MemoryContextAsync(userId, null, question, settings, selection.ContextLength, null, true, cancellationToken);
+        var peopleContext = await PeopleContextAsync(userId, question, null, settings, selection.ContextLength,
+            available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
         // Systembeskeden med mødets instrukser er den samme ved hvert svar, så serveren kan genbruge den med værktøjerne. Hukommelsen og
         // transskriptionen, der vokser under mødet, står før spørgsmålet (step 24).
         var systemPrompt = MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory);
         var meetingContext = ConversationPromptBuilder.BuildMeetingContext(meeting.Title, meeting.Participants.Select(x => x.Name).ToList(),
             transcript.Select(x => (x.StartMs, x.Speaker == TranscriptSpeaker.Assistant, x.Text)).ToList(), settings.AssistantName,
             ConversationPromptBuilder.MeetingBudgetChars(selection.ContextLength));
-        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, meetingContext]);
+        var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext, meetingContext]);
 
         var answerId = Guid.CreateVersion7();
         yield return new ConversationEventDto
