@@ -1,0 +1,257 @@
+using api.Data;
+using api.Data.Models;
+using api.Repositories.People.Dtos;
+using api.Repositories.People.Interfaces;
+using api.Repositories.People.Mappers;
+using Microsoft.EntityFrameworkCore;
+
+namespace api.Repositories.People;
+
+public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
+{
+    public async Task<List<PersonDto>> GetAllAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var people = await dbContext.People.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .OrderByDescending(x => x.IsSelf).ThenBy(x => x.Name)
+            .Select(PersonMapper.ToDtoExpression)
+            .ToListAsync(cancellationToken);
+        await FillFactCountsAsync(userId, people, cancellationToken);
+        return people;
+    }
+
+    public async Task<PersonDto?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
+    {
+        var person = await dbContext.People.AsNoTracking()
+            .Where(x => x.UserId == userId && x.Id == id)
+            .Select(PersonMapper.ToDtoExpression)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (person is not null)
+        {
+            person.FactCount = await dbContext.PersonFacts.CountAsync(x => x.UserId == userId && x.PersonId == id, cancellationToken);
+        }
+
+        return person;
+    }
+
+    public async Task<PersonDto?> GetSelfAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var id = await dbContext.People.AsNoTracking()
+            .Where(x => x.UserId == userId && x.IsSelf)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        return id is null ? null : await GetByIdAsync(userId, id.Value, cancellationToken);
+    }
+
+    public Task<List<PersonFactDto>> GetFactsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default) =>
+        dbContext.PersonFacts.AsNoTracking()
+            .Where(x => x.UserId == userId && x.PersonId == personId)
+            .OrderBy(x => x.CreatedAt)
+            .Select(PersonMapper.ToFactDtoExpression)
+            .ToListAsync(cancellationToken);
+
+    public Task<List<PersonRelationDto>> GetRelationsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default) =>
+        dbContext.PersonRelations.AsNoTracking()
+            .Where(x => x.UserId == userId && (x.PersonId == personId || x.RelatedPersonId == personId))
+            .OrderBy(x => x.CreatedAt)
+            .Select(PersonMapper.ToRelationDtoExpression)
+            .ToListAsync(cancellationToken);
+
+    public async Task<PersonRegisterDto> GetRegisterAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var register = new PersonRegisterDto
+        {
+            People = await dbContext.People.AsNoTracking()
+                .Where(x => x.UserId == userId)
+                .OrderByDescending(x => x.IsSelf).ThenBy(x => x.Name)
+                .Select(PersonMapper.ToDtoExpression)
+                .ToListAsync(cancellationToken),
+            Facts = await dbContext.PersonFacts.AsNoTracking()
+                .Where(x => x.UserId == userId)
+                .OrderBy(x => x.CreatedAt)
+                .Select(PersonMapper.ToFactDtoExpression)
+                .ToListAsync(cancellationToken),
+            Relations = await dbContext.PersonRelations.AsNoTracking()
+                .Where(x => x.UserId == userId)
+                .OrderBy(x => x.CreatedAt)
+                .Select(PersonMapper.ToRelationDtoExpression)
+                .ToListAsync(cancellationToken)
+        };
+
+        var counts = register.Facts.GroupBy(x => x.PersonId).ToDictionary(x => x.Key, x => x.Count());
+        foreach (var person in register.People)
+        {
+            person.FactCount = counts.GetValueOrDefault(person.Id);
+        }
+
+        return register;
+    }
+
+    public Task<int> CountAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        dbContext.People.CountAsync(x => x.UserId == userId, cancellationToken);
+
+    public async Task<PersonDto> CreateAsync(Guid userId, CreatePersonDto dto, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var self = await dbContext.People.FirstOrDefaultAsync(x => x.UserId == userId && x.IsSelf, cancellationToken);
+        if (dto.Person.IsSelf && self is not null)
+        {
+            // Kun én er brugeren selv. Den gamle gemmes først, så det unikke indeks aldrig ser to.
+            self.IsSelf = false;
+            await dbContext.SaveChangesAsync(cancellationToken);
+            self = null;
+        }
+
+        var entity = dto.Person.ToEntity(userId);
+        dbContext.People.Add(entity);
+        foreach (var text in dto.Facts)
+        {
+            dbContext.PersonFacts.Add(new PersonFact { UserId = userId, PersonId = entity.Id, Text = text, Source = dto.FactSource });
+        }
+
+        if (dto.RelationToSelf is not null && self is not null)
+        {
+            dbContext.PersonRelations.Add(new CreatePersonRelationDto
+            {
+                PersonId = entity.Id,
+                RelatedPersonId = self.Id,
+                Type = dto.RelationToSelf.Value,
+                Label = dto.RelationToSelfLabel
+            }.ToEntity(userId));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var created = entity.ToDto();
+        created.FactCount = dto.Facts.Count;
+        return created;
+    }
+
+    public async Task<PersonDto?> UpdateAsync(Guid userId, Guid id, SavePersonDto dto, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.People.FirstOrDefaultAsync(x => x.UserId == userId && x.Id == id, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        if (dto.IsSelf && !entity.IsSelf)
+        {
+            await dbContext.People.Where(x => x.UserId == userId && x.IsSelf)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.IsSelf, false), cancellationToken);
+        }
+
+        dto.ApplyTo(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var updated = entity.ToDto();
+        updated.FactCount = await dbContext.PersonFacts.CountAsync(x => x.UserId == userId && x.PersonId == id, cancellationToken);
+        return updated;
+    }
+
+    // Oplysningerne og relationerne slettes af databasen (cascade).
+    public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
+        await dbContext.People.Where(x => x.UserId == userId && x.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+
+    public async Task<PersonFactDto?> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await dbContext.People.AnyAsync(x => x.UserId == userId && x.Id == personId, cancellationToken))
+        {
+            return null;
+        }
+
+        var entity = new PersonFact { UserId = userId, PersonId = personId, Text = text, Source = source };
+        dbContext.PersonFacts.Add(entity);
+        await TouchAsync(userId, personId, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.ToDto();
+    }
+
+    public async Task<PersonFactDto?> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text, CancellationToken cancellationToken = default)
+    {
+        var entity = await dbContext.PersonFacts.FirstOrDefaultAsync(x => x.UserId == userId && x.PersonId == personId && x.Id == factId, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        entity.Text = text;
+        await TouchAsync(userId, personId, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity.ToDto();
+    }
+
+    public async Task<bool> DeleteFactAsync(Guid userId, Guid personId, Guid factId, CancellationToken cancellationToken = default)
+    {
+        var deleted = await dbContext.PersonFacts.Where(x => x.UserId == userId && x.PersonId == personId && x.Id == factId)
+            .ExecuteDeleteAsync(cancellationToken) > 0;
+        if (deleted)
+        {
+            await TouchAsync(userId, personId, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return deleted;
+    }
+
+    public async Task<AddPersonRelationResultDto> AddRelationAsync(Guid userId, CreatePersonRelationDto dto, CancellationToken cancellationToken = default)
+    {
+        var found = await dbContext.People.CountAsync(x => x.UserId == userId && (x.Id == dto.PersonId || x.Id == dto.RelatedPersonId), cancellationToken);
+        if (found != 2)
+        {
+            return new AddPersonRelationResultDto { Outcome = AddPersonRelationOutcome.NotFound };
+        }
+
+        if (await dbContext.PersonRelations.AnyAsync(x => x.UserId == userId &&
+                ((x.PersonId == dto.PersonId && x.RelatedPersonId == dto.RelatedPersonId) ||
+                 (x.PersonId == dto.RelatedPersonId && x.RelatedPersonId == dto.PersonId)), cancellationToken))
+        {
+            return new AddPersonRelationResultDto { Outcome = AddPersonRelationOutcome.Exists };
+        }
+
+        var entity = dto.ToEntity(userId);
+        dbContext.PersonRelations.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new AddPersonRelationResultDto { Outcome = AddPersonRelationOutcome.Success, Relation = entity.ToDto() };
+    }
+
+    public async Task<bool> DeleteRelationAsync(Guid userId, Guid personId, Guid relationId, CancellationToken cancellationToken = default) =>
+        await dbContext.PersonRelations
+            .Where(x => x.UserId == userId && x.Id == relationId && (x.PersonId == personId || x.RelatedPersonId == personId))
+            .ExecuteDeleteAsync(cancellationToken) > 0;
+
+    // Oplysningerne og relationerne slettes af databasen (cascade). De har også UserId, så de slettes for en sikkerheds skyld først.
+    public async Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        await dbContext.PersonRelations.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.PersonFacts.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        return await dbContext.People.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    private async Task FillFactCountsAsync(Guid userId, List<PersonDto> people, CancellationToken cancellationToken)
+    {
+        var counts = await dbContext.PersonFacts.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .GroupBy(x => x.PersonId)
+            .Select(x => new { PersonId = x.Key, Count = x.Count() })
+            .ToDictionaryAsync(x => x.PersonId, x => x.Count, cancellationToken);
+        foreach (var person in people)
+        {
+            person.FactCount = counts.GetValueOrDefault(person.Id);
+        }
+    }
+
+    // En ændret oplysning gør personen "senest rettet", så listen og samtalen kan se, hvad der er nyt.
+    private async Task TouchAsync(Guid userId, Guid personId, CancellationToken cancellationToken)
+    {
+        var person = await dbContext.People.FirstOrDefaultAsync(x => x.UserId == userId && x.Id == personId, cancellationToken);
+        if (person is not null)
+        {
+            dbContext.Entry(person).State = EntityState.Modified;
+        }
+    }
+}

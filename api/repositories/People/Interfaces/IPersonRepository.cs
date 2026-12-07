@@ -1,0 +1,57 @@
+using api.Data.Models;
+using api.Repositories.People.Dtos;
+
+namespace api.Repositories.People.Interfaces;
+
+/// <summary>Brugerens personregister (step 73): personerne, deres oplysninger og relationerne mellem dem. Alt er bruger-ejet.</summary>
+public interface IPersonRepository
+{
+    /// <summary>Alle brugerens personer, brugeren selv først og så efter navn, med antallet af oplysninger.</summary>
+    Task<List<PersonDto>> GetAllAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<PersonDto?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Den person, der er brugeren selv (IsSelf), eller null.</summary>
+    Task<PersonDto?> GetSelfAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Personens oplysninger, ældste først.</summary>
+    Task<List<PersonFactDto>> GetFactsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default);
+
+    /// <summary>Personens relationer i begge retninger.</summary>
+    Task<List<PersonRelationDto>> GetRelationsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default);
+
+    /// <summary>Hele registret: personerne, oplysningerne og relationerne. Til samtalen og siderne.</summary>
+    Task<PersonRegisterDto> GetRegisterAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<int> CountAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opretter personen med oplysningerne og evt. relationen til brugeren selv i én gemning. Er personen brugeren selv, fjernes IsSelf fra den,
+    /// der var det før. Uden en person med IsSelf gemmes relationen til brugeren ikke (manageren tjekker det først).
+    /// </summary>
+    Task<PersonDto> CreateAsync(Guid userId, CreatePersonDto dto, CancellationToken cancellationToken = default);
+
+    /// <summary>Retter personen, eller null, når den ikke findes. IsSelf fjernes fra den, der var brugeren før.</summary>
+    Task<PersonDto?> UpdateAsync(Guid userId, Guid id, SavePersonDto dto, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter personen med oplysningerne og relationerne.</summary>
+    Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Tilføjer en oplysning, eller null, når personen ikke findes.</summary>
+    Task<PersonFactDto?> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Retter en oplysnings tekst, eller null, når den ikke findes hos personen.</summary>
+    Task<PersonFactDto?> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteFactAsync(Guid userId, Guid personId, Guid factId, CancellationToken cancellationToken = default);
+
+    /// <summary>NotFound, når en af personerne ikke er brugerens, og Exists, når parret allerede har en relation i en af retningerne.</summary>
+    Task<AddPersonRelationResultDto> AddRelationAsync(Guid userId, CreatePersonRelationDto dto, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter en af personens relationer (i begge retninger).</summary>
+    Task<bool> DeleteRelationAsync(Guid userId, Guid personId, Guid relationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter hele brugerens register og returnerer antallet af personer.</summary>
+    Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default);
+}

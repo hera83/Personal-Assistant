@@ -24,6 +24,7 @@ using api.Repositories.UserSettings.Interfaces;
 using api.Repositories.WorkFiles.Interfaces;
 using api.Repositories.ReadAloudProfiles.Interfaces;
 using api.Repositories.SpeechAbbreviations.Interfaces;
+using api.Repositories.People.Interfaces;
 
 namespace api.Managers.UserData;
 
@@ -56,7 +57,8 @@ public class UserDataManager(
     IMailMessageRepository mailMessages,
     IWorkFileRepository workFiles,
     ISpeechAbbreviationRepository speechAbbreviations,
-    IReadAloudProfileRepository readAloudProfiles) : IUserDataManager
+    IReadAloudProfileRepository readAloudProfiles,
+    IPersonRepository people) : IUserDataManager
 {
     public async Task<DeletedUserDataDto> DeleteAllAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -88,6 +90,9 @@ public class UserDataManager(
         result.Deleted["UserSettings"] = await userSettings.DeleteAllForUserAsync(userId, cancellationToken);
         result.Deleted["Avatars"] = await avatars.DeleteAllForUserAsync(userId, cancellationToken);
         result.Deleted["SpeechAbbreviations"] = await speechAbbreviations.DeleteAllForUserAsync(userId, cancellationToken);
+
+        // Personregistret (step 73): personerne med oplysningerne og relationerne.
+        result.Deleted["People"] = await people.DeleteAllForUserAsync(userId, cancellationToken);
 
         // Oplæsningsprofilerne (step 60) før dokumenterne, de hører til. De ville også forsvinde med dokumenterne (cascade).
         result.Deleted["ReadAloudProfiles"] = await readAloudProfiles.DeleteAllForUserAsync(userId, cancellationToken);

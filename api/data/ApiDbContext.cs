@@ -55,6 +55,9 @@ public class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbContext(op
     public DbSet<WorkFile> WorkFiles => Set<WorkFile>();
     public DbSet<SpeechAbbreviation> SpeechAbbreviations => Set<SpeechAbbreviation>();
     public DbSet<ReadAloudProfile> ReadAloudProfiles => Set<ReadAloudProfile>();
+    public DbSet<Person> People => Set<Person>();
+    public DbSet<PersonFact> PersonFacts => Set<PersonFact>();
+    public DbSet<PersonRelation> PersonRelations => Set<PersonRelation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

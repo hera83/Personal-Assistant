@@ -30,6 +30,8 @@ using api.Managers.Meetings;
 using api.Managers.Meetings.Interfaces;
 using api.Managers.Memories;
 using api.Managers.Memories.Interfaces;
+using api.Managers.People;
+using api.Managers.People.Interfaces;
 using api.Managers.Notifications;
 using api.Managers.Notifications.Interfaces;
 using api.Managers.Projects;
@@ -110,6 +112,8 @@ using api.Repositories.WebSearchProviders;
 using api.Repositories.WebSearchProviders.Interfaces;
 using api.Repositories.SpeechAbbreviations;
 using api.Repositories.SpeechAbbreviations.Interfaces;
+using api.Repositories.People;
+using api.Repositories.People.Interfaces;
 using api.Repositories.ReadAloudProfiles;
 using api.Repositories.ReadAloudProfiles.Interfaces;
 using api.Repositories.WorkFiles;
@@ -327,6 +331,7 @@ builder.Services.AddScoped<ICalendarEventRepository, CalendarEventRepository>();
 builder.Services.AddScoped<IWorkFileRepository, WorkFileRepository>();
 builder.Services.AddScoped<ISpeechAbbreviationRepository, SpeechAbbreviationRepository>();
 builder.Services.AddScoped<IReadAloudProfileRepository, ReadAloudProfileRepository>();
+builder.Services.AddScoped<IPersonRepository, PersonRepository>();
 
 // Managers
 builder.Services.AddScoped<IUserDataManager, UserDataManager>();
@@ -348,6 +353,7 @@ builder.Services.AddScoped<IMailManager, MailManager>();
 builder.Services.AddScoped<IEmbeddingManager, EmbeddingManager>();
 builder.Services.AddScoped<IWorkspaceManager, WorkspaceManager>();
 builder.Services.AddScoped<IReadAloudManager, ReadAloudManager>();
+builder.Services.AddScoped<IPersonManager, PersonManager>();
 
 // Eksterne services
 // Søgetjenesten til websøgning (connections.md): adressen gives med ved hvert kald, kort connect-timeout og ingen redirects (regel 7 og 11).

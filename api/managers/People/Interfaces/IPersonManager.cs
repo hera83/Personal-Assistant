@@ -1,0 +1,39 @@
+using api.Data.Models;
+using api.Managers.People.Dtos;
+using api.Repositories.People.Dtos;
+
+namespace api.Managers.People.Interfaces;
+
+/// <summary>Personregistret (step 73): validering, grænserne og relationerne set fra hver person.</summary>
+public interface IPersonManager
+{
+    /// <summary>Alle personer med alder og det, de er for brugeren, og om Læring og hukommelse er slået til.</summary>
+    Task<PeopleOverviewDto> GetOverviewAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Én person med oplysningerne og relationerne, eller null.</summary>
+    Task<PersonDetailsDto?> GetAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Opretter en person med de første oplysninger og evt. relationen til brugeren selv.</summary>
+    Task<PeopleResultDto<PersonDetailsDto>> CreateAsync(Guid userId, CreatePersonDto dto, CancellationToken cancellationToken = default);
+
+    Task<PeopleResultDto<PersonDetailsDto>> UpdateAsync(Guid userId, Guid id, SavePersonDto dto, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Conflict, når oplysningen allerede står på personen (uden forskel på store og små bogstaver), eller personen har 200.</summary>
+    Task<PeopleResultDto<PersonFactDto>> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
+        CancellationToken cancellationToken = default);
+
+    Task<PeopleResultDto<PersonFactDto>> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteFactAsync(Guid userId, Guid personId, Guid factId, CancellationToken cancellationToken = default);
+
+    /// <summary>Tilføjer "otherPersonId er type for personId", fx at Heine er Mollys far. Returneres set fra personId.</summary>
+    Task<PeopleResultDto<PersonRelationViewDto>> AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteRelationAsync(Guid userId, Guid personId, Guid relationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter hele registret (Privatliv og data) og returnerer antallet af personer.</summary>
+    Task<int> DeleteAllAsync(Guid userId, CancellationToken cancellationToken = default);
+}
