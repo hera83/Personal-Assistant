@@ -58,6 +58,7 @@ public class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbContext(op
     public DbSet<Person> People => Set<Person>();
     public DbSet<PersonFact> PersonFacts => Set<PersonFact>();
     public DbSet<PersonRelation> PersonRelations => Set<PersonRelation>();
+    public DbSet<PersonFactEmbedding> PersonFactEmbeddings => Set<PersonFactEmbedding>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

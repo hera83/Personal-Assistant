@@ -30,7 +30,8 @@ public class PeopleFindingTool(IPersonManager people) : ITool
     [
         AIFunctionFactory.Create(FindPeopleAsync, FunctionName,
             "Searches the user's person register (family, friends, colleagues and others the user has written about) by name, by what the person " +
-            "is to the user (e.g. 'datter', 'min kone', 'kollega') or by a topic in what is written about them (e.g. 'fodbold'). Leave query empty " +
+            "is to the user (e.g. 'datter', 'min kone', 'kollega') or by a topic in what is written about them (e.g. 'fodbold', also when the facts " +
+            "use other words with the same meaning). Leave query empty " +
             "to list everyone. Returns each person's id, name, what the person is to the user, age and the facts that match first. The people the " +
             "user's message is about are usually already given before the message, so use this for others or when they are not there.")
     ];

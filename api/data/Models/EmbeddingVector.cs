@@ -2,8 +2,8 @@ namespace api.Data.Models;
 
 /// <summary>
 /// En embedding (step 25): vektoren for en tekst i appen, beregnet med rollen Embeddings. Hver type har sin egen tabel med en fremmednøgle til
-/// rækken, teksten kommer fra, så vektoren slettes med rækken (DocumentChunkEmbedding, MemoryItemEmbedding, ConversationEmbedding og
-/// MailMessageEmbedding). Model er serverens id og modellens navn (managers/Embeddings/EmbeddingQuery.ModelKey), så alt beregnes igen, når rollen
+/// rækken, teksten kommer fra, så vektoren slettes med rækken (DocumentChunkEmbedding, MemoryItemEmbedding, ConversationEmbedding,
+/// MailMessageEmbedding og fra step 76 PersonFactEmbedding). Model er serverens id og modellens navn (managers/Embeddings/EmbeddingQuery.ModelKey), så alt beregnes igen, når rollen
 /// skifter model.
 /// </summary>
 public abstract class EmbeddingVector : EntityBase

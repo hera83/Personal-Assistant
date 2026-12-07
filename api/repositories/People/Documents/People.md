@@ -3,7 +3,7 @@
 **Formål:** brugerens personregister (step 73): personer (brugeren selv med **Det er mig**, familien, venner og kolleger), frie oplysninger om hver person og relationerne mellem dem.
 **Brug det når:** opgaven handler om personerne i registret: siden **Personregister** i web, `PeopleController` og opslaget i samtalen (step 75).
 **Brug det ikke til:** hukommelsen (det er `repositories/MemoryItems/`) og mødedeltagere (det er `repositories/Meetings/`).
-**Tabeller/filer:** `People`, `PersonFacts` og `PersonRelations`. Oplysningerne og relationerne slettes med personen af databasen (cascade). Ingen FTS5: registret er lille, og søgningen sker i hukommelsen.
+**Tabeller/filer:** `People`, `PersonFacts`, `PersonRelations` og `PersonFactEmbeddings` (step 76). Oplysningerne og relationerne slettes med personen af databasen (cascade), og embeddings med oplysningen. Ingen FTS5: registret er lille, og søgningen sker i hukommelsen.
 
 ## Metoder
 | Metode | Beskrivelse |
@@ -19,13 +19,18 @@
 | `UpdateAsync(Guid userId, Guid id, SavePersonDto dto)` | Retter personen, eller `null`. `IsSelf` fjernes fra den gamle i samme transaktion. |
 | `DeleteAsync(Guid userId, Guid id)` | Sletter personen med oplysningerne og relationerne. |
 | `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source)` | Ny oplysning, eller `null`, når personen ikke findes. |
-| `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter teksten, eller `null`. |
+| `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter teksten, eller `null`. En ny tekst sletter oplysningens embedding, så den beregnes igen (step 76). |
 | `DeleteFactAsync(Guid userId, Guid personId, Guid factId)` | Sletter én oplysning. |
 | `AddRelationAsync(Guid userId, CreatePersonRelationDto dto)` | "`PersonId` er `Type` for `RelatedPersonId`". `NotFound`, når en af personerne ikke er brugerens, og `Exists`, når parret har en relation i en af retningerne. |
 | `DeleteRelationAsync(Guid userId, Guid personId, Guid relationId)` | Sletter en af personens relationer. |
-| `DeleteAllForUserAsync(Guid userId)` | Sletter hele registret og returnerer antallet af personer (siden **Privatliv og data** og `managers/UserData/`). |
+| `DeleteAllForUserAsync(Guid userId)` | Sletter hele registret med oplysningernes embeddings og returnerer antallet af personer (siden **Privatliv og data** og `managers/UserData/`). |
+| `GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take)` | Step 76: brugerens oplysninger, hvis embedding fra vektorens model ligner mindst `vector.MinSimilarity`, bedste først, højst `take` (`VectorMath.Rank` i hukommelsen). |
+| `GetPendingEmbeddingsAsync(string model, int maxChars, int take)` | Oplysninger uden en embedding fra modellen, på tværs af brugere, nyeste først. Teksten er oplysningen afkortet til `maxChars` (`PersonMapper.EmbeddingText`). |
+| `SaveEmbeddingsAsync(string model, int maxChars, vectors)` | Gemmer vektorerne for de oplysninger, der stadig findes med samme tekst (i én transaktion), og returnerer antallet. |
+| `CountEmbeddingsAsync(string model)` | Antallet med en embedding fra modellen og i alt, på tværs af brugere (**Modelroller**). |
 
 ## Faldgruber
 - En relation gemmes én gang og læses begge veje. Læs den aldrig direkte i en side eller i samtalen: `PersonTexts` i `managers/People/` laver ordet set fra den person, der vises ("datter" fra Jonas og "far" fra Sofie).
 - `Label` gemmes kun for `Other`.
+- En oplysnings embedding er kun teksten, ikke personens navn, så et nyt navn ikke kræver en ny beregning (step 76).
 - Kun én person er brugeren selv (et filtreret unikt indeks). Sæt aldrig `IsSelf` uden om `CreateAsync` og `UpdateAsync`.

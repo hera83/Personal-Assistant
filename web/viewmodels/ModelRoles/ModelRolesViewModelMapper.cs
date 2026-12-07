@@ -40,6 +40,7 @@ public static class ModelRolesViewModelMapper
     private static string TypeName(string type) => type switch
     {
         "Memory" => "hukommelse",
+        "People" => "personoplysninger",
         "Conversations" => "samtaler",
         "Documents" => "afsnit",
         "Mails" => "mails",

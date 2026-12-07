@@ -11,13 +11,14 @@ using api.Repositories.MailMessages.Interfaces;
 using api.Repositories.MemoryItems.Interfaces;
 using api.Repositories.ModelRoles.Dtos;
 using api.Repositories.ModelRoles.Interfaces;
+using api.Repositories.People.Interfaces;
 
 namespace api.Managers.Embeddings;
 
 /// <summary>
 /// Embeddings i baggrunden (step 25). EmbeddingWorker kalder ProcessPendingAsync, som med rollen Embeddings beregner embeddings for de tekster,
-/// der mangler en fra rollens model: godkendt hukommelse, samtalernes resuméer, dokumenternes afsnit og mails, i den rækkefølge. Hver type
-/// gemmes af sit eget repository. Skifter rollen model eller server, mangler alle tekster en embedding fra den nye, og alt beregnes igen.
+/// der mangler en fra rollens model: godkendt hukommelse, personregistrets oplysninger (step 76), samtalernes resuméer, dokumenternes afsnit og
+/// mails, i den rækkefølge. Hver type gemmes af sit eget repository. Skifter rollen model eller server, mangler alle tekster en embedding fra den nye, og alt beregnes igen.
 /// En tekst, serveren afviser (400, 413 eller 422), gemmes uden vektor, når serveren kan beregne en anden tekst, så den ikke stopper resten.
 /// Alle andre fejl går til jobbet, som venter og prøver igen.
 /// </summary>
@@ -25,6 +26,7 @@ public class EmbeddingManager(
     IModelRoleRepository modelRoles,
     IAiServerRepository aiServers,
     IMemoryItemRepository memoryItems,
+    IPersonRepository people,
     IConversationRepository conversations,
     IDocumentChunkRepository documentChunks,
     IMailMessageRepository mailMessages,
@@ -49,6 +51,7 @@ public class EmbeddingManager(
     private Source[] Sources() =>
     [
         new(EmbeddingTypes.Memory, memoryItems.GetPendingEmbeddingsAsync, memoryItems.SaveEmbeddingsAsync, memoryItems.CountEmbeddingsAsync),
+        new(EmbeddingTypes.People, people.GetPendingEmbeddingsAsync, people.SaveEmbeddingsAsync, people.CountEmbeddingsAsync),
         new(EmbeddingTypes.Conversations, conversations.GetPendingEmbeddingsAsync, conversations.SaveEmbeddingsAsync, conversations.CountEmbeddingsAsync),
         new(EmbeddingTypes.Documents, documentChunks.GetPendingEmbeddingsAsync, documentChunks.SaveEmbeddingsAsync, documentChunks.CountEmbeddingsAsync),
         new(EmbeddingTypes.Mails, mailMessages.GetPendingEmbeddingsAsync, mailMessages.SaveEmbeddingsAsync, mailMessages.CountEmbeddingsAsync)

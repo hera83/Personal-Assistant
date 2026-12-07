@@ -1,4 +1,6 @@
+using api.Extensions;
 using api.Managers.Documents;
+using api.Managers.Embeddings;
 using api.Managers.People.Dtos;
 using api.Repositories.People.Dtos;
 
@@ -6,7 +8,7 @@ namespace api.Managers.People;
 
 /// <summary>
 /// Opslag til assistentens værktøjer (step 75): Find person søger på navne (også dem, der ligner), relationsord ("datter", "min kone"), brugeren
-/// selv og ord i oplysningerne, og Vis person og Tilføj oplysning om person finder én person ud fra navnet, id'et eller "mig". Fejlene er skrevet
+/// selv, ord i oplysningerne og fra step 76 oplysninger, der betyder det samme som søgningen (rollen Embeddings), og Vis person og Tilføj oplysning om person finder én person ud fra navnet, id'et eller "mig". Fejlene er skrevet
 /// til modellen og siger, hvad den kan gøre. Navne, der ligner, sammenlignes med reglerne fra dokumenternes navne (DocumentNameMatcher).
 /// </summary>
 public partial class PersonManager
@@ -16,6 +18,9 @@ public partial class PersonManager
 
     /// <summary>Find person giver højst så mange oplysninger pr. person.</summary>
     public const int MaxFactsPerFound = 10;
+
+    /// <summary>Find person bruger højst så mange oplysninger, der ligner søgningen (step 76).</summary>
+    public const int MaxSimilarFacts = 20;
 
     private static readonly HashSet<string> SelfWords = ["mig", "mig selv", "jeg", "brugeren", "brugeren selv", "me", "myself", "self", "user"];
 
@@ -60,27 +65,52 @@ public partial class PersonManager
             }
         }
 
-        // Ord i oplysningerne, uden grænsen for, hvor mange personer et ord må passe til: her har brugeren selv bedt om at søge.
+        // Ord i oplysningerne, uden grænsen for, hvor mange personer et ord må passe til: her har brugeren selv bedt om at søge. Flest oplysninger
+        // med ordene først.
         var words = PersonMentions.ContentWords(clean);
-        if (words.Count > 0)
+        var byWords = words.Count == 0
+            ? []
+            : register.Facts.GroupBy(x => x.PersonId)
+                .Select(group => (PersonId: group.Key, Count: group.Count(fact => Matches(fact.Text, words))))
+                .Where(x => x.Count > 0)
+                .OrderByDescending(x => x.Count)
+                .Select(x => x.PersonId)
+                .ToList();
+
+        // Oplysninger, der betyder det samme som søgningen (step 76), bedste først. Uden rollen Embeddings og under tale kun ordene.
+        var similar = await SimilarFactsAsync(userId, clean, register, cancellationToken);
+        var owners = register.Facts.ToDictionary(x => x.Id, x => x.PersonId);
+        var bySimilarity = similar.Where(owners.ContainsKey).Select(x => owners[x]).Distinct().ToList();
+
+        // De to rangordninger lægges sammen (Reciprocal Rank Fusion) og får en score under navnene, så et navn altid går først.
+        var fused = VectorMath.Fuse<Guid>(byWords, bySimilarity).OrderByDescending(x => x.Value).Select(x => x.Key).ToList();
+        for (var i = 0; i < fused.Count; i++)
         {
-            foreach (var group in register.Facts.GroupBy(x => x.PersonId))
-            {
-                var count = group.Count(fact => Matches(fact.Text, words));
-                if (count > 0)
-                {
-                    Add(group.Key, Math.Min(0.9, 0.4 + 0.1 * count));
-                }
-            }
+            Add(fused[i], 0.9 - i * 0.001);
         }
 
+        var similarRank = similar.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
         var byId = register.People.ToDictionary(x => x.Id);
         return scores
             .Where(x => byId.ContainsKey(x.Key))
             .OrderByDescending(x => x.Value)
             .Take(take)
-            .Select(x => Found(register, byId[x.Key], words, withFacts: true))
+            .Select(x => Found(register, byId[x.Key], words, withFacts: true, similarRank))
             .ToList();
+    }
+
+    // Brugerens oplysninger, hvis embedding ligner søgningen, bedste først, eller ingen, når der ikke kan laves en vektor.
+    private async Task<List<Guid>> SimilarFactsAsync(Guid userId, string query, PersonRegisterDto register, CancellationToken cancellationToken)
+    {
+        if (register.Facts.Count == 0)
+        {
+            return [];
+        }
+
+        var vector = await EmbeddingQuery.CreateAsync(query, modelRoles, adapters, voiceActivity, configuration, logger, cancellationToken);
+        return vector is null
+            ? []
+            : (await people.GetSimilarFactsAsync(userId, vector, MaxSimilarFacts, cancellationToken)).Select(x => x.FactId).ToList();
     }
 
     public async Task<PersonLookupDto> LookUpAsync(Guid userId, string? person, CancellationToken cancellationToken = default)
@@ -165,8 +195,9 @@ public partial class PersonManager
                      "når brugeren beder om det.");
     }
 
-    // Personen med alder, relationen til brugeren og oplysningerne: dem, der passer til ordene, først.
-    private PersonFoundDto Found(PersonRegisterDto register, PersonDto person, List<string> words, bool withFacts)
+    // Personen med alder, relationen til brugeren og oplysningerne: dem, der ligner søgningen (bedst først), så dem med ordene.
+    private PersonFoundDto Found(PersonRegisterDto register, PersonDto person, List<string> words, bool withFacts,
+        IReadOnlyDictionary<Guid, int>? similarRank = null)
     {
         var facts = register.Facts.Where(x => x.PersonId == person.Id).ToList();
         return new PersonFoundDto
@@ -176,7 +207,13 @@ public partial class PersonManager
             RelationToSelf = RelationToSelf(register, person),
             FactCount = facts.Count,
             Facts = withFacts
-                ? facts.OrderByDescending(x => Matches(x.Text, words)).Take(MaxFactsPerFound).Select(x => x.Text).ToList()
+                ? facts
+                    .OrderBy(x => similarRank?.TryGetValue(x.Id, out var rank) == true ? rank
+                        : Matches(x.Text, words) ? int.MaxValue - 1
+                        : int.MaxValue)
+                    .Take(MaxFactsPerFound)
+                    .Select(x => x.Text)
+                    .ToList()
                 : []
         };
     }

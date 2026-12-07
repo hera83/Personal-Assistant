@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using api.Data.Models;
+using api.Extensions;
 using api.Managers.People.Dtos;
 using api.Repositories.People.Dtos;
 
@@ -16,6 +17,9 @@ namespace api.Managers.People;
 /// oplysning. Et ord, der passer til flere end seks personer, siger ikke noget og bruges ikke.</item>
 /// <item>siger beskeden kun "hun", "han" eller "de" (eller begynder den med "og"), og nævner den ingen, bruges personerne fra brugerens forrige
 /// besked (FollowUp).</item>
+/// <item>oplysninger, hvis embedding ligner beskeden (step 76): deres personer lægges sammen med dem fra ordene i oplysningerne med Reciprocal
+/// Rank Fusion, efter dem, beskeden nævner ved navn eller relation. En oplysning om brugeren selv giver AboutSelf. De afgør aldrig, om beskeden
+/// følger op på den forrige, og i en opfølgning kommer der ingen nye personer med.</item>
 /// </list>
 /// Ren hjælper uden afhængigheder.
 /// </summary>
@@ -65,19 +69,36 @@ public static partial class PersonMentions
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*")]
     private static partial Regex WordPattern();
 
-    /// <summary>De personer, text handler om. previousText er brugerens forrige besked i samtalen, til "hun", "han" og "de".</summary>
-    public static PersonMentionsDto Find(PersonRegisterDto register, string? text, string? previousText = null)
+    /// <summary>
+    /// De personer, text handler om. previousText er brugerens forrige besked i samtalen, til "hun", "han" og "de". similarFactIds er de
+    /// oplysninger, hvis embedding ligner beskeden, bedst først (step 76). Uden dem (ingen rolle Embeddings, tale og møder) findes personerne
+    /// kun ud fra ordene.
+    /// </summary>
+    public static PersonMentionsDto Find(PersonRegisterDto register, string? text, string? previousText = null,
+        IReadOnlyList<Guid>? similarFactIds = null)
     {
-        var result = FindIn(register, text);
-        if (result.PersonIds.Count > 0 || result.AboutSelf || string.IsNullOrWhiteSpace(previousText) || !RefersBack(text))
+        var current = FindIn(register, text);
+        var result = current.Result;
+
+        // Opfølgningen afgøres kun ud fra ordene, så en oplysning, der ligner "Og hvad med hende?", ikke tager personen fra den forrige besked.
+        if (result.PersonIds.Count == 0 && !result.AboutSelf && !string.IsNullOrWhiteSpace(previousText) && RefersBack(text))
         {
-            return result;
+            var previous = FindIn(register, previousText).Result;
+            if (previous.PersonIds.Count > 0 || previous.AboutSelf)
+            {
+                result.PersonIds = previous.PersonIds;
+                result.AboutSelf = previous.AboutSelf;
+                result.FollowUp = true;
+                result.SimilarFactIds = SimilarFactsOf(register, similarFactIds, result);
+                return result;
+            }
         }
 
-        var previous = FindIn(register, previousText);
-        result.PersonIds = previous.PersonIds;
-        result.AboutSelf = previous.AboutSelf;
-        result.FollowUp = previous.PersonIds.Count > 0 || previous.AboutSelf;
+        if (similarFactIds is { Count: > 0 })
+        {
+            AddSimilar(register, current, similarFactIds);
+        }
+
         return result;
     }
 
@@ -114,12 +135,63 @@ public static partial class PersonMentions
         return shorter.Length >= MinFactWordLength && longer.StartsWith(shorter, StringComparison.Ordinal);
     }
 
-    private static PersonMentionsDto FindIn(PersonRegisterDto register, string? text)
+    // Personerne fra oplysninger, der ligner beskeden, lagt sammen med dem fra ordene i oplysningerne (begge bedst først), efter dem, beskeden nævner.
+    private static void AddSimilar(PersonRegisterDto register, Found current, IReadOnlyList<Guid> similarFactIds)
+    {
+        var result = current.Result;
+        var people = register.People.ToDictionary(x => x.Id);
+        var owners = register.Facts.ToDictionary(x => x.Id, x => x.PersonId);
+        var similar = new List<Guid>();
+        foreach (var factId in similarFactIds)
+        {
+            if (!owners.TryGetValue(factId, out var personId) || !people.TryGetValue(personId, out var person))
+            {
+                continue;
+            }
+
+            if (person.IsSelf)
+            {
+                result.AboutSelf = true;
+            }
+            else if (!current.Direct.Contains(personId) && !similar.Contains(personId))
+            {
+                similar.Add(personId);
+            }
+        }
+
+        // OrderByDescending er stabil, så ved samme score går personen fra ordene først.
+        var fused = VectorMath.Fuse<Guid>(current.FromFacts, similar)
+            .OrderByDescending(x => x.Value)
+            .Select(x => x.Key);
+        result.PersonIds = current.Direct.Concat(fused).Distinct().Take(MaxPeople).ToList();
+        result.SimilarFactIds = SimilarFactsOf(register, similarFactIds, result);
+    }
+
+    // De oplysninger, der ligner beskeden, om personerne og brugeren selv (når beskeden handler om brugeren), bedst først.
+    private static List<Guid> SimilarFactsOf(PersonRegisterDto register, IReadOnlyList<Guid>? similarFactIds, PersonMentionsDto result)
+    {
+        if (similarFactIds is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        var self = register.People.FirstOrDefault(x => x.IsSelf)?.Id;
+        var chosen = result.PersonIds.ToHashSet();
+        if (result.AboutSelf && self is { } selfId)
+        {
+            chosen.Add(selfId);
+        }
+
+        var owners = register.Facts.ToDictionary(x => x.Id, x => x.PersonId);
+        return similarFactIds.Where(x => owners.TryGetValue(x, out var personId) && chosen.Contains(personId)).Distinct().ToList();
+    }
+
+    private static Found FindIn(PersonRegisterDto register, string? text)
     {
         var result = new PersonMentionsDto();
         if (string.IsNullOrWhiteSpace(text))
         {
-            return result;
+            return new Found(result, [], []);
         }
 
         var tokens = Words(text);
@@ -251,11 +323,10 @@ public static partial class PersonMentions
             }
         }
 
-        result.PersonIds = direct.OrderBy(x => x.Value).Select(x => x.Key)
-            .Concat(fromFacts.OrderByDescending(x => x.Value.Count).ThenBy(x => x.Value.Position).Select(x => x.Key))
-            .Take(MaxPeople)
-            .ToList();
-        return result;
+        var directIds = direct.OrderBy(x => x.Value).Select(x => x.Key).ToList();
+        var factIds = fromFacts.OrderByDescending(x => x.Value.Count).ThenBy(x => x.Value.Position).Select(x => x.Key).ToList();
+        result.PersonIds = directIds.Concat(factIds).Take(MaxPeople).ToList();
+        return new Found(result, directIds, factIds);
     }
 
     // Personerne med relationsordets type, den første type, brugeren har personer med, og med ordets køn, ellers dem uden køn.
@@ -380,4 +451,7 @@ public static partial class PersonMentions
         string.IsNullOrEmpty(text) ? [] : WordPattern().Matches(text).Select(x => new Token(x.Value, x.Value.ToLowerInvariant())).ToList();
 
     private readonly record struct Token(string Text, string Lower);
+
+    // Resultatet og de to rangordninger, det er lavet af: dem, beskeden nævner (efter stedet i beskeden), og dem fra ordene i oplysningerne.
+    private sealed record Found(PersonMentionsDto Result, List<Guid> Direct, List<Guid> FromFacts);
 }

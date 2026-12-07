@@ -1,6 +1,9 @@
 using api.Data.Models;
+using api.Infrastructure.AiAdapters;
+using api.Infrastructure.Realtime;
 using api.Managers.People.Dtos;
 using api.Managers.People.Interfaces;
+using api.Repositories.ModelRoles.Interfaces;
 using api.Repositories.People.Dtos;
 using api.Repositories.People.Interfaces;
 using api.Repositories.UserSettings.Interfaces;
@@ -9,9 +12,18 @@ namespace api.Managers.People;
 
 /// <summary>
 /// Personregistret (step 73). Brugeren fodrer det med personer, oplysninger og relationer, og assistenten slår op i det (step 75), når
-/// Læring og hukommelse er slået til. Registret kan altid ses, rettes og slettes.
+/// Læring og hukommelse er slået til. Registret kan altid ses, rettes og slettes. Find person søger også efter betydning med rollen Embeddings
+/// (step 76, EmbeddingQuery).
 /// </summary>
-public partial class PersonManager(IPersonRepository people, IUserSettingRepository userSettings, TimeProvider time) : IPersonManager
+public partial class PersonManager(
+    IPersonRepository people,
+    IUserSettingRepository userSettings,
+    IModelRoleRepository modelRoles,
+    AiAdapterFactory adapters,
+    VoiceActivity voiceActivity,
+    IConfiguration configuration,
+    TimeProvider time,
+    ILogger<PersonManager> logger) : IPersonManager
 {
     /// <summary>Så mange personer kan en bruger have.</summary>
     public const int MaxPeople = 500;

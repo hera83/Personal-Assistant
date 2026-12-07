@@ -1,4 +1,5 @@
 using api.Data.Models;
+using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.People;
 using api.Repositories.Conversations.Dtos;
 using api.Repositories.People.Dtos;
@@ -14,6 +15,8 @@ namespace api.Managers.Conversations;
 /// Personregistret i samtalen (step 75). Med Læring og hukommelse står én linje om brugeren (navn og alder, når en person har Det er mig) i
 /// konteksten før brugerens besked, og kun de personer, beskeden handler om (PersonMentions, højst 6), med relationen til brugeren, alderen,
 /// kaldenavnene, relationerne til andre og oplysningerne (de oplysninger, der passer til beskeden, først) inden for ca. 8 % af kontekstvinduet.
+/// Med beskedens embedding (step 76) findes personerne også ud fra oplysninger, der betyder det samme som beskeden uden de samme ord, og de
+/// oplysninger står først.
 /// Brugerens egne oplysninger kommer kun med, når beskeden handler om brugeren. Resten findes med Find person og Vis person. Registret er
 /// brugerens egne data og ikke indhold udefra, og det giver ingen kilder i chatten. Hentes direkte fra repositoriet, fordi managers ikke kalder
 /// hinanden (managers.md regel 6).
@@ -24,8 +27,11 @@ public partial class ConversationManager
     private static readonly string[] PeopleToolNames =
         [PeopleFindingTool.ToolName, PeopleReadingTool.ToolName, PersonFactAddingTool.ToolName, PersonCreatingTool.ToolName];
 
-    private async Task<string> PeopleContextAsync(Guid userId, string? text, string? previousUserText, UserSettingDto settings, int contextLength,
-        bool canLookUp, CancellationToken cancellationToken)
+    /// <summary>Højst så mange oplysninger, der ligner beskeden, bruges til at finde personerne (step 76).</summary>
+    private const int MaxSimilarFacts = 8;
+
+    private async Task<string> PeopleContextAsync(Guid userId, string? text, string? previousUserText, AiQueryVectorDto? vector,
+        UserSettingDto settings, int contextLength, bool canLookUp, CancellationToken cancellationToken)
     {
         if (!settings.LearningAndMemory)
         {
@@ -38,7 +44,11 @@ public partial class ConversationManager
             return string.Empty;
         }
 
-        var mentions = PersonMentions.Find(register, text, previousUserText);
+        // Oplysninger, der betyder det samme som beskeden (step 76). Uden vektor (tale, møder, ingen rolle Embeddings) kun ordene.
+        var similar = vector is null || register.Facts.Count == 0
+            ? []
+            : (await people.GetSimilarFactsAsync(userId, vector, MaxSimilarFacts, cancellationToken)).Select(x => x.FactId).ToList();
+        var mentions = PersonMentions.Find(register, text, previousUserText, similar);
         var self = register.People.FirstOrDefault(x => x.IsSelf);
         if (self is null && mentions.PersonIds.Count == 0)
         {
@@ -51,6 +61,7 @@ public partial class ConversationManager
             .GroupBy(x => x.OtherPersonId)
             .ToDictionary(x => x.Key, x => x.First().Word);
         var facts = register.Facts.ToLookup(x => x.PersonId);
+        var similarRank = mentions.SimilarFactIds.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
 
         ConversationPromptBuilder.PeopleContextPerson Person(PersonDto person) => new(
             person.Name,
@@ -63,9 +74,12 @@ public partial class ConversationManager
                             (x.PersonId != self.Id && x.RelatedPersonId != self.Id)))
                 .Select(x => PersonTexts.View(x, x.PersonId == person.Id ? x.RelatedPersonId : x.PersonId, byId).Sentence)
                 .ToList(),
-            // De oplysninger, der passer til beskeden, først, ellers den rækkefølge, de er skrevet i.
+            // De oplysninger, der passer til beskeden, først: dem, der ligner beskeden (bedst først), så dem med beskedens ord, ellers den
+            // rækkefølge, de er skrevet i.
             facts[person.Id]
-                .OrderByDescending(x => mentions.Words.Any(w => PersonMentions.ContentWords(x.Text).Any(f => PersonMentions.SameWord(w, f))))
+                .OrderBy(x => similarRank.TryGetValue(x.Id, out var rank) ? rank
+                    : mentions.Words.Any(w => PersonMentions.ContentWords(x.Text).Any(f => PersonMentions.SameWord(w, f))) ? int.MaxValue - 1
+                    : int.MaxValue)
                 .Select(x => x.Text)
                 .ToList());
 

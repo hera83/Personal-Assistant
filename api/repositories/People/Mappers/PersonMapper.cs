@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using api.Data.Models;
+using api.Extensions;
 using api.Repositories.People.Dtos;
 
 namespace api.Repositories.People.Mappers;
@@ -78,6 +79,9 @@ public static class PersonMapper
         Type = dto.Type,
         Label = dto.Type == PersonRelationType.Other ? dto.Label : null
     };
+
+    /// <summary>Teksten, en oplysnings embedding beregnes ud fra (step 76): kun oplysningen, afkortet til maxChars.</summary>
+    public static string EmbeddingText(string text, int maxChars) => text.Truncate(maxChars);
 
     public static string JoinAliases(IEnumerable<string> aliases) => string.Join(AliasSeparator, aliases);
 

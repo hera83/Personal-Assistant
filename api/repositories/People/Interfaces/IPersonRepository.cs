@@ -1,4 +1,5 @@
 using api.Data.Models;
+using api.Infrastructure.AiAdapters.Dtos;
 using api.Repositories.People.Dtos;
 
 namespace api.Repositories.People.Interfaces;
@@ -54,4 +55,21 @@ public interface IPersonRepository
 
     /// <summary>Sletter hele brugerens register og returnerer antallet af personer.</summary>
     Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Brugerens oplysninger, hvis embedding ligner vektoren mindst vector.MinSimilarity, bedste først og højst take (step 76). Kun embeddings fra
+    /// vektorens model.
+    /// </summary>
+    Task<List<(Guid FactId, float Similarity)>> GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Oplysninger uden en embedding fra modellen, på tværs af brugere (EmbeddingWorker, step 76). Teksten er afkortet til maxChars.</summary>
+    Task<List<(Guid Id, string Text)>> GetPendingEmbeddingsAsync(string model, int maxChars, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>Gemmer vektorerne for de oplysninger, der stadig findes med samme tekst, og returnerer antallet.</summary>
+    Task<int> SaveEmbeddingsAsync(string model, int maxChars, IReadOnlyList<(Guid Id, string Text, float[] Vector)> vectors,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Antallet af oplysninger med en embedding fra modellen og i alt, på tværs af brugere (Modelroller).</summary>
+    Task<(int Done, int Total)> CountEmbeddingsAsync(string model, CancellationToken cancellationToken = default);
 }

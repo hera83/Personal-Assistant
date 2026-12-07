@@ -126,7 +126,8 @@ public partial class ConversationManager(
         var contextLength = role?.ContextLength ?? DefaultPreviewContextLength;
         var memory = await MemoryContextAsync(userId, null, null, settings, contextLength, null, true, cancellationToken);
         // Personregistret (step 75): uden en besked kun linjen om brugeren.
-        var peopleContext = await PeopleContextAsync(userId, null, null, settings, contextLength, toolNames.Contains(PeopleReadingTool.Title), cancellationToken);
+        var peopleContext = await PeopleContextAsync(userId, null, null, null, settings, contextLength, toolNames.Contains(PeopleReadingTool.Title),
+            cancellationToken);
         return $"{prompt}\n\n{PreviewContextHeading}\n\n{ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext])}";
     }
 

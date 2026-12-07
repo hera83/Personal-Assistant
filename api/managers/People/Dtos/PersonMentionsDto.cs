@@ -14,4 +14,10 @@ public class PersonMentionsDto
 
     /// <summary>Beskedens indholdsord (små bogstaver), så de oplysninger, der passer til beskeden, kan komme først.</summary>
     public List<string> Words { get; set; } = [];
+
+    /// <summary>
+    /// De oplysninger om personerne (og brugeren selv, når beskeden handler om brugeren), hvis embedding ligner beskeden, bedst først (step 76),
+    /// så de kan komme først. Tom uden en vektor.
+    /// </summary>
+    public List<Guid> SimilarFactIds { get; set; } = [];
 }

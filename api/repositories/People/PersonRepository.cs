@@ -1,5 +1,7 @@
 using api.Data;
 using api.Data.Models;
+using api.Extensions;
+using api.Infrastructure.AiAdapters.Dtos;
 using api.Repositories.People.Dtos;
 using api.Repositories.People.Interfaces;
 using api.Repositories.People.Mappers;
@@ -182,6 +184,12 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
             return null;
         }
 
+        if (entity.Text != text)
+        {
+            // Embeddingen passer ikke længere til teksten. EmbeddingWorker beregner den igen (step 76).
+            await dbContext.PersonFactEmbeddings.Where(x => x.PersonFactId == factId).ExecuteDeleteAsync(cancellationToken);
+        }
+
         entity.Text = text;
         await TouchAsync(userId, personId, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -227,13 +235,76 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
             .Where(x => x.UserId == userId && x.Id == relationId && (x.PersonId == personId || x.RelatedPersonId == personId))
             .ExecuteDeleteAsync(cancellationToken) > 0;
 
-    // Oplysningerne og relationerne slettes af databasen (cascade). De har også UserId, så de slettes for en sikkerheds skyld først.
+    // Oplysningerne, deres embeddings og relationerne slettes af databasen (cascade). De har også UserId, så de slettes for en sikkerheds skyld først.
     public async Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        await dbContext.PersonFactEmbeddings.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await dbContext.PersonRelations.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await dbContext.PersonFacts.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         return await dbContext.People.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
+
+    public async Task<List<(Guid FactId, float Similarity)>> GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+        {
+            return [];
+        }
+
+        // Registret er lille (højst 500 personer), så cosinus regnes i hukommelsen som for hukommelsen (step 25).
+        var stored = await dbContext.PersonFactEmbeddings.AsNoTracking()
+            .Where(x => x.UserId == userId && x.Model == vector.Model)
+            .Select(x => new { x.PersonFactId, x.Vector })
+            .ToListAsync(cancellationToken);
+        return VectorMath.Rank(stored.Select(x => (x.PersonFactId, x.Vector)), vector.Values, vector.MinSimilarity, take);
+    }
+
+    public async Task<List<(Guid Id, string Text)>> GetPendingEmbeddingsAsync(string model, int maxChars, int take,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.PersonFacts.AsNoTracking()
+            .Where(x => !dbContext.PersonFactEmbeddings.Any(e => e.PersonFactId == x.Id && e.Model == model))
+            .OrderByDescending(x => x.Id)
+            .Take(take)
+            .Select(x => new { x.Id, x.Text })
+            .ToListAsync(cancellationToken);
+        return rows.Select(x => (x.Id, PersonMapper.EmbeddingText(x.Text, maxChars))).ToList();
+    }
+
+    public async Task<int> SaveEmbeddingsAsync(string model, int maxChars, IReadOnlyList<(Guid Id, string Text, float[] Vector)> vectors,
+        CancellationToken cancellationToken = default)
+    {
+        if (vectors.Count == 0)
+        {
+            return 0;
+        }
+
+        // Kun oplysninger, der stadig findes og har samme tekst som den, vektoren er beregnet ud fra.
+        var ids = vectors.Select(x => x.Id).ToList();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var current = await dbContext.PersonFacts.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.UserId, x.Text })
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var saved = vectors.Where(x => current.TryGetValue(x.Id, out var row) && PersonMapper.EmbeddingText(row.Text, maxChars) == x.Text).ToList();
+        var savedIds = saved.Select(x => x.Id).ToList();
+        await dbContext.PersonFactEmbeddings.Where(x => savedIds.Contains(x.PersonFactId)).ExecuteDeleteAsync(cancellationToken);
+        dbContext.PersonFactEmbeddings.AddRange(saved.Select(x => new PersonFactEmbedding
+        {
+            PersonFactId = x.Id,
+            UserId = current[x.Id].UserId,
+            Model = model,
+            Vector = VectorMath.ToBytes(x.Vector)
+        }));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return saved.Count;
+    }
+
+    public async Task<(int Done, int Total)> CountEmbeddingsAsync(string model, CancellationToken cancellationToken = default) =>
+        (await dbContext.PersonFacts.CountAsync(x => dbContext.PersonFactEmbeddings.Any(e => e.PersonFactId == x.Id && e.Model == model), cancellationToken),
+            await dbContext.PersonFacts.CountAsync(cancellationToken));
 
     private async Task FillFactCountsAsync(Guid userId, List<PersonDto> people, CancellationToken cancellationToken)
     {

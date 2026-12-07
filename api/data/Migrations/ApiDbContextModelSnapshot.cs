@@ -2086,6 +2086,43 @@ namespace api.data.Migrations
                     b.ToTable("PersonFacts");
                 });
 
+            modelBuilder.Entity("api.Data.Models.PersonFactEmbedding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PersonFactId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Vector")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonFactId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Model");
+
+                    b.ToTable("PersonFactEmbeddings");
+                });
+
             modelBuilder.Entity("api.Data.Models.PersonRelation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3050,6 +3087,17 @@ namespace api.data.Migrations
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("api.Data.Models.PersonFactEmbedding", b =>
+                {
+                    b.HasOne("api.Data.Models.PersonFact", "PersonFact")
+                        .WithOne()
+                        .HasForeignKey("api.Data.Models.PersonFactEmbedding", "PersonFactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PersonFact");
                 });
 
             modelBuilder.Entity("api.Data.Models.PersonRelation", b =>

@@ -148,9 +148,10 @@ public partial class ConversationManager
         // om en oplæsning ind, og en opgave om at gemme en indkøbsliste fik en anden samtales opgave med, som modellen gik i gang med.
         var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector,
             !documentTask.IsTask && !SmallTalk.IsShortReply(text, PreviousAssistantText(history, userMessage.Id)), cancellationToken);
-        // Personregistret (step 75): linjen om brugeren og kun de personer, beskeden (eller med "hun" og "han" den forrige besked) handler om.
-        var peopleContext = await PeopleContextAsync(userId, text, PreviousUserText(history, userMessage.Id), assistantSettings, selection.ContextLength,
-            available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
+        // Personregistret (step 75): linjen om brugeren og kun de personer, beskeden (eller med "hun" og "han" den forrige besked) handler om,
+        // også ud fra oplysninger, der betyder det samme som beskeden (step 76, samme vektor).
+        var peopleContext = await PeopleContextAsync(userId, text, PreviousUserText(history, userMessage.Id), vector, assistantSettings,
+            selection.ContextLength, available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
         // Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter (tidspunktet,
         // hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
         var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
