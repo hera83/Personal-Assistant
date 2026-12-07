@@ -24,12 +24,13 @@
 | `AddRelationAsync(Guid userId, CreatePersonRelationDto dto)` | "`PersonId` er `Type` for `RelatedPersonId`". `NotFound`, når en af personerne ikke er brugerens, og `Exists`, når parret har en relation i en af retningerne. |
 | `DeleteRelationAsync(Guid userId, Guid personId, Guid relationId)` | Sletter en af personens relationer. |
 | `DeleteAllForUserAsync(Guid userId)` | Sletter hele registret med oplysningernes embeddings og returnerer antallet af personer (siden **Privatliv og data** og `managers/UserData/`). |
-| `GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take)` | Step 76: brugerens oplysninger, hvis embedding fra vektorens model ligner mindst `vector.MinSimilarity`, bedste først, højst `take` (`VectorMath.Rank` i hukommelsen). |
+| `GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take)` | Step 76: brugerens oplysninger, hvis embedding fra vektorens model ligner mindst `vector.MinSimilarity`, bedste først, højst `take`. Step 77: og mindst `MinSimilarityMargin` (0,07) mere end gennemsnittet af brugerens oplysninger med modellen, og kun med mindst `MinFactsForSimilarity` (4) oplysninger, ellers intet (`VectorMath.RankAboveAverage` i hukommelsen). |
 | `GetPendingEmbeddingsAsync(string model, int maxChars, int take)` | Oplysninger uden en embedding fra modellen, på tværs af brugere, nyeste først. Teksten er oplysningen afkortet til `maxChars` (`PersonMapper.EmbeddingText`). |
 | `SaveEmbeddingsAsync(string model, int maxChars, vectors)` | Gemmer vektorerne for de oplysninger, der stadig findes med samme tekst (i én transaktion), og returnerer antallet. |
 | `CountEmbeddingsAsync(string model)` | Antallet med en embedding fra modellen og i alt, på tværs af brugere (**Modelroller**). |
 
 ## Faldgruber
+- **Lighed er relativ (step 77):** med `embeddinggemma-2:440m` ligner en kort oplysning som "Går i 2. klasse." næsten alle beskeder (0,70-0,80), også "Lav en indkøbsliste til tacos.". Målt på et opdigtet register med 17 oplysninger og 45 beskeder gav grænsen 0,72 alene 124 forkerte oplysninger i 23 beskeder uden personer. Med marginen over gennemsnittet: 0 forkerte, 17 af 23 rigtige fund og 2 forkerte i beskeder om personer. Ord, modellen ikke kender godt ("sukkersygen", "glukoseværdi"), findes sjældnere, men tit gennem navne og relationsord.
 - En relation gemmes én gang og læses begge veje. Læs den aldrig direkte i en side eller i samtalen: `PersonTexts` i `managers/People/` laver ordet set fra den person, der vises ("datter" fra Jonas og "far" fra Sofie).
 - `Label` gemmes kun for `Other`.
 - En oplysnings embedding er kun teksten, ikke personens navn, så et nyt navn ikke kræver en ny beregning (step 76).

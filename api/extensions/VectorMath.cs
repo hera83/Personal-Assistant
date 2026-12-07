@@ -112,6 +112,28 @@ public static class VectorMath
     }
 
     /// <summary>
+    /// Som Rank, men en kandidat skal også ligne forespørgslen mindst minMargin mere end gennemsnittet af alle kandidaterne (step 77). Korte tekster
+    /// ligner næsten alt med en lille model (embeddinggemma-2:440m: "Går i 2. klasse." 0,70-0,80 mod alle beskeder, også "Lav en indkøbsliste til
+    /// tacos."), så en fast grænse alene tager støj med, mens et rigtigt fund ligger tydeligt over beskedens gennemsnit. Færre end minCandidates
+    /// kandidater giver intet, fordi gennemsnittet så siger for lidt.
+    /// </summary>
+    public static List<(T Id, float Similarity)> RankAboveAverage<T>(IEnumerable<(T Id, byte[] Vector)> candidates, float[] query, double minSimilarity,
+        double minMargin, int minCandidates, int take)
+    {
+        var all = candidates.Select(x => (x.Id, Similarity: Similarity(query, x.Vector))).ToList();
+        if (take <= 0 || all.Count == 0 || all.Count < minCandidates)
+        {
+            return [];
+        }
+
+        var floor = Math.Max(minSimilarity, all.Average(x => (double)x.Similarity) + minMargin);
+        return all.Where(x => x.Similarity >= floor)
+            .OrderByDescending(x => x.Similarity)
+            .Take(take)
+            .ToList();
+    }
+
+    /// <summary>
     /// Reciprocal Rank Fusion: hver rangordning (bedste først) giver 1 / (k + plads) med pladsen fra 1, og et id i flere lister får summen.
     /// Højere er bedre.
     /// </summary>

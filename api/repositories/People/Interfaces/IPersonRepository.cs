@@ -57,8 +57,18 @@ public interface IPersonRepository
     Task<int> DeleteAllForUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Brugerens oplysninger, hvis embedding ligner vektoren mindst vector.MinSimilarity, bedste først og højst take (step 76). Kun embeddings fra
-    /// vektorens model.
+    /// Så meget mere end gennemsnittet af brugerens oplysninger en oplysning skal ligne beskeden (step 77, VectorMath.RankAboveAverage). Målt med
+    /// embeddinggemma-2:440m på et opdigtet register med 17 oplysninger og 45 beskeder: støjen lå højst 0,066 over gennemsnittet og de rigtige fund
+    /// 0,07-0,18. Med kun grænsen 0,72 kom der 124 forkerte oplysninger med til 23 beskeder uden personer.
+    /// </summary>
+    const double MinSimilarityMargin = 0.07;
+
+    /// <summary>Med færre oplysninger end dette siger gennemsnittet for lidt, og personerne findes kun med ord.</summary>
+    const int MinFactsForSimilarity = 4;
+
+    /// <summary>
+    /// Brugerens oplysninger, hvis embedding ligner vektoren mindst vector.MinSimilarity og mindst MinSimilarityMargin mere end gennemsnittet af
+    /// brugerens oplysninger, bedste først og højst take (step 76 og 77). Kun embeddings fra vektorens model og kun med mindst MinFactsForSimilarity.
     /// </summary>
     Task<List<(Guid FactId, float Similarity)>> GetSimilarFactsAsync(Guid userId, AiQueryVectorDto vector, int take,
         CancellationToken cancellationToken = default);

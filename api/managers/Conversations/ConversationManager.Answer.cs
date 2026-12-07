@@ -463,8 +463,11 @@ public partial class ConversationManager
     private async IAsyncEnumerable<ConversationEventDto> RunCallsAsync(AnswerRun run, List<AiToolCallDto> calls,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var offered = run.Call.Tools.Select(x => new ToolCallName.Offered(x.Function.Name, x.Tool.Source)).ToList();
         foreach (var toolCall in calls)
         {
+            // Et MCP-værktøj kaldt uden serverens præfiks får sit rigtige navn, også i historikken (ToolCallName).
+            toolCall.Name = ToolCallName.Resolve(offered, toolCall.Name);
             var record = await NewRecordAsync(toolCall, cancellationToken);
             yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = record };
 

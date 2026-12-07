@@ -43,7 +43,8 @@ public static class AgentAssessment
         "op og at gemme noget, du selv skriver), hukommelse og tidligere samtaler, nettet og links og " +
         "alt fra de eksterne funktioner (fx smart home, sundhedsdata og regnskab). Du har ikke set kalenderen, mailen eller dataene, så du må aldrig gætte " +
         "dem og aldrig skrive, at noget er gjort. Fx »Hvad er klokken?«, »Opret en påmindelse i morgen kl. 9«, »Hvad talte vi om sidst?«, " +
-        "»Hvad er 17 % af 2340?«. Svarer brugeren på dit eget spørgsmål, så fortsætter du opgaven: work.\n" +
+        "»Hvad er 17 % af 2340?«. Svarer brugeren på dit eget spørgsmål, så fortsætter du opgaven: work. Beder brugeren om de samme data for en " +
+        "anden periode, dag eller person, end en funktion gav (fx »Og hvad med i går?« efter tal for den sidste uge), så har du dem ikke: work.\n" +
         "- ask: opgaven mangler en oplysning, som kun brugeren kan give, og som ikke står i samtalen: en periode, et tidspunkt, en titel, en modtager eller et " +
         "valg. Statistik, rapporter og oversigter over en periode kræver altid, at perioden står i beskeden eller samtalen. Gør den ikke det, så spørg om " +
         "den, også selv om en funktion har en standardperiode. Skriv ét kort spørgsmål på dansk i question. Fx »Giv mig statistik på mit " +

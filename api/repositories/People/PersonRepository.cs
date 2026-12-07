@@ -257,7 +257,8 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
             .Where(x => x.UserId == userId && x.Model == vector.Model)
             .Select(x => new { x.PersonFactId, x.Vector })
             .ToListAsync(cancellationToken);
-        return VectorMath.Rank(stored.Select(x => (x.PersonFactId, x.Vector)), vector.Values, vector.MinSimilarity, take);
+        return VectorMath.RankAboveAverage(stored.Select(x => (x.PersonFactId, x.Vector)), vector.Values, vector.MinSimilarity,
+            IPersonRepository.MinSimilarityMargin, IPersonRepository.MinFactsForSimilarity, take);
     }
 
     public async Task<List<(Guid Id, string Text)>> GetPendingEmbeddingsAsync(string model, int maxChars, int take,
