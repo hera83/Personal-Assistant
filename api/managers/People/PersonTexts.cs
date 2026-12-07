@@ -25,7 +25,7 @@ public static class PersonTexts
         _ => string.IsNullOrWhiteSpace(label) ? "bekendt" : label.Trim()
     };
 
-    /// <summary>Den modsatte relation: er Molly barn af Heine, er Heine forælder til Molly. Resten er ens begge veje.</summary>
+    /// <summary>Den modsatte relation: er Sofie barn af Jonas, er Jonas forælder til Sofie. Resten er ens begge veje.</summary>
     public static PersonRelationType Inverse(PersonRelationType type) => type switch
     {
         PersonRelationType.Child => PersonRelationType.Parent,
@@ -35,7 +35,7 @@ public static class PersonTexts
         _ => type
     };
 
-    /// <summary>Genitiv på dansk: "Mollys", men "Jens'" og "Max'".</summary>
+    /// <summary>Genitiv på dansk: "Sofies", men "Jens'" og "Max'".</summary>
     public static string Genitive(string name)
     {
         var trimmed = name.Trim();
@@ -58,12 +58,12 @@ public static class PersonTexts
         return born.AddYears(age) > today ? age - 1 : age;
     }
 
-    /// <summary>"Molly er Heines datter".</summary>
+    /// <summary>"Sofie er Jonas' datter".</summary>
     public static string Sentence(string subject, string word, string objectName) => $"{subject.Trim()} er {Genitive(objectName)} {word}";
 
     /// <summary>
-    /// En gemt relation set fra personen fromPersonId: den anden person, hvad den anden er for personen, og sætningen. Gemt som "Molly er barn af
-    /// Heine" giver fra Heine "Molly er Heines datter" og fra Molly "Heine er Mollys far". Other har ingen modsat betegnelse, så fra den anden
+    /// En gemt relation set fra personen fromPersonId: den anden person, hvad den anden er for personen, og sætningen. Gemt som "Sofie er barn af
+    /// Jonas" giver fra Jonas "Sofie er Jonas' datter" og fra Sofie "Jonas er Sofies far". Other har ingen modsat betegnelse, så fra den anden
     /// side er ordet tomt, og sætningen er den gemte.
     /// </summary>
     public static PersonRelationViewDto View(PersonRelationDto relation, Guid fromPersonId, IReadOnlyDictionary<Guid, PersonDto> people)

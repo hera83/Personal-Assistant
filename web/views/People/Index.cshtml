@@ -1,0 +1,56 @@
+@model web.ViewModels.People.IndexPeopleViewModel
+@{
+    ViewData["Title"] = "Personregister";
+}
+<partial name="_MemoryTabs" model='"People"' />
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+@if (!Model.LearningAndMemory)
+{
+    <div class="alert alert-warning" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span><strong>Læring og hukommelse</strong> er slået fra under <a asp-controller="Settings" asp-action="Privacy">Indstillinger → Privatliv og data</a>. Assistenten bruger ikke personregistret, før du slår det til igen. Du kan stadig se, rette og slette personerne.</span>
+    </div>
+}
+@if (!Model.HasSelf)
+{
+    <section class="card people-self">
+        <div class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#user"></use></svg>
+            <div>
+                <h2>Opret dig selv først</h2>
+                <p class="muted small">Når du er med i registret, kan du sige, hvem de andre er for dig, fx din kone, din datter eller din søn.</p>
+            </div>
+        </div>
+        <a class="btn btn-primary" asp-action="New" asp-route-selv="true">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Opret dig selv
+        </a>
+    </section>
+}
+<section class="card">
+    @if (Model.People.Count == 0)
+    {
+        <p class="empty">
+            <svg class="icon icon-l" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg><br />
+            Der er ingen personer i registret endnu. Opret dig selv, og tilføj så din familie, venner og kolleger med <strong>Ny person</strong>.
+        </p>
+    }
+    else
+    {
+        <ul class="people-list">
+            @foreach (var person in Model.People)
+            {
+                <li class="people-row">
+                    <span class="people-avatar @(person.IsSelf ? "people-avatar-self" : null)" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span>
+                    <div class="people-text">
+                        <a class="people-name" asp-action="Details" asp-route-id="@person.Id">@person.Name</a>
+                        @if (person.RelationText is not null)
+                        {
+                            <span class="badge @(person.IsSelf ? "badge-primary" : null)">@person.RelationText</span>
+                        }
+                        <span class="memory-meta">@person.MetaText@(person.AliasesText is null ? null : " · " + person.AliasesText)</span>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>

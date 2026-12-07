@@ -1,7 +1,7 @@
 namespace api.Data.Models;
 
 /// <summary>
-/// En relation i personregistret (step 73): "PersonId er Type for RelatedPersonId", fx Molly er barn (datter) af Heine. Gemmes én gang pr. par og
+/// En relation i personregistret (step 73): "PersonId er Type for RelatedPersonId", fx Sofie er barn (datter) af Jonas. Gemmes én gang pr. par og
 /// læses begge veje. Slettes med begge personer.
 /// </summary>
 public class PersonRelation : EntityBase

@@ -28,7 +28,7 @@ public interface IPersonManager
 
     Task<bool> DeleteFactAsync(Guid userId, Guid personId, Guid factId, CancellationToken cancellationToken = default);
 
-    /// <summary>Tilføjer "otherPersonId er type for personId", fx at Heine er Mollys far. Returneres set fra personId.</summary>
+    /// <summary>Tilføjer "otherPersonId er type for personId", fx at Jonas er Sofies far. Returneres set fra personId.</summary>
     Task<PeopleResultDto<PersonRelationViewDto>> AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label,
         CancellationToken cancellationToken = default);
 

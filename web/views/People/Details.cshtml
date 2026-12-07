@@ -1,0 +1,153 @@
+@model web.ViewModels.People.DetailsPeopleViewModel
+@{
+    ViewData["Title"] = Model.Name;
+}
+@* Personens side (step 74): personen øverst, så oplysningerne og relationerne, hver med en formular til at tilføje. *@
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Personregister</a>
+<section class="card people-header" aria-labelledby="person-title">
+    <span class="people-avatar people-avatar-l @(Model.IsSelf ? "people-avatar-self" : null)" aria-hidden="true">@Model.Name[..1].ToUpperInvariant()</span>
+    <div class="people-main">
+        <h1 id="person-title">@Model.Name</h1>
+        <div class="chips">
+            @if (Model.RelationText is not null)
+            {
+                <span class="badge @(Model.IsSelf ? "badge-primary" : null)">@Model.RelationText</span>
+            }
+            @foreach (var chip in Model.Chips)
+            {
+                <span class="chip">@chip</span>
+            }
+        </div>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" asp-action="Edit" asp-route-id="@Model.Id">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>Ret
+        </a>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="inline-form">
+            <button type="submit" class="btn btn-ghost" data-confirm="Slet @Model.Name? Oplysningerne og relationerne til de andre personer slettes også.">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>Slet
+            </button>
+        </form>
+    </div>
+</section>
+<partial name="_Alerts" model="(Model.Message, Model.Error)" />
+@if (!Model.LearningAndMemory)
+{
+    <div class="alert alert-warning" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#circle-alert"></use></svg>
+        <span><strong>Læring og hukommelse</strong> er slået fra under <a asp-controller="Settings" asp-action="Privacy">Indstillinger → Privatliv og data</a>. Assistenten bruger ikke personregistret, før du slår det til igen.</span>
+    </div>
+}
+<section class="card" aria-labelledby="facts-title">
+    <div class="card-header">
+        <div>
+            <h2 id="facts-title">Oplysninger</h2>
+            <p class="muted small">Alt det, du vil have, at assistenten ved om @Model.Name, fx helbred, skole, arbejde eller et id i en tjeneste.</p>
+        </div>
+    </div>
+    <form asp-action="AddFact" asp-route-id="@Model.Id" method="post" class="form project-note-form">
+        <div class="field">
+            <label asp-for="NewFact.Text"></label>
+            <textarea asp-for="NewFact.Text" class="input" rows="2" maxlength="1000" placeholder="Fx Går til fodbold om tirsdagen."></textarea>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj oplysning
+            </button>
+        </div>
+    </form>
+    @if (Model.Facts.Count == 0)
+    {
+        <p class="muted">Ingen oplysninger endnu.</p>
+    }
+    else
+    {
+        <ul class="project-notes">
+            @foreach (var fact in Model.Facts)
+            {
+                <li class="project-note">
+                    <p class="project-note-text">@fact.Text</p>
+                    <span class="project-meta">
+                        @if (fact.FromAssistant)
+                        {
+                            <span class="badge badge-info"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#sparkles"></use></svg>Fra assistenten</span>
+                        }
+                        @fact.UpdatedText
+                    </span>
+                    <span class="project-note-actions">
+                        <a class="btn btn-ghost btn-icon" asp-action="EditFact" asp-route-id="@Model.Id" asp-route-factId="@fact.Id" aria-label="Ret: @fact.Text" title="Ret">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                        <form asp-action="DeleteFact" asp-route-id="@Model.Id" asp-route-factId="@fact.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet: @fact.Text" title="Slet" data-confirm="Slet oplysningen?">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+<section class="card" aria-labelledby="relations-title">
+    <div class="card-header">
+        <div>
+            <h2 id="relations-title">Relationer</h2>
+            <p class="muted small">Hvordan @Model.Name hænger sammen med de andre i registret. En relation står hos begge personer.</p>
+        </div>
+    </div>
+    @if (Model.Relations.Count == 0)
+    {
+        <p class="muted">Ingen relationer endnu.</p>
+    }
+    else
+    {
+        <ul class="project-notes people-relations">
+            @foreach (var relation in Model.Relations)
+            {
+                <li class="project-note">
+                    <p class="people-relation-text">
+                        @if (relation.StartsWithOtherPerson)
+                        {
+                            <a asp-action="Details" asp-route-id="@relation.OtherPersonId">@relation.OtherPersonName</a>@relation.SentenceAfterName
+                        }
+                        else
+                        {
+                            @relation.Sentence<span class="muted"> · <a asp-action="Details" asp-route-id="@relation.OtherPersonId">@relation.OtherPersonName</a></span>
+                        }
+                    </p>
+                    <span class="project-note-actions">
+                        <form asp-action="DeleteRelation" asp-route-id="@Model.Id" asp-route-relationId="@relation.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet: @relation.Sentence" title="Slet" data-confirm="Slet relationen »@relation.Sentence«?">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.OtherPeople.Count > 0)
+    {
+        <form asp-action="AddRelation" asp-route-id="@Model.Id" method="post" class="form people-relation-form">
+            <fieldset>
+                <legend>Tilføj relation</legend>
+                <div class="people-relation-fields">
+                    <select asp-for="NewRelation.OtherPersonId" asp-items="Model.OtherPeople" aria-label="Person">
+                        <option value="">Vælg person</option>
+                    </select>
+                    <span>er @Model.NameGenitive</span>
+                    <select asp-for="NewRelation.Type" asp-items="Model.RelationTypeOptions" aria-label="Relation"></select>
+                    <input asp-for="NewRelation.Label" class="input" autocomplete="off" maxlength="50" placeholder="Ved anden: fx nabo" aria-label="Betegnelse ved anden" />
+                    <button type="submit" class="btn btn-secondary">
+                        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj relation
+                    </button>
+                </div>
+            </fieldset>
+        </form>
+    }
+    else if (Model.Relations.Count == 0)
+    {
+        <p class="muted small">Opret flere personer med <a asp-action="New">Ny person</a> for at knytte dem til @Model.Name.</p>
+    }
+</section>

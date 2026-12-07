@@ -15,6 +15,7 @@ using web.Services.AssistantApi.Dtos.MeetingReports;
 using web.Services.AssistantApi.Dtos.Meetings;
 using web.Services.AssistantApi.Dtos.Memory;
 using web.Services.AssistantApi.Dtos.Notifications;
+using web.Services.AssistantApi.Dtos.People;
 using web.Services.AssistantApi.Dtos.ModelRoles;
 using web.Services.AssistantApi.Dtos.ReadAloud;
 using web.Services.AssistantApi.Dtos.Reminders;
@@ -62,6 +63,35 @@ public interface IAssistantApiService
 
     /// <summary>Sletter al hukommelse og alle forslag.</summary>
     Task<ApiResult<DeleteAllMemoryResponseDto>> DeleteAllMemoryAsync(CancellationToken cancellationToken = default);
+
+    // Personregistret (siden Personregister under Hukommelse, step 74).
+    Task<ApiResult<PeopleOverviewDto>> GetPeopleAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Én person med oplysningerne og relationerne. NotFound, når personen ikke er brugerens.</summary>
+    Task<ApiResult<PersonDetailsDto>> GetPersonAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Opretter en person. BadRequest med felterne ved ugyldigt input, Conflict ved dubletter, grænser og en relation til brugeren, før brugeren findes.</summary>
+    Task<ApiResult<PersonDetailsDto>> CreatePersonAsync(CreatePersonRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<ApiResult<PersonDetailsDto>> UpdatePersonAsync(Guid id, UpdatePersonRequestDto request, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter personen med oplysningerne og relationerne.</summary>
+    Task<ApiResult> DeletePersonAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Tilføjer en oplysning. Conflict, når personen har den samme, eller har 200.</summary>
+    Task<ApiResult<PersonFactDto>> AddPersonFactAsync(Guid id, PersonFactRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<ApiResult<PersonFactDto>> UpdatePersonFactAsync(Guid id, Guid factId, PersonFactRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeletePersonFactAsync(Guid id, Guid factId, CancellationToken cancellationToken = default);
+
+    /// <summary>Den anden person er Type for personen. Conflict, når de to allerede har en relation.</summary>
+    Task<ApiResult<PersonRelationDto>> AddPersonRelationAsync(Guid id, AddPersonRelationRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeletePersonRelationAsync(Guid id, Guid relationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sletter hele personregistret.</summary>
+    Task<ApiResult<DeleteAllPeopleResponseDto>> DeleteAllPeopleAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sletter alle brugerens data i api. Kræver en indlogget administrator.</summary>
     Task<ApiResult<DeleteUserDataResponseDto>> DeleteUserDataAsync(Guid userId, CancellationToken cancellationToken = default);

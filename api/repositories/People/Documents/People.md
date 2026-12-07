@@ -26,6 +26,6 @@
 | `DeleteAllForUserAsync(Guid userId)` | Sletter hele registret og returnerer antallet af personer (siden **Privatliv og data** og `managers/UserData/`). |
 
 ## Faldgruber
-- En relation gemmes én gang og læses begge veje. Læs den aldrig direkte i en side eller i samtalen: `PersonTexts` i `managers/People/` laver ordet set fra den person, der vises ("datter" fra Heine og "far" fra Molly).
+- En relation gemmes én gang og læses begge veje. Læs den aldrig direkte i en side eller i samtalen: `PersonTexts` i `managers/People/` laver ordet set fra den person, der vises ("datter" fra Jonas og "far" fra Sofie).
 - `Label` gemmes kun for `Other`.
 - Kun én person er brugeren selv (et filtreret unikt indeks). Sæt aldrig `IsSelf` uden om `CreateAsync` og `UpdateAsync`.

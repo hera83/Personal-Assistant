@@ -120,6 +120,15 @@ public class SettingsController(IAssistantApiService assistantApi) : Controller
         return RedirectToAction(nameof(Privacy));
     }
 
+    /// <summary>Slet personregistret (step 74): alle personer med oplysninger og relationer. Hukommelsesregistret og samtalerne bliver.</summary>
+    [HttpPost]
+    public async Task<IActionResult> DeletePeople(CancellationToken cancellationToken)
+    {
+        var deleted = Value(await assistantApi.DeleteAllPeopleAsync(cancellationToken)).Deleted;
+        TempData[MessageKey] = deleted == 1 ? "Personregistret er slettet (1 person)." : $"Personregistret er slettet ({deleted} personer).";
+        return RedirectToAction(nameof(Privacy));
+    }
+
     /// <summary>Enheder og tilladelser: mikrofonen og oplæsningen på denne enhed. Valgene gemmes i browseren, så siden har ingen data.</summary>
     [HttpGet]
     public IActionResult Devices() => View();

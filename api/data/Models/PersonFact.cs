@@ -1,6 +1,6 @@
 namespace api.Data.Models;
 
-/// <summary>En oplysning om en person i personregistret (step 73), fx "Har diabetes og en Dexcom-sensor". Slettes med personen.</summary>
+/// <summary>En oplysning om en person i personregistret (step 73), fx "Spiller håndbold om tirsdagen". Slettes med personen.</summary>
 public class PersonFact : EntityBase
 {
     public Guid UserId { get; set; }

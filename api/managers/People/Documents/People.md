@@ -16,7 +16,7 @@
 | `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source)` | Ny oplysning. `Conflict` for en dublet (uden forskel på store og små bogstaver) og ved 200 oplysninger. |
 | `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter en oplysning. `Conflict`, når en anden oplysning har samme tekst. |
 | `DeleteFactAsync(Guid userId, Guid personId, Guid factId)` | Sletter én oplysning. |
-| `AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label)` | "Den anden er `type` for personen", fx at Heine er Mollys far (`Parent`). Gemmes som "Heine er forælder til Molly" og returneres set fra personen. `Invalid` for en relation til sig selv og Other uden betegnelse, `NotFound`, når en af dem ikke er brugerens, og `Conflict`, når parret har en relation. |
+| `AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label)` | "Den anden er `type` for personen", fx at Jonas er Sofies far (`Parent`). Gemmes som "Jonas er forælder til Sofie" og returneres set fra personen. `Invalid` for en relation til sig selv og Other uden betegnelse, `NotFound`, når en af dem ikke er brugerens, og `Conflict`, når parret har en relation. |
 | `DeleteRelationAsync(Guid userId, Guid personId, Guid relationId)` | Sletter en af personens relationer. |
 | `DeleteAllAsync(Guid userId)` | Sletter hele registret (**Privatliv og data**). |
 
@@ -25,9 +25,9 @@
 |---|---|
 | `RelationWord(type, gender, label)` | Ordet for det, en person af kønnet er: kone, mand eller ægtefælle, kæreste, datter, søn eller barn, mor, far eller forælder, søster, bror eller søskende, barnebarn, bedstemor, bedstefar eller bedsteforælder, veninde eller ven, kollega og betegnelsen for Other ("bekendt" uden). |
 | `Inverse(type)` | Barn ↔ forælder og barnebarn ↔ bedsteforælder. Resten er ens begge veje. |
-| `Genitive(name)` | "Mollys", men "Jens'" og "Max'". |
+| `Genitive(name)` | "Sofies", men "Jens'" og "Max'". |
 | `Today(utcNow, zone)` og `Age(birthDate, today)` | Dagen i dansk tid og alderen i hele år. Født 29. februar har fødselsdag 28. februar i andre år. |
-| `View(relation, fromPersonId, people)` | En gemt relation set fra en person: den anden, ordet og sætningen ("Heine er Mollys far"). Other set fra den anden side har intet ord, og sætningen er den gemte. |
+| `View(relation, fromPersonId, people)` | En gemt relation set fra en person: den anden, ordet og sætningen ("Jonas er Sofies far"). Other set fra den anden side har intet ord, og sætningen er den gemte. |
 | `Clean(text)` | Ét mellemrum mellem ordene. |
 
 ## Faldgruber

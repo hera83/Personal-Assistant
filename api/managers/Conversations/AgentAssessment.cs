@@ -67,7 +67,7 @@ public static class AgentAssessment
     // Et afbrudt svar (modellen nåede grænsen for tokens midt i question) har stadig sin rute. gemma4:e4b-it-qat skrev en gang et helt svar i question.
     private static readonly Regex PartialRoute = new(@"""route""\s*:\s*""(answer|work)""", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // gemma4:e4b-it-qat spurgte i step 40-målingen »Hvad er Mollys ID i din familie?« og »Vil du have mig til at tjekke din kalender?« i stedet for at slå op.
+    // gemma4:e4b-it-qat spurgte i step 40-målingen »Hvad er [navnets] ID i din familie?« (navnet er fjernet her) og »Vil du have mig til at tjekke din kalender?« i stedet for at slå op.
     private static readonly Regex LooksUpOrAsksPermission = new(
         @"\bid\b|\bid['’]?(?:et|er|erne)\b|(?-i:\b[Hh]vem er [A-ZÆØÅ])|\bvil du have\b.{0,20}\bat jeg\b|\bvil du have mig til\b|\bmå jeg\b|\bskal jeg (?:tjekke|søge|slå|læse|finde|hente|kigge)\b" +
         // Step 64: målingen 2026-12-05 gav »Hvor har du opskriften på rabarber tærte gemt?«. Et dokuments plads, navn og mappe finder funktionerne.

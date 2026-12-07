@@ -3,15 +3,7 @@
     ViewData["Title"] = "Hukommelse";
     var category = Model.Chips.FirstOrDefault(x => x.Active)?.Slug;
 }
-<div class="page-header">
-    <div>
-        <h1>@ViewData["Title"]</h1>
-        <p>Her kan du se, rette og slette det, assistenten husker om dig, personer, projekter og præferencer.</p>
-    </div>
-    <a class="btn btn-primary" asp-action="Create">
-        <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj hukommelse
-    </a>
-</div>
+<partial name="_MemoryTabs" model='"Memory"' />
 <partial name="_Alerts" model="(Model.Message, Model.Error)" />
 @if (!Model.LearningAndMemory)
 {

@@ -6,6 +6,8 @@
     var notificationsActive = controller is "Reminders" || (controller == "Notifications" && action != "Settings");
     var settingsActive = controller is "Settings" or "ReadAloud" or "Functions" or "AiServers" or "ModelRoles" or "WebSearch" or "McpServers" or "Mailbox"
                          || (controller == "Notifications" && action == "Settings");
+    // Hukommelse er én side med to faner: Hukommelsesregister og Personregister (step 74).
+    var memoryActive = controller is "Memory" or "People";
     var displayName = User.FindFirst(UserClaimTypes.DisplayName)?.Value ?? User.Identity?.Name ?? string.Empty;
     var initial = string.IsNullOrEmpty(displayName) ? "?" : displayName[..1].ToUpperInvariant();
     string? Active(string name) => controller == name ? "active" : null;
@@ -84,7 +86,7 @@
                         </a>
                     </li>
                     <li>
-                        <a class="nav-item @Active("Memory")" aria-current="@Current(controller == "Memory")" asp-controller="Memory" asp-action="Index">
+                        <a class="nav-item @(memoryActive ? "active" : null)" aria-current="@Current(memoryActive)" asp-controller="Memory" asp-action="Index">
                             <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#brain"></use></svg>Hukommelse
                         </a>
                     </li>

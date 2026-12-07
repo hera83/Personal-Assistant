@@ -1,0 +1,39 @@
+@model string
+@* Fanerne på siden Hukommelse (step 74). Modellen er den aktive fane: Memory (Hukommelsesregister) eller People (Personregister). *@
+@{
+    string? Active(string tab) => Model == tab ? "active" : null;
+    string? Current(string tab) => Model == tab ? "page" : null;
+}
+<div class="page-header">
+    <div>
+        <h1>Hukommelse</h1>
+        @if (Model == "People")
+        {
+            <p>De personer, du fortæller om: familie, venner og kolleger, hvad du ved om dem, og hvordan de hænger sammen.</p>
+        }
+        else
+        {
+            <p>Her kan du se, rette og slette det, assistenten husker om dig, personer, projekter og præferencer.</p>
+        }
+    </div>
+    @if (Model == "People")
+    {
+        <a class="btn btn-primary" asp-controller="People" asp-action="New">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Ny person
+        </a>
+    }
+    else
+    {
+        <a class="btn btn-primary" asp-controller="Memory" asp-action="Create">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj hukommelse
+        </a>
+    }
+</div>
+<nav class="tabs" aria-label="Hukommelse">
+    <a class="tab @Active("Memory")" asp-controller="Memory" asp-action="Index" aria-current="@Current("Memory")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#brain"></use></svg>Hukommelsesregister
+    </a>
+    <a class="tab @Active("People")" asp-controller="People" asp-action="Index" aria-current="@Current("People")">
+        <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#users"></use></svg>Personregister
+    </a>
+</nav>

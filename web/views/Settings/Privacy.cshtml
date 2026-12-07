@@ -38,7 +38,7 @@
                 <input asp-for="UseDocumentsInAnswers" class="switch" role="switch" />
             </label>
         </div>
-        <p class="muted small privacy-note">Se og slet samtalerne under <a asp-controller="Conversations" asp-action="Index">Samtaler</a> og det, assistenten husker, under <a asp-controller="Memory" asp-action="Index">Hukommelse</a>.</p>
+        <p class="muted small privacy-note">Se og slet samtalerne under <a asp-controller="Conversations" asp-action="Index">Samtaler</a> og det, assistenten husker, under <a asp-controller="Memory" asp-action="Index">Hukommelse</a> (<strong>Hukommelsesregister</strong> og <strong>Personregister</strong>).</p>
     </section>
     <partial name="_SaveBar" model="Model.SavedText" />
 </form>
@@ -64,10 +64,19 @@
         <div class="switch-row danger-row">
             <span class="switch-text">
                 <strong>Slet al hukommelse</strong>
-                <span class="field-hint">Sletter alt, assistenten husker om dig, og alle forslag. Samtalerne bliver.</span>
+                <span class="field-hint">Sletter alt i hukommelsesregistret og alle forslag. Personregistret og samtalerne bliver.</span>
             </span>
             <form asp-action="DeleteMemory" method="post" class="inline-form">
                 <button type="submit" class="btn btn-danger" data-confirm="Assistenten glemmer alt, den husker om dig. Fortsæt?">Slet hukommelse</button>
+            </form>
+        </div>
+        <div class="switch-row danger-row">
+            <span class="switch-text">
+                <strong>Slet personregistret</strong>
+                <span class="field-hint">Sletter alle personer i personregistret med deres oplysninger og relationer. Hukommelsesregistret og samtalerne bliver.</span>
+            </span>
+            <form asp-action="DeletePeople" method="post" class="inline-form">
+                <button type="submit" class="btn btn-danger" data-confirm="Alle personer i personregistret slettes for altid med deres oplysninger og relationer. Fortsæt?">Slet personregistret</button>
             </form>
         </div>
     </div>

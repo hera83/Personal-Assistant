@@ -8,7 +8,7 @@ public class CreatePeopleRequestDto
     [StringLength(200, ErrorMessage = "Navnet må højst være {1} tegn.")]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Kaldenavne. Et element må have flere adskilt af komma ("Mols, Mollypige"). Højst 500 tegn tilsammen.</summary>
+    /// <summary>Kaldenavne. Et element må have flere adskilt af komma ("Fie, Sofiepigen"). Højst 500 tegn tilsammen.</summary>
     public List<string> Aliases { get; set; } = [];
 
     [AllowedValues("Female", "Male", "Unknown", ErrorMessage = "Gender skal være Female, Male eller Unknown.")]

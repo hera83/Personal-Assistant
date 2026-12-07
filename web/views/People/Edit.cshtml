@@ -1,0 +1,44 @@
+@model web.ViewModels.People.EditPeopleViewModel
+@{
+    ViewData["Title"] = "Ret " + Model.Name;
+}
+<a class="back-link" asp-action="Details" asp-route-id="@Model.Id"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.Name</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+    </div>
+</div>
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" class="input" autocomplete="off" />
+        <span asp-validation-for="Name"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Aliases"></label>
+        <input asp-for="Aliases" class="input" autocomplete="off" aria-describedby="aliases-hint" />
+        <span class="field-hint" id="aliases-hint">Andre navne, du bruger om personen. Adskil med komma.</span>
+        <span asp-validation-for="Aliases"></span>
+    </div>
+    <div class="inline-fields">
+        <div class="field">
+            <label asp-for="Gender"></label>
+            <select asp-for="Gender" asp-items="Model.GenderOptions"></select>
+            <span asp-validation-for="Gender"></span>
+        </div>
+        <div class="field">
+            <label asp-for="BirthDate"></label>
+            <input asp-for="BirthDate" type="date" class="input" />
+            <span asp-validation-for="BirthDate"></span>
+        </div>
+    </div>
+    <label class="check check-hint">
+        <input asp-for="IsSelf" />
+        <span>@Html.DisplayNameFor(m => m.IsSelf)<span class="field-hint">Personen er dig. Markerer du en anden, mister den første markeringen.</span></span>
+    </label>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">Gem</button>
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.Id">Annuller</a>
+    </div>
+</form>

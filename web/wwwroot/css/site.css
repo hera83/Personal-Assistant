@@ -358,6 +358,7 @@ code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-siz
 .form legend { font-weight: 550; font-size: .9rem; margin-bottom: var(--space-1); }
 .check-hint { align-items: flex-start; }
 .check-hint input { margin-top: .15rem; }
+.check-hint .field-hint { display: block; font-weight: 400; }
 .operation { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
 .operation:last-child { border-bottom: 0; padding-bottom: 0; }
 .operation-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -1401,3 +1402,29 @@ a.toast-body:hover span { text-decoration: underline; }
 .read-builtin-search { margin-bottom: var(--space-3); max-width: 24rem; }
 .read-builtin td { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .read-builtin > summary h2::before { transition: none; } }
+
+/* Personregistret (step 74): listen, personens side og Tilføj relation. */
+.people-self { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.people-self .card-title { margin-bottom: 0; flex: 1 1 18rem; }
+.people-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.people-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
+.people-row:first-child { padding-top: 0; }
+.people-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.people-text { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.people-text .memory-meta { flex-basis: 100%; }
+.people-name { font-weight: 600; overflow-wrap: anywhere; }
+.people-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); font-weight: 650; }
+.people-avatar-self { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.people-avatar-l { width: 3.25rem; height: 3.25rem; font-size: 1.3rem; }
+.people-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.people-main { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.people-main h1 { margin: 0; overflow-wrap: anywhere; }
+.people-relation-text { margin: 0; overflow-wrap: anywhere; }
+.people-relation-text a { font-weight: 600; }
+.people-relations .project-note { align-items: center; padding: var(--space-2) 0; }
+.people-relations .project-note-actions { grid-row: 1; }
+.people-relation-form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.people-relation-fields { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.people-relation-fields select, .people-relation-fields .input { width: auto; flex: 1 1 10rem; }
+.people-relation-fields .btn { flex: none; }
+.project-meta .badge { margin-right: var(--space-1); }

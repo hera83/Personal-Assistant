@@ -185,7 +185,7 @@ public static class ToolRoundGuard
     /// <summary>
     /// Vurderingen sagde work, og runden har ikke kaldt noget: er teksten et svar, der skulle have brugt en funktion? Vurderingen har allerede afgjort,
     /// at opgaven ikke mangler noget, kun brugeren kan give, så et spørgsmål er også en runde uden kald (målingen i step 40: gemma4:e4b-it-qat spurgte
-    /// »Hvem er Molly i familien?« i stedet for at slå hende op). Skubbet beder modellen om kun at spørge om det, ingen funktion kan finde.
+    /// »Hvem er [navnet] i familien?« i stedet for at slå hende op). Skubbet beder modellen om kun at spørge om det, ingen funktion kan finde.
     /// </summary>
     public static bool NeedsCall(string roundText) => roundText.Trim().Length > 0;
 

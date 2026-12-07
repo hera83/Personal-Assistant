@@ -18,6 +18,6 @@ public class PersonRelationViewDto
     /// <summary>Ordet efter den andens køn, fx "datter" eller "far". Tomt for Other set fra den anden side, hvor kun sætningen passer.</summary>
     public string Word { get; set; } = string.Empty;
 
-    /// <summary>Hele relationen som en sætning, fx "Heine er Mollys far".</summary>
+    /// <summary>Hele relationen som en sætning, fx "Jonas er Sofies far".</summary>
     public string Sentence { get; set; } = string.Empty;
 }

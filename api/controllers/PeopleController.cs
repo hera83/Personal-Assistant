@@ -117,7 +117,7 @@ public class PeopleController(IPersonManager personManager, ILogger<PeopleContro
     }
 
     /// <summary>
-    /// Tilføjer "OtherPersonId er Type for personen", fx at Heine (OtherPersonId) er Mollys far (Parent). 400 for en relation til personen selv,
+    /// Tilføjer "OtherPersonId er Type for personen", fx at Jonas (OtherPersonId) er Sofies far (Parent). 400 for en relation til personen selv,
     /// 404, når en af personerne ikke findes, og 409, når de to allerede har en relation.
     /// </summary>
     [HttpPost("{id:guid}")]

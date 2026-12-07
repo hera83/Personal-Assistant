@@ -10,7 +10,7 @@ public class Person : EntityBase
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Kaldenavne adskilt af komma, fx "Mols, Mollypige". Tom, når personen ikke har nogen.</summary>
+    /// <summary>Kaldenavne adskilt af komma, fx "Fie, Sofiepigen". Tom, når personen ikke har nogen.</summary>
     public string Aliases { get; set; } = string.Empty;
 
     public PersonGender Gender { get; set; } = PersonGender.Unknown;

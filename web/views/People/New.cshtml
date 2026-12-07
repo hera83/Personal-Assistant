@@ -1,0 +1,69 @@
+@model web.ViewModels.People.NewPeopleViewModel
+@{
+    ViewData["Title"] = Model.IsSelf && !Model.HasSelf ? "Opret dig selv" : "Ny person";
+}
+<a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Personregister</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>Skriv det, du vil have, at assistenten ved om personen. Du kan altid tilføje mere på personens side.</p>
+    </div>
+</div>
+<form asp-action="New" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" class="input" autocomplete="off" placeholder="Fx Sofie" />
+        <span asp-validation-for="Name"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Aliases"></label>
+        <input asp-for="Aliases" class="input" autocomplete="off" placeholder="Fx Fie" aria-describedby="aliases-hint" />
+        <span class="field-hint" id="aliases-hint">Andre navne, du bruger om personen. Adskil med komma.</span>
+        <span asp-validation-for="Aliases"></span>
+    </div>
+    <div class="inline-fields">
+        <div class="field">
+            <label asp-for="Gender"></label>
+            <select asp-for="Gender" asp-items="Model.GenderOptions"></select>
+            <span asp-validation-for="Gender"></span>
+        </div>
+        <div class="field">
+            <label asp-for="BirthDate"></label>
+            <input asp-for="BirthDate" type="date" class="input" />
+            <span asp-validation-for="BirthDate"></span>
+        </div>
+    </div>
+    <label class="check check-hint">
+        <input asp-for="IsSelf" />
+        <span>@Html.DisplayNameFor(m => m.IsSelf)<span class="field-hint">Personen er dig. Kun én person kan være dig.</span></span>
+    </label>
+    @if (Model.HasSelf)
+    {
+        <div class="inline-fields">
+            <div class="field">
+                <label asp-for="RelationToSelf"></label>
+                <select asp-for="RelationToSelf" asp-items="Model.RelationOptions"></select>
+                <span asp-validation-for="RelationToSelf"></span>
+            </div>
+            <div class="field">
+                <label asp-for="RelationToSelfLabel"></label>
+                <input asp-for="RelationToSelfLabel" class="input" autocomplete="off" maxlength="50" placeholder="Fx nabo" aria-describedby="label-hint" />
+                <span class="field-hint" id="label-hint">Kun ved <strong>Anden</strong>, fx nabo, chef eller tandlæge.</span>
+                <span asp-validation-for="RelationToSelfLabel"></span>
+            </div>
+        </div>
+    }
+    <div class="field">
+        <label asp-for="Facts"></label>
+        <textarea asp-for="Facts" class="input" rows="4" placeholder="Fx Spiller håndbold om tirsdagen.&#10;Medlemsnummer i klubben: …" aria-describedby="facts-hint"></textarea>
+        <span class="field-hint" id="facts-hint">Én oplysning pr. linje, højst 1000 tegn pr. linje.</span>
+        <span asp-validation-for="Facts"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Opret
+        </button>
+        <a class="btn btn-ghost" asp-action="Index">Annuller</a>
+    </div>
+</form>
