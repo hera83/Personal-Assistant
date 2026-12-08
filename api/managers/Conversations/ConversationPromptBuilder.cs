@@ -95,7 +95,8 @@ public static class ConversationPromptBuilder
             rules.Add("Personerne, en besked handler om, står før beskeden fra brugerens personregister. " +
                       $"Andre personer finder du med {PeopleFindingTool.Title}" +
                       (tools.Contains(PeopleReadingTool.Title) ? $", og alt om én person med {PeopleReadingTool.Title}" : string.Empty) +
-                      ". Id'er og værdier til andre systemer, der står i personregistret, bruger du direkte i funktionerne uden at spørge brugeren.");
+                      ". Id'er og værdier til andre systemer, der står i personregistret, bruger du direkte i funktionerne uden at spørge brugeren. " +
+                      "Personregistrets eget id (personId) bruges kun i personregistrets funktioner, aldrig i andre funktioner.");
         }
 
         if (tools.Contains(PersonFactAddingTool.Title))
@@ -110,7 +111,10 @@ public static class ConversationPromptBuilder
         {
             rules.Add($"Id'er og andre tekniske oplysninger til funktionerne gemmer du på personen med {TechnicalNotesTool.Title} uden at spørge. " +
                       "Har du fundet ud af, hvordan en funktion bruges for en bestemt person, fx et id, du måtte slå op, så gem det også, så du kan gøre det " +
-                      "direkte næste gang, og ret en note, der er forkert. Noter om en ekstern funktion, der ikke hører til en bestemt person, gemmer du på brugeren selv.");
+                      "direkte næste gang, og ret en note, der er forkert. Noter om en ekstern funktion, der ikke hører til en bestemt person, gemmer du på brugeren selv. " +
+                      // Step 81: målingen viste, at modellen gav op efter »Unknown id« i stedet for at slå id'et op i den eksterne funktion.
+                      "Står det id, en ekstern funktion skal bruge, ikke i personregistret, eller svarer funktionen, at id'et er ukendt, så find id'et med " +
+                      "funktionen selv (fx en funktion, der viser personerne), før du giver op eller spørger brugeren.");
         }
 
         if (tools.Contains(ConversationSearchTool.Title))

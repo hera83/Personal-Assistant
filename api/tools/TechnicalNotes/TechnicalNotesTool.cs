@@ -43,7 +43,7 @@ public class TechnicalNotesTool(IPersonManager people) : ITool
             "when you have found out how to do something for a person, so you can do it directly next time. Notes about an external service that " +
             "belong to no specific person go on 'mig'. Replace a wrong or outdated note with replaces instead of adding a new one."),
         AIFunctionFactory.Create(DeleteAsync, DeleteFunction,
-            "Deletes one of your technical notes on a person, e.g. one that is wrong. The note ids are in get_person.")
+            "Deletes one of your technical notes on a person, e.g. one that is wrong. The noteId of each note is in get_person.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments)
@@ -57,11 +57,11 @@ public class TechnicalNotesTool(IPersonManager people) : ITool
 
     private async Task<TechnicalNoteSavedDto> SaveAsync(
         AIFunctionArguments arguments,
-        [Description("The person's name as the user said it, a relation such as 'min datter', the id from find_people, or 'mig' for the user.")]
+        [Description("The person's name as the user said it, a relation such as 'min datter', the personId from find_people, or 'mig' for the user.")]
         string person,
         [Description("The note in Danish: the id or value, the system and which functions to use with which arguments. At most 1000 characters.")]
         string text,
-        [Description("Optional: the id of a technical note on the same person (from get_person) that this note replaces.")]
+        [Description("Optional: the noteId of a technical note on the same person (from get_person) that this note replaces.")]
         string? replaces = null,
         CancellationToken cancellationToken = default)
     {
@@ -98,9 +98,9 @@ public class TechnicalNotesTool(IPersonManager people) : ITool
 
     private async Task<TechnicalNoteSavedDto> DeleteAsync(
         AIFunctionArguments arguments,
-        [Description("The person's name as the user said it, a relation such as 'min datter', the id from find_people, or 'mig' for the user.")]
+        [Description("The person's name as the user said it, a relation such as 'min datter', the personId from find_people, or 'mig' for the user.")]
         string person,
-        [Description("The id of the technical note (from get_person).")] string note,
+        [Description("The noteId of the technical note (from get_person).")] string note,
         CancellationToken cancellationToken = default)
     {
         var context = ToolContext.From(arguments);

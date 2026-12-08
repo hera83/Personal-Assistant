@@ -7,6 +7,16 @@ namespace api.Tools.PeopleFinding;
 /// <summary>Fælles for personregistrets værktøjer (step 75, ren hjælper): argumenter, relationen til brugeren og tekster til bekræftelseskortet.</summary>
 public static class PeopleToolTexts
 {
+    /// <summary>
+    /// Til modellen i Find person og Vis person (step 81). Målingen viste, at modellen gav personregistrets id til Dexcom (»Unknown id«), da
+    /// beskeden sagde »Brug id'er … direkte i andre funktioner« lige under feltet id. Personregistrets id hedder derfor personId, og beskeden siger,
+    /// hvilke id'er der hører til andre funktioner, og hvordan et id, der mangler, findes.
+    /// </summary>
+    public const string IdMessage =
+        "personId er personregistrets eget id og bruges kun i personregistrets funktioner, aldrig i andre funktioner. Id'er og værdier til andre " +
+        "funktioner står i oplysningerne og de tekniske noter: brug dem direkte uden at spørge brugeren. Står det id, en anden funktion skal bruge, " +
+        "ikke der, så find det med den funktion selv (fx en funktion, der viser personerne), før du spørger brugeren.";
+
     /// <summary>Hvad personen er for brugeren set fra modellen: "brugeren selv", "din datter" eller null.</summary>
     public static string? Relation(bool isSelf, string? relationToSelf) =>
         isSelf ? "brugeren selv" : relationToSelf is { Length: > 0 } relation ? PersonTexts.WithYour(relation) : null;

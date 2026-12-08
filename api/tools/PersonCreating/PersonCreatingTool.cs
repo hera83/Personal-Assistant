@@ -112,7 +112,7 @@ public class PersonCreatingTool(IPersonManager people) : ITool
         var withoutRelation = relationWord is not null && !hasSelf;
         return new PersonCreatedDto
         {
-            Id = created.Person.Id,
+            PersonId = created.Person.Id,
             Name = created.Person.Name,
             Relation = PeopleToolTexts.Relation(created.Person.IsSelf, created.RelationToSelf),
             Age = created.Age,

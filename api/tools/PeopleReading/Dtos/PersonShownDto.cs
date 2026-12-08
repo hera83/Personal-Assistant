@@ -3,7 +3,8 @@ namespace api.Tools.PeopleReading.Dtos;
 /// <summary>Resultatet af Vis person (step 75): alt om personen og en besked til modellen.</summary>
 public class PersonShownDto
 {
-    public Guid Id { get; set; }
+    /// <summary>Personregistrets eget id (step 81: personId, så det ikke forveksles med et id i en anden funktion).</summary>
+    public Guid PersonId { get; set; }
     public string Name { get; set; } = string.Empty;
     public List<string> Aliases { get; set; } = [];
 

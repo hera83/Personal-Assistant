@@ -55,7 +55,7 @@ public class PersonFactAddingTool(IPersonManager people) : ITool
 
     private async Task<PersonFactAddedDto> AddPersonFactAsync(
         AIFunctionArguments arguments,
-        [Description("The person's name as the user said it, a relation such as 'min datter', the id from find_people, or 'mig' for the user.")]
+        [Description("The person's name as the user said it, a relation such as 'min datter', the personId from find_people, or 'mig' for the user.")]
         string person,
         [Description("The fact in Danish as one short sentence, e.g. 'Går til fodbold om tirsdagen.'")] string text,
         CancellationToken cancellationToken = default)

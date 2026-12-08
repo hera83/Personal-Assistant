@@ -3,7 +3,8 @@ namespace api.Tools.PersonCreating.Dtos;
 /// <summary>Resultatet af Opret person (step 75).</summary>
 public class PersonCreatedDto
 {
-    public Guid Id { get; set; }
+    /// <summary>Personregistrets eget id.</summary>
+    public Guid PersonId { get; set; }
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Hvad personen er for brugeren, fx "din nabo", eller null.</summary>

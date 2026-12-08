@@ -32,7 +32,7 @@ public class PeopleFindingTool(IPersonManager people) : ITool
             "Searches the user's person register (family, friends, colleagues and others the user has written about) by name, by what the person " +
             "is to the user (e.g. 'datter', 'min kone', 'kollega') or by a topic in what is written about them (e.g. 'fodbold', also when the facts " +
             "use other words with the same meaning). Leave query empty " +
-            "to list everyone. Returns each person's id, name, what the person is to the user, age and the facts that match first. The people the " +
+            "to list everyone. Returns each person's personId (the register's own id, only for the person functions), name, what the person is to the user, age and the facts that match first. The people the " +
             "user's message is about are usually already given before the message, so use this for others or when they are not there.")
     ];
 
@@ -52,7 +52,7 @@ public class PeopleFindingTool(IPersonManager people) : ITool
         var found = await people.FindAsync(context.UserId, query, maxResults, cancellationToken);
         var items = found.Select(x => new PersonFoundItemDto
         {
-            Id = x.Person.Id,
+            PersonId = x.Person.Id,
             Name = x.Person.Name,
             Relation = PeopleToolTexts.Relation(x.Person.IsSelf, x.RelationToSelf),
             Age = x.Age,
@@ -70,8 +70,8 @@ public class PeopleFindingTool(IPersonManager people) : ITool
                     ? "Personregistret er tomt. Brugeren kan skrive personer ind under Hukommelse → Personregister."
                     : $"Ingen i personregistret passer til »{query!.Trim()}«. Spørg brugeren, eller søg med et andet ord."
                 : items.Any(x => x.FactCount > x.Facts.Count)
-                    ? "Se alle oplysninger og relationer om en person med get_person."
-                    : "Brug id'er og værdier fra oplysningerne direkte i andre funktioner uden at spørge brugeren."
+                    ? "Se alle oplysninger, tekniske noter og relationer om en person med get_person. " + PeopleToolTexts.IdMessage
+                    : PeopleToolTexts.IdMessage
         };
     }
 }

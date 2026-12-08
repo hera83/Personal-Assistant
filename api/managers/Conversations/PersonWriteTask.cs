@@ -32,6 +32,8 @@ public enum PersonWriteKind
 /// gemmes (»gem, at …«), hvem det gemmes på (»på Sofie«, »på hende«) eller være teknisk.</item>
 /// <item>Teknisk er den, når den nævner et id, et API, en MCP-server, en funktion, et værktøj, et endpoint, »teknisk« eller navnet på en af de
 /// eksterne servere (sources).</item>
+/// <item>Step 81: »Sofie går til håndbold om mandagen. Gem det.« siger, hvad der gemmes, i sætningen før »gem det« (StatementThenSave). Målingen viste,
+/// at den blev en dokumentopgave (create_file) i 2 af 2 forsøg. Sætningen før skal være et udsagn, ikke en ordre som »Lav en huskeliste …«.</item>
 /// </list>
 /// Ren hjælper uden afhængigheder.
 /// </summary>
@@ -82,7 +84,7 @@ public static partial class PersonWriteTask
             }
 
             // »Gem en indkøbsliste« handler ikke om personen, selv om personen er nævnt før. Beskeden skal sige, hvad der gemmes, på hvem, eller være teknisk.
-            if (!That().IsMatch(text) && !Target().IsMatch(text) && !IsTechnical(text, sources))
+            if (!That().IsMatch(text) && !Target().IsMatch(text) && !IsTechnical(text, sources) && !StatementThenSave(text))
             {
                 return PersonWriteKind.None;
             }
@@ -124,6 +126,22 @@ public static partial class PersonWriteTask
     private static bool AsksToSave(string text) =>
         SaveVerb().IsMatch(text) || WeakVerb().IsMatch(text) && (Target().IsMatch(text) || NamesRegister().IsMatch(text));
 
+    /// <summary>
+    /// Et udsagn og så »gem det«, »husk det« eller »notér det« (også efter et komma og med »lige«): det, der skal gemmes, er udsagnet. Udsagnet har
+    /// mindst tre ord og starter ikke med en ordre (»Lav«, »Skriv«, »Find« …), så »Lav en huskeliste til Sofie. Gem det.« ikke er en oplysning.
+    /// </summary>
+    private static bool StatementThenSave(string text)
+    {
+        var match = PronounSave().Match(text);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        var statement = text[..match.Index].Trim().TrimEnd('.', '!', ',', ';').Trim();
+        return statement.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3 && !Imperative().IsMatch(statement);
+    }
+
     private static bool IsTechnical(string text, IEnumerable<string?> sources) =>
         Technical().IsMatch(text) || sources
             .Where(x => !string.IsNullOrWhiteSpace(x) && x.Trim().Length >= 2)
@@ -150,6 +168,19 @@ public static partial class PersonWriteTask
 
     [GeneratedRegex(@"\bat\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex That();
+
+    // »Gem det.«, », gem det«, »Husk lige det.«, »Notér det.« efter et udsagn (også uden tegn, som talegenkendelsen skriver det), ikke først i
+    // beskeden og ikke »gem det som et dokument«.
+    [GeneratedRegex(
+        @"(?<!^\s*)\b(?:og\s+)?(?:gem|husk|notér|noter|registrér)\s+(?:lige\s+)?(?:det|dét)\b(?!\s+(?:som|i|under)\s+(?:et|en|min|mine|\w*dokument|\w*fil))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PronounSave();
+
+    // En ordre først i udsagnet: så er det noget, assistenten skal lave, og ikke en oplysning.
+    [GeneratedRegex(
+        @"^(?:lav|lave|skriv|skrive|opret|find|giv|send|læs|søg|hent|beregn|regn|lad|tag|sæt|kan\s+du|vil\s+du|må\s+jeg)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Imperative();
 
     [GeneratedRegex(@"\bperson\s*-?\s*regist\w*|\bpersonkort\w*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NamesRegister();

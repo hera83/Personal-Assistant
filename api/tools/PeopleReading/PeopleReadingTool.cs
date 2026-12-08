@@ -31,7 +31,8 @@ public class PeopleReadingTool(IPersonManager people) : ITool
     [
         AIFunctionFactory.Create(GetPersonAsync, FunctionName,
             "Returns everything in the user's person register about one person: name, nicknames, age, birth date, what the person is to the user, " +
-            "all facts (e.g. ids in other systems), your own technical notes with their ids and the relations to other people. Use 'mig' for the user.")
+            "all facts (e.g. ids in other systems), your own technical notes with their noteId and the relations to other people. personId is the register's " +
+            "own id and only works in the person functions. Use 'mig' for the user.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) =>
@@ -41,7 +42,7 @@ public class PeopleReadingTool(IPersonManager people) : ITool
 
     private async Task<PersonShownDto> GetPersonAsync(
         AIFunctionArguments arguments,
-        [Description("The person's name as the user said it, a relation such as 'min datter', the id from find_people, or 'mig' for the user.")]
+        [Description("The person's name as the user said it, a relation such as 'min datter', the personId from find_people, or 'mig' for the user.")]
         string person,
         CancellationToken cancellationToken = default)
     {
@@ -55,7 +56,7 @@ public class PeopleReadingTool(IPersonManager people) : ITool
 
         return new PersonShownDto
         {
-            Id = details.Person.Id,
+            PersonId = details.Person.Id,
             Name = details.Person.Name,
             Aliases = details.Person.Aliases,
             Gender = PeopleToolTexts.GenderText(details.Person.Gender),
@@ -64,10 +65,10 @@ public class PeopleReadingTool(IPersonManager people) : ITool
             IsUser = details.Person.IsSelf,
             Relation = PeopleToolTexts.Relation(details.Person.IsSelf, details.RelationToSelf),
             Facts = details.Facts.Select(x => x.Text).ToList(),
-            TechnicalNotes = details.TechnicalNotes.Select(x => new TechnicalNoteItemDto { Id = x.Id, Text = x.Text }).ToList(),
+            TechnicalNotes = details.TechnicalNotes.Select(x => new TechnicalNoteItemDto { NoteId = x.Id, Text = x.Text }).ToList(),
             Relations = details.Relations.Select(x => x.Sentence).ToList(),
             Message = (lookup.MatchedFrom is null ? string.Empty : $"»{lookup.MatchedFrom}« er {details.Person.Name}. ") +
-                      "Brug id'er og værdier fra oplysningerne direkte i andre funktioner uden at spørge brugeren."
+                      PeopleToolTexts.IdMessage
         };
     }
 }
