@@ -1,53 +1,108 @@
+using System.Text.Json;
 using api.Infrastructure.AiAdapters.Dtos;
 
 namespace api.Managers.Conversations;
 
 /// <summary>
-/// Et groft estimat af, hvor mange tokens en prompt fylder, så appen kan advare, når den er større end modellens kontekstvindue. En server som
-/// Ollama beskærer ellers prompten uden at sige det, og modellen mister så værktøjerne, svarene eller spørgsmålet. Ren hjælper.
+/// Et skøn over, hvor mange tokens en prompt fylder, og hvor meget plads der er i modellens kontekstvindue (step 83). En server som Ollama skærer en
+/// prompt, der er større end kontekstvinduet, uden at sige det, og modellen mister så sine instrukser, funktionerne og spørgsmålet (step 82: med 64
+/// funktioner og 16.384 tokens svarede modellen »Hej! Jeg er klar til at hjælpe dig …« på et spørgsmål om blodsukkeret, og serveren gik ned).
+/// Appen kender ikke modellens tokenizer, så skønnet er afstemt med Ollamas tal og ligger lidt over dem (se konstanterne). Ren hjælper.
 /// </summary>
 public static class PromptSize
 {
-    /// <summary>
-    /// Tegn pr. token. Målt med gemma4:12b-it-qat på testserveren: 35.800 tegn (43 værktøjer, systembesked og spørgsmål) var 8.836 tokens,
-    /// altså ca. 4 tegn pr. token.
-    /// </summary>
-    private const double CharsPerToken = 4;
+    // Afstemt med Ollamas prompt_eval_count på testserveren med gemma4:e4b-it-qat (step 83, kun opdigtede data). Tekst og funktioner tælles i tre
+    // slags tegn: bogstaver og mellemrum, cifre og andre tegn (tegnsætning og JSON's { } " : ,).
+    //   systembeskeden (11.681 tegn, dansk og Markdown): 3.487 tokens, skøn 3.554 (+2 %)
+    //   dansk tekst (3.060 tegn): 827 tokens, skøn 892 (+8 %)
+    //   en liste med 120 målinger i JSON (8.679 tegn, 1.969 cifre): 4.402 tokens, skøn 4.485 (+2 %), ca. 2 tegn pr. token
+    //   de 64 funktioner (49.975 tegn i navne, beskrivelser og skemaer): 13.410 tokens, skøn 13.916 (+4 %)
+    // Den gamle regel (4 tegn pr. token) gav 12.494 for listen med målinger, altså under det halve.
 
-    /// <summary>Hvert kald og hver besked har lidt ekstra, serveren sætter på (roller og skilletegn).</summary>
+    /// <summary>Bogstaver og mellemrum pr. token i beskederne.</summary>
+    private const double LettersPerToken = 3.5;
+
+    /// <summary>Andre tegn pr. token i beskederne. Tegnsætning og JSON's skilletegn er ofte et token hver.</summary>
+    private const double SymbolsPerToken = 2;
+
+    /// <summary>
+    /// Tokens pr. ciffer. Gemma og Qwen giver hvert ciffer sit eget token, så tal, tidspunkter og id'er fylder meget mere end tekst. Andre tokenizere
+    /// samler cifre, og så ligger skønnet over.
+    /// </summary>
+    private const double TokensPerDigit = 1;
+
+    /// <summary>Bogstaver og mellemrum pr. token i funktionernes definitioner. Serverens skabelon skriver dem mere kompakt end beskeder.</summary>
+    private const double ToolLettersPerToken = 4;
+
+    /// <summary>Andre tegn pr. token i funktionernes definitioner.</summary>
+    private const double ToolSymbolsPerToken = 2.5;
+
+    /// <summary>Hver besked har lidt ekstra, serveren sætter på (rollen og skilletegn i modellens skabelon).</summary>
     private const int TokensPerMessage = 8;
 
-    /// <summary>Hvert værktøj skrives som JSON med type, funktion og felternes navne, som ikke står i navnet, beskrivelsen og skemaet (ca. 60 tegn).</summary>
-    private const int TokensPerTool = 15;
+    /// <summary>Hver funktion har lidt ekstra i serverens skabelon.</summary>
+    private const int TokensPerTool = 4;
+
+    /// <summary>Et funktionssvar er altid mindst så langt (step 83), så modellen får noget at arbejde med, også når pladsen er brugt.</summary>
+    public const int MinResultChars = 1000;
 
     /// <summary>
-    /// Hvor stor en del af kontekstvinduet prompten højst bør fylde. Estimatet er upræcist, og modellen skal have plads til sit svar og til
-    /// resultaterne af de værktøjer, den kalder.
+    /// Hvor mange tokens prompten højst må fylde: kontekstvinduet minus reserven til svaret (ConversationPromptBuilder.ReplyReserve). Reserven tager også
+    /// den lille fejl i skønnet og de skjulte instrukser (vurderingen og skubbene).
     /// </summary>
-    public const double MaxShareOfContext = 0.85;
+    public static int Budget(int contextLength) => Math.Max(0, contextLength - ConversationPromptBuilder.ReplyReserve(contextLength));
 
-    public static int EstimateTokens(IEnumerable<AiChatMessageDto> messages, IEnumerable<AiToolDefinitionDto> tools)
+    /// <summary>Tokens i en tekst i en besked: bogstaverne, cifrene og de andre tegn hver for sig.</summary>
+    public static int EstimateText(string? text) => Estimate(text, LettersPerToken, SymbolsPerToken);
+
+    /// <summary>Tokens i en besked med teksten alene.</summary>
+    public static int EstimateMessageText(string? text) => EstimateText(text) + TokensPerMessage;
+
+    /// <summary>Tokens i én besked: teksten, kaldene (navn og argumenter) og det, serveren sætter på.</summary>
+    public static int EstimateMessage(AiChatMessageDto message)
     {
-        double chars = 0;
-        var count = 0;
-        foreach (var message in messages)
+        var tokens = EstimateText(message.Content) + TokensPerMessage;
+        foreach (var call in message.ToolCalls)
         {
-            chars += message.Content.Length;
-            foreach (var call in message.ToolCalls)
+            tokens += EstimateText(call.Name) + (call.Arguments.ValueKind == JsonValueKind.Undefined ? 0 : EstimateText(call.Arguments.GetRawText()));
+        }
+
+        return tokens;
+    }
+
+    /// <summary>Tokens i funktionernes definitioner.</summary>
+    public static int EstimateTools(IEnumerable<AiToolDefinitionDto> tools) => tools.Sum(EstimateTool);
+
+    /// <summary>Tokens i én funktions definition: navnet, beskrivelsen, skemaet og det, serveren sætter på.</summary>
+    public static int EstimateTool(AiToolDefinitionDto tool) =>
+        Estimate(tool.Name, ToolLettersPerToken, ToolSymbolsPerToken) + Estimate(tool.Description, ToolLettersPerToken, ToolSymbolsPerToken) +
+        (tool.ParametersSchema.ValueKind == JsonValueKind.Undefined ? 0 : Estimate(tool.ParametersSchema.GetRawText(), ToolLettersPerToken, ToolSymbolsPerToken)) +
+        TokensPerTool;
+
+    public static int EstimateTokens(IEnumerable<AiChatMessageDto> messages, IEnumerable<AiToolDefinitionDto> tools) =>
+        messages.Sum(EstimateMessage) + EstimateTools(tools);
+
+    private static int Estimate(string? text, double lettersPerToken, double symbolsPerToken)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+
+        var letters = 0;
+        var digits = 0;
+        foreach (var c in text)
+        {
+            if (char.IsAsciiDigit(c))
             {
-                chars += call.Name.Length + (call.Arguments.ValueKind == System.Text.Json.JsonValueKind.Undefined ? 0 : call.Arguments.GetRawText().Length);
+                digits++;
             }
-
-            count++;
+            else if (char.IsLetter(c) || char.IsWhiteSpace(c))
+            {
+                letters++;
+            }
         }
 
-        var toolCount = 0;
-        foreach (var tool in tools)
-        {
-            chars += tool.Name.Length + tool.Description.Length + (tool.ParametersSchema.ValueKind == System.Text.Json.JsonValueKind.Undefined ? 0 : tool.ParametersSchema.GetRawText().Length);
-            toolCount++;
-        }
-
-        return (int)Math.Ceiling(chars / CharsPerToken) + count * TokensPerMessage + toolCount * TokensPerTool;
+        return (int)Math.Ceiling(letters / lettersPerToken + digits * TokensPerDigit + (text.Length - letters - digits) / symbolsPerToken);
     }
 }

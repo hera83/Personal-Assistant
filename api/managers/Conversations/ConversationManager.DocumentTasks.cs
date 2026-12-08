@@ -217,6 +217,18 @@ public partial class ConversationManager
 
         AddHiddenInstruction(messages, instruction);
 
+        // Plads i kontekstvinduet (step 83): med funktionerne, hvis der er plads til dem og svaret, ellers uden (svaret er JSON efter skemaet), og
+        // ellers ingen sidste udvej.
+        if (!HiddenCallFits(run, messages, definitions, schema, maxTokens))
+        {
+            definitions = [];
+            if (!HiddenCallFits(run, messages, definitions, schema, maxTokens))
+            {
+                logger.LogInformation("The hidden draft call for {Function} is skipped: it does not fit in the context window", function);
+                return null;
+            }
+        }
+
         var request = new AiChatRequestDto
         {
             Model = run.Selection.ModelName,

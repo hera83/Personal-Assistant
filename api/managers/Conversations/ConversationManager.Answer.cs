@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -6,6 +7,7 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.ModelRoles.Dtos;
+using api.Tools;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
@@ -30,6 +32,24 @@ public partial class ConversationManager
         public ToolCallState Call { get; } = call;
         public List<AiChatMessageDto> Messages { get; } = messages;
         public Guid AnswerId { get; } = answerId;
+
+        /// <summary>
+        /// Funktionerne, modellen får i runderne, og deres skønnede størrelse (step 83). Sættes af RunModelAsync, så funktionssvarene får den plads,
+        /// der er tilbage med dem.
+        /// </summary>
+        public List<AiToolDefinitionDto> Definitions { get; set; } = [];
+        public int ToolTokens { get; set; }
+
+        /// <summary>
+        /// Hvor mange tokens prompten højst må fylde (PromptSize.Budget), eller null, når serveren ikke kender kontekstvinduet, eller når
+        /// funktionerne slet ikke kan være der (step 83). Sættes af PrepareBudget.
+        /// </summary>
+        public int? Budget { get; set; }
+
+        public bool BudgetPrepared { get; set; }
+
+        /// <summary>Indekset i Messages på brugerens nyeste besked. Den og alt efter den (svarets arbejde) fjernes aldrig fra prompten (step 83).</summary>
+        public int LatestUserIndex { get; set; }
 
         /// <summary>Samtalens projekt, som siden kender det (step 67). Skifter et funktionskald det, får siden conversation_project.</summary>
         public Guid? ProjectId { get; set; }
@@ -141,11 +161,10 @@ public partial class ConversationManager
     private async IAsyncEnumerable<ConversationEventDto> RunModelAsync(AnswerRun run, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var settings = run.Call.Settings;
-        var definitions = ToolDefinitions(run.Available);
         var messages = run.Messages;
-
+        PrepareBudget(run);
+        var definitions = run.Definitions;
         var contextLength = ContextLength(run.Adapter, run.Selection);
-        var warnedAboutContext = false;
 
         // Tilsynet (step 35): holder modellen op uden at have svaret, får den et skjult skub, højst MaxNudgesPerAnswer gange pr. svar.
         var offered = run.Available.Select(x => new ToolRoundGuard.Offered(x.Function.Name, x.Tool.DisplayName)).ToList();
@@ -172,19 +191,32 @@ public partial class ConversationManager
         {
             var offerTools = !run.NoTools && !finalRound && definitions.Count > 0 && run.Records.Count < settings.MaxCallsPerAnswer;
 
-            // En server som Ollama beskærer en prompt, der er større end kontekstvinduet, uden at sige det. Modellen mister så værktøjerne, svarene
-            // eller spørgsmålet og kalder det samme værktøj igen og igen (livetesten: 43 værktøjer er ca. 8.800 tokens og gik i ring med 8.192).
-            if (!warnedAboutContext && contextLength is > 0)
+            // En server som Ollama skærer en prompt, der er større end kontekstvinduet, uden at sige det. Modellen mister så værktøjerne, svarene
+            // eller spørgsmålet og kalder det samme værktøj igen og igen eller svarer på noget helt andet (step 82). Prompten gøres mindre (PromptFit):
+            // ældre funktionssvar korte, så de ældste beskeder. Er der stadig ikke plads til funktionerne, men modellen har arbejdet, svarer den med det,
+            // den har. Ellers sendes prompten ikke, og brugeren får at vide hvorfor.
+            if (run.Budget is { } budget)
             {
-                var estimate = PromptSize.EstimateTokens(messages, offerTools ? definitions : []);
-                if (estimate > contextLength * PromptSize.MaxShareOfContext)
+                var fit = FitPrompt(run, offerTools, budget);
+                if (!fit.Fits && offerTools && run.Records.Count > 0)
                 {
-                    warnedAboutContext = true;
+                    offerTools = false;
+                    finalRound = true;
+                    AddHiddenInstruction(messages, ToolRoundGuard.FinalAnswerMessage);
+                    fit = FitPrompt(run, offerTools, budget);
+                }
+
+                if (!fit.Fits)
+                {
                     logger.LogWarning(
-                        "The prompt is about {EstimatedTokens} tokens ({Tools} tools), which is more than {Percent}% of the context window of {ContextLength} tokens. " +
-                        "If it is larger than the window, the model server cuts the prompt without saying so, and the model loses tools, answers or the question. " +
-                        "Raise the context window of the role Chat under Model roles, or turn off functions",
-                        estimate, offerTools ? definitions.Count : 0, (int)(PromptSize.MaxShareOfContext * 100), contextLength);
+                        "The prompt is about {EstimatedTokens} tokens ({Tools} tools), which is more than the {Budget} tokens there is room for in the context window of " +
+                        "{ContextLength} tokens, so it is not sent. Raise the context window of the role Chat under Model roles, or turn off functions",
+                        fit.Tokens, offerTools ? definitions.Count : 0, budget, contextLength);
+                    var note = PromptFit.TooLargeNote(contextLength ?? 0);
+                    run.Content.Append(note);
+                    yield return DeltaEvent(run.AnswerId, note);
+                    run.Status = ConversationMessageStatus.Complete;
+                    yield break;
                 }
             }
 
@@ -461,6 +493,90 @@ public partial class ConversationManager
     }
 
     /// <summary>
+    /// Budgettet til svaret (step 83), regnet én gang: funktionerne, deres skønnede størrelse, brugerens nyeste besked og hvor mange tokens prompten
+    /// højst må fylde. Prompten må aldrig blive større end kontekstvinduet minus reserven til svaret: serveren skærer den ellers uden at sige det, og
+    /// modellen mister instrukserne og spørgsmålet (step 82). Kan systembeskeden, funktionerne og brugerens besked ikke engang være der alene, er der
+    /// intet budget, og prompten sendes som før (step 84 vælger de funktioner, der er plads til).
+    /// </summary>
+    private void PrepareBudget(AnswerRun run)
+    {
+        if (run.BudgetPrepared)
+        {
+            return;
+        }
+
+        run.BudgetPrepared = true;
+        run.Definitions = ToolDefinitions(run.Available);
+        run.ToolTokens = run.NoTools ? 0 : PromptSize.EstimateTools(run.Definitions);
+        run.LatestUserIndex = Math.Max(1, run.Messages.FindLastIndex(x => x.Role == ConversationRoles.User));
+        if (ContextLength(run.Adapter, run.Selection) is not int contextLength || contextLength <= 0)
+        {
+            return;
+        }
+
+        var budget = PromptSize.Budget(contextLength);
+        var smallest = PromptSize.EstimateMessage(run.Messages[0]) + run.Messages.Skip(run.LatestUserIndex).Sum(PromptSize.EstimateMessage) + run.ToolTokens;
+        if (smallest > budget)
+        {
+            logger.LogWarning(
+                "The system prompt, {Tools} tools and the message are about {EstimatedTokens} tokens, more than the {Budget} tokens there is room for in the " +
+                "context window of {ContextLength} tokens, so the server may cut the prompt. Raise the context window of the role Chat under Model roles",
+                run.Definitions.Count, smallest, budget, contextLength);
+            return;
+        }
+
+        run.Budget = budget;
+    }
+
+    /// <summary>
+    /// Om et skjult kald (vurderingen og udkastene) kan være i kontekstvinduet med beskederne, funktionerne, skemaet og svaret (step 83). Serveren
+    /// skar ellers vurderingen til halvdelen (step 82: altid 8.195 af 16.384 tokens), og modellen vurderede en besked, den ikke kunne se.
+    /// </summary>
+    private bool HiddenCallFits(AnswerRun run, List<AiChatMessageDto> messages, List<AiToolDefinitionDto> tools, JsonElement? schema, int maxTokens)
+    {
+        PrepareBudget(run);
+        var contextLength = ContextLength(run.Adapter, run.Selection);
+        if (run.Budget is null || contextLength is not > 0)
+        {
+            return true;
+        }
+
+        var tokens = PromptSize.EstimateTokens(messages, tools) + (schema is { } value ? PromptSize.EstimateText(value.GetRawText()) : 0) + maxTokens;
+        return tokens <= contextLength.Value;
+    }
+
+    /// <summary>Gør prompten mindre, til den er inden for budgettet (PromptFit, step 83), og logger, hvad der blev gjort.</summary>
+    private PromptFit.Outcome FitPrompt(AnswerRun run, bool offerTools, int budget)
+    {
+        var fit = PromptFit.Fit(run.Messages, offerTools ? run.ToolTokens : 0, budget, run.LatestUserIndex);
+        run.LatestUserIndex -= fit.DroppedMessages;
+        if (fit.ShrunkResults > 0 || fit.DroppedMessages > 0)
+        {
+            logger.LogInformation("Made the prompt smaller to fit the context window: {Shrunk} function results shortened and {Dropped} older messages left out, " +
+                "about {EstimatedTokens} of {Budget} tokens", fit.ShrunkResults, fit.DroppedMessages, fit.Tokens, budget);
+        }
+
+        return fit;
+    }
+
+    /// <summary>
+    /// Et funktionssvar til modellen (step 83): højst Tools:MaxResultChars og højst den plads, der er tilbage i budgettet med funktionerne, delt
+    /// mellem rundens kald, der ikke er kørt endnu (callsLeft, med dette). Mindst PromptSize.MinResultChars. Uden budget som før.
+    /// </summary>
+    private static string ResultForModel(AnswerRun run, string result, int callsLeft)
+    {
+        var maxChars = run.Call.Settings.MaxResultChars;
+        if (run.Budget is not { } budget)
+        {
+            return ToolResultText.ForModel(result, maxChars);
+        }
+
+        var free = budget - PromptSize.EstimateTokens(run.Messages, []) - run.ToolTokens;
+        var share = Math.Max(0, free / Math.Max(1, callsLeft) - PromptSize.EstimateMessage(new AiChatMessageDto()));
+        return PromptFit.Result(result, maxChars, share);
+    }
+
+    /// <summary>
     /// Kører kaldene i en runde (eller dem, samtalen selv laver, step 68) med tilladelser og bekræftelse og lægger resultaterne til beskederne.
     /// Skifter et kald samtalens projekt, kommer ProjectChanged lige efter resultatet (step 67).
     /// </summary>
@@ -476,7 +592,7 @@ public partial class ConversationManager
             yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = record };
 
             var result = run.Records.Count < run.Call.Settings.MaxCallsPerAnswer
-                ? await ExecuteToolCallAsync(run.Call, toolCall, record, cancellationToken)
+                ? ResultForModel(run, await ExecuteToolCallAsync(run.Call, toolCall, record, cancellationToken), calls.Count - calls.IndexOf(toolCall))
                 : Refuse(record, "Loftet for værktøjskald i et svar er nået. Svar med det, du har.");
             run.Records.Add(record);
             yield return new ConversationEventDto { Kind = ConversationEventKind.ToolResult, AssistantMessageId = run.AnswerId, ToolCall = record };
@@ -485,7 +601,7 @@ public partial class ConversationManager
                 yield return projectChanged;
             }
 
-            run.Messages.Add(new AiChatMessageDto { Role = "tool", Content = result, ToolCallId = record.CallId, ToolName = record.Name });
+            run.Messages.Add(new AiChatMessageDto { Role = ConversationRoles.Tool, Content = result, ToolCallId = record.CallId, ToolName = record.Name });
         }
     }
 }

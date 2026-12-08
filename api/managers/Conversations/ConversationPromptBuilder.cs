@@ -41,16 +41,14 @@ namespace api.Managers.Conversations;
 /// </summary>
 public static class ConversationPromptBuilder
 {
-    /// <summary>Dansk tekst giver omkring 3-4 tegn pr. token. 3 overvurderer en smule, så prompten ikke bliver for lang.</summary>
+    /// <summary>
+    /// Tegn pr. token, når konteksten fordeles i tegn (hukommelsen, dokumenterne, projektet …). Dansk tekst giver ca. 3,4 tegn pr. token (step 83),
+    /// så 3 giver lidt mindre plads end andelene. Selve budgettet regnes med PromptSize.
+    /// </summary>
     public const int CharsPerToken = 3;
-
-    /// <summary>Rolle og skilletegn pr. besked.</summary>
-    public const int TokensPerMessage = 4;
 
     /// <summary>Pladsen til svaret: en fjerdedel af kontekstvinduet, højst 2048 tokens.</summary>
     public static int ReplyReserve(int contextLength) => Math.Min(2048, contextLength / 4);
-
-    public static int EstimateTokens(string text) => text.Length / CharsPerToken + TokensPerMessage;
 
     /// <summary>
     /// Til slutningen af systembeskeden, når svaret læses op: en kort første sætning, så første lyd kommer hurtigt (tale-spiket, step 02),
@@ -826,21 +824,31 @@ public static class ConversationPromptBuilder
     /// Systembeskeden og de nyeste beskeder, der er plads til. Den nyeste besked kommer altid med. Beskeder uden indhold
     /// (et svar, der stadig skrives) springes over. Rollerne skifter altid og starter med brugeren: to beskeder i træk fra
     /// samme rolle slås sammen, fordi nogle modellers skabeloner kræver det. context (BuildMessageContext) står før brugerens nyeste besked
-    /// og tæller med i budgettet ligesom systembeskeden.
+    /// og tæller med i budgettet ligesom systembeskeden. toolTokens er funktionerne, der sendes med (PromptSize.EstimateTools, step 83): de fylder ofte
+    /// mere end resten af prompten og tæller også med.
     /// </summary>
-    public static PromptDto Build(string systemPrompt, IReadOnlyList<ConversationMessageDto> history, int contextLength, string context = "")
+    public static PromptDto Build(string systemPrompt, IReadOnlyList<ConversationMessageDto> history, int contextLength, string context = "", int toolTokens = 0)
     {
-        var systemTokens = EstimateTokens(systemPrompt) + (context.Length > 0 ? EstimateTokens(context) : 0);
-        var budget = Math.Max(0, contextLength - ReplyReserve(contextLength) - systemTokens);
         var candidates = history
             .Where(x => x.Status != ConversationMessageStatus.Streaming && !string.IsNullOrWhiteSpace(x.Content))
             .ToList();
+        var systemTokens = PromptSize.EstimateMessageText(systemPrompt) + (context.Length > 0 ? PromptSize.EstimateText(context) : 0);
+
+        // Kan funktionerne slet ikke være der med systembeskeden og den nyeste besked, regnes budgettet uden dem som før step 83 (modelløkken sender
+        // så prompten uden budget, og step 84 vælger de funktioner, der er plads til). Ellers ville al historikken falde ud.
+        var latestTokens = candidates.Count > 0 ? PromptSize.EstimateMessageText(candidates[^1].Content) : 0;
+        if (systemTokens + toolTokens + latestTokens <= PromptSize.Budget(contextLength))
+        {
+            systemTokens += toolTokens;
+        }
+
+        var budget = Math.Max(0, PromptSize.Budget(contextLength) - systemTokens);
 
         var selected = new List<ConversationMessageDto>();
         var used = 0;
         for (var i = candidates.Count - 1; i >= 0; i--)
         {
-            var tokens = EstimateTokens(candidates[i].Content);
+            var tokens = PromptSize.EstimateMessageText(candidates[i].Content);
             if (selected.Count > 0 && used + tokens > budget)
             {
                 break;
@@ -853,7 +861,7 @@ public static class ConversationPromptBuilder
         // Faldt spørgsmålet ud, men ikke svaret, så starter prompten med assistenten. Det svar fjernes også.
         while (selected.Count > 1 && selected[0].Role != ConversationRoles.User)
         {
-            used -= EstimateTokens(selected[0].Content);
+            used -= PromptSize.EstimateMessageText(selected[0].Content);
             selected.RemoveAt(0);
         }
 

@@ -138,7 +138,8 @@ public partial class ConversationManager
                 }
             }
 
-            return ToolResultText.ForModel(result, state.Settings.MaxResultChars);
+            // Hele svaret: modelløkken afkorter det til den plads, der er tilbage i kontekstvinduet (ConversationManager.ResultForModel, step 83).
+            return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

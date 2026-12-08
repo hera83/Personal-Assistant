@@ -178,7 +178,8 @@ public partial class ConversationManager
             await conversations.MarkExternalContentAsync(userId, conversation.Id, cancellationToken);
         }
 
-        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context);
+        // Funktionerne tæller med i budgettet (step 83): med 64 funktioner fylder de ca. 13.400 tokens, mere end resten af prompten.
+        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context, PromptSize.EstimateTools(ToolDefinitions(available)));
         var answer = await conversations.AddMessageAsync(userId, new CreateConversationMessageDto
         {
             ConversationId = conversation.Id,

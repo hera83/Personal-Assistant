@@ -73,6 +73,15 @@ public partial class ConversationManager
         }).ToList();
         AddHiddenInstruction(messages, AgentAssessment.Instruction);
 
+        // Er der ikke plads til vurderingen med funktionerne (step 83), arbejder modellen, som den gjorde før vurderingen. En vurdering uden
+        // funktionerne ville ikke vide, hvad assistenten kan.
+        var tools = ToolDefinitions(run.Available);
+        if (!HiddenCallFits(run, messages, tools, AgentAssessment.Schema, agent.AssessMaxTokens))
+        {
+            logger.LogInformation("The assessment is skipped: with {Tools} tools it does not fit in the context window, so the model works", tools.Count);
+            return AgentAssessment.Fallback;
+        }
+
         var request = new AiChatRequestDto
         {
             Model = run.Selection.ModelName,
@@ -83,7 +92,7 @@ public partial class ConversationManager
             Temperature = 0,
             MaxTokens = agent.AssessMaxTokens,
             ResponseSchema = AgentAssessment.Schema,
-            Tools = ToolDefinitions(run.Available)
+            Tools = tools
         };
 
         var stopwatch = Stopwatch.StartNew();

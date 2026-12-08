@@ -8,4 +8,7 @@ public static class ConversationRoles
 
     /// <summary>Kun i prompten (Soul, navn, dato og tid). Gemmes ikke.</summary>
     public const string System = "system";
+
+    /// <summary>Kun i prompten: et funktionssvar til modellen i et svar med værktøjer. Gemmes ikke.</summary>
+    public const string Tool = "tool";
 }
