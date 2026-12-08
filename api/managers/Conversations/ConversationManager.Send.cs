@@ -113,24 +113,36 @@ public partial class ConversationManager
             : [];
         var history = await conversations.GetMessagesAsync(userId, conversation.Id, cancellationToken);
 
+        // "Prøv igen" efter et svar, der fejlede eller blev stoppet (step 89): svaret gentager brugerens oprindelige besked. Personerne, dokumenterne,
+        // projektet, skriveopgaverne, embeddingen og vurderingen findes ud fra den, og prompten ender med den, så modellen ser opgaven og ikke "prøv igen".
+        // Begge beskeder er gemt og vises. Værktøjskaldene fra de fejlede svar står stadig i historikken, så modellen ved, hvad der allerede er gjort.
+        var retryOf = RetryRequest.Find(history, userMessage.Id);
+        var taskText = retryOf?.Content.Trim() ?? text;
+        var taskMessageId = retryOf?.Id ?? userMessage.Id;
+        var promptHistory = retryOf is null ? history : RetryRequest.Through(history, retryOf.Id);
+        if (retryOf is not null)
+        {
+            logger.LogInformation("The message asks to try again after an answer that failed or was stopped, so the answer repeats the original message");
+        }
+
         // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
         var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, available, cancellationToken);
 
         // Projekter (step 68): beder beskeden om at arbejde på et projekt, kalder samtalen selv open_project (eller create_project efter et ja),
         // før modellen svarer, eller svaret er et fast spørgsmål (flere projekter ligner, eller intet hedder det). Kun med Åbn projekt.
-        var projectRequest = await ProjectRequestPlanAsync(userId, text, PreviousAssistantText(history, userMessage.Id), available, cancellationToken);
+        var projectRequest = await ProjectRequestPlanAsync(userId, taskText, PreviousAssistantText(history, taskMessageId), available, cancellationToken);
 
         // Step 71: beder beskeden i en samtale i et projekt om at skrive i projektbeskrivelsen eller tilføje en note, går den direkte til arbejde, og
         // skubbet siger, hvilken funktion der skal kaldes (WriteTask). Kun når funktionen er tilgængelig.
         var writeTask = project.Id is not null && !projectRequest.IsRequest
-            ? WriteTask.For(text, available.Select(x => x.Function.Name).ToList())
+            ? WriteTask.For(taskText, available.Select(x => x.Function.Name).ToList())
             : null;
 
         // Step 79: beder beskeden om at gemme noget på en person (»gem at min datter går til håndbold«, »gem hendes id«), er det en skriveopgave og
         // aldrig en dokumentopgave, også når den nævner et dokument (»du skal ikke oprette et dokument, du skal gemme id'et på hendes
         // personregistrering«). Loggen 2026-12-08: »gem« sendte modellen til create_file.
         var personRequest = writeTask is null && !projectRequest.IsRequest
-            ? await PersonWriteTaskAsync(userId, text, PreviousUserText(history, userMessage.Id), assistantSettings, available, cancellationToken)
+            ? await PersonWriteTaskAsync(userId, taskText, PreviousUserText(history, taskMessageId), assistantSettings, available, cancellationToken)
             : (Task: null, IsRequest: false);
         writeTask ??= personRequest.Task;
 
@@ -138,29 +150,29 @@ public partial class ConversationManager
         // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
         var documentTask = personRequest.IsRequest
             ? DocumentTaskContext.None
-            : await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
+            : await DocumentTaskContextAsync(userId, taskText, ReadAloudAnswerTo(history, taskMessageId, taskText), available,
                 selection.ContextLength, project.Id is not null, cancellationToken);
 
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
         // den, og små modeller læste udsnittet i svaret i stedet. Vedhæftede filer er altid med.
         var searchDocuments = assistantSettings.UseDocumentsInAnswers && !documentTask.ReadAloud &&
-                              (DocumentReference.Refers(text) || documentTask.MentionsDocuments);
+                              (DocumentReference.Refers(taskText) || documentTask.MentionsDocuments);
 
         // Beskedens embedding til den hybride søgning (step 25), én gang til både dokumenterne og hukommelsen.
-        var vector = await QueryVectorAsync(text, voice?.Spoken != true && (searchDocuments || assistantSettings.LearningAndMemory), cancellationToken);
+        var vector = await QueryVectorAsync(taskText, voice?.Spoken != true && (searchDocuments || assistantSettings.LearningAndMemory), cancellationToken);
 
         // Vedhæftede filer og afsnit fra dokumenterne kommer med i konteksten før brugerens besked (ConversationManager.Documents.cs).
-        var documents = await DocumentContextAsync(userId, text, ConversationAttachments(history), searchDocuments,
+        var documents = await DocumentContextAsync(userId, taskText, ConversationAttachments(history), searchDocuments,
             selection.ContextLength, project.FolderIds, vector, cancellationToken);
         // Hukommelsen og tidligere samtaler (ConversationManager.Memory.cs). Oplæsningens instrukser står sidst i systembeskeden, hvor små modeller
         // følger dem bedst. Et kort svar som "Ja." og en dokumentopgave søger ikke i tidligere samtaler (step 65): "Ja." hentede en anden samtale
         // om en oplæsning ind, og en opgave om at gemme en indkøbsliste fik en anden samtales opgave med, som modellen gik i gang med.
-        var memory = await MemoryContextAsync(userId, conversation.Id, text, assistantSettings, selection.ContextLength, vector,
-            !documentTask.IsTask && !SmallTalk.IsShortReply(text, PreviousAssistantText(history, userMessage.Id)), cancellationToken);
+        var memory = await MemoryContextAsync(userId, conversation.Id, taskText, assistantSettings, selection.ContextLength, vector,
+            !documentTask.IsTask && !SmallTalk.IsShortReply(taskText, PreviousAssistantText(history, taskMessageId)), cancellationToken);
         // Personregistret (step 75): linjen om brugeren og kun de personer, beskeden (eller med "hun" og "han" den forrige besked) handler om,
         // også ud fra oplysninger, der betyder det samme som beskeden (step 76, samme vektor).
-        var peopleContext = await PeopleContextAsync(userId, text, PreviousUserText(history, userMessage.Id), vector, assistantSettings,
+        var peopleContext = await PeopleContextAsync(userId, taskText, PreviousUserText(history, taskMessageId), vector, assistantSettings,
             selection.ContextLength, available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
         // Værktøjskald fra tidligere svar (step 36): modellen ved ellers ikke, hvad den har kaldt og fået at vide.
         var toolHistory = available.Count > 0 ? ToolHistoryContext(history, selection.ContextLength) : string.Empty;
@@ -174,9 +186,9 @@ public partial class ConversationManager
             find => ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
                 conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
                 spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory, findFunctions: find),
-            ConversationPromptBuilder.WithContext(context, text),
-            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null), CalledFunctions(history), text,
-                string.Join("\n", text, peopleContext, project.Text, memory)));
+            ConversationPromptBuilder.WithContext(context, taskText),
+            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null), CalledFunctions(history), taskText,
+                string.Join("\n", taskText, peopleContext, project.Text, memory)));
         var systemPrompt = tools.SystemPrompt;
 
         var hasExternalContent = conversation.HasExternalContent;
@@ -187,7 +199,7 @@ public partial class ConversationManager
         }
 
         // Funktionerne tæller med i budgettet (step 83): med 64 funktioner fylder de ca. 13.400 tokens, mere end resten af prompten.
-        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context, PromptSize.EstimateTools(tools.Definitions));
+        var prompt = ConversationPromptBuilder.Build(systemPrompt, promptHistory, selection.ContextLength, context, PromptSize.EstimateTools(tools.Definitions));
         var answer = await conversations.AddMessageAsync(userId, new CreateConversationMessageDto
         {
             ConversationId = conversation.Id,
@@ -235,7 +247,7 @@ public partial class ConversationManager
             // En besked om et projekt springer vurderingen over (step 68): koden ved allerede, hvad der skal ske.
             var plan = projectRequest.IsRequest
                 ? new AgentPlan(projectRequest.Reply is null ? AgentRoute.Work : AgentRoute.Ask, projectRequest.Reply ?? string.Empty, ExpectsCall: false)
-                : await PlanAsync(run, text, history, userMessage.Id, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
+                : await PlanAsync(run, taskText, history, taskMessageId, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
@@ -270,8 +282,8 @@ public partial class ConversationManager
 
                     // Step 71: i en samtale i et projekt bliver "Jeg har tilføjet … til projektbeskrivelsen" uden kaldet til opgaven. Ikke efter et
                     // spørgsmål ("Er noten tilføjet?"), hvor svaret kan handle om et tidligere kald.
-                    run.WritesClaims = project.Id is not null && !documentTask.IsTask && !text.TrimEnd().EndsWith('?') &&
-                                       !ProjectBriefTask.IsQuestionOrReadAloud(text);
+                    run.WritesClaims = project.Id is not null && !documentTask.IsTask && !taskText.TrimEnd().EndsWith('?') &&
+                                       !ProjectBriefTask.IsQuestionOrReadAloud(taskText);
                 }
                 await foreach (var answerEvent in RunModelAsync(run, cancellationToken))
                 {
@@ -300,7 +312,7 @@ public partial class ConversationManager
 
         // Step 79 og 85: id'erne og funktionerne, svaret har brugt i eksterne funktioner, og brugerens forklaring gemmes som tekniske noter på den
         // person, beskeden handler om.
-        await SaveTechnicalNotesAsync(userId, text, PreviousUserTexts(history, userMessage.Id, MaxPreviousTexts), available, run.Records);
+        await SaveTechnicalNotesAsync(userId, taskText, PreviousUserTexts(history, taskMessageId, MaxPreviousTexts), available, run.Records);
 
         // Et svar uden værktøjer brød serverens genbrug af prompten med værktøjerne. Den varmes op igen, mens brugeren læser svaret (step 40).
         if (run.NoTools)
