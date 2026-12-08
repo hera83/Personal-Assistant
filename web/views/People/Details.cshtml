@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = Model.Name;
 }
-@* Personens side (step 74): personen øverst, så oplysningerne og relationerne, hver med en formular til at tilføje. *@
+@* Personens side (step 74): personen øverst, så oplysningerne, de tekniske noter (step 80) og relationerne, hver med en formular til at tilføje. *@
 <a class="back-link" asp-action="Index"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>Personregister</a>
 <section class="card people-header" aria-labelledby="person-title">
     <span class="people-avatar people-avatar-l @(Model.IsSelf ? "people-avatar-self" : null)" aria-hidden="true">@Model.Name[..1].ToUpperInvariant()</span>
@@ -42,7 +42,7 @@
     <div class="card-header">
         <div>
             <h2 id="facts-title">Oplysninger</h2>
-            <p class="muted small">Alt det, du vil have, at assistenten ved om @Model.Name, fx helbred, skole, arbejde eller et id i en tjeneste.</p>
+            <p class="muted small">Alt det, du vil have, at assistenten ved om @Model.Name, fx helbred, skole eller arbejde.</p>
         </div>
     </div>
     <form asp-action="AddFact" asp-route-id="@Model.Id" method="post" class="form project-note-form">
@@ -88,6 +88,61 @@
             }
         </ul>
     }
+</section>
+<section class="card" aria-labelledby="notes-title">
+    <div class="card-header">
+        <div>
+            <h2 id="notes-title">Tekniske noter</h2>
+            <p class="muted small">Assistentens egne noter om, hvordan funktionerne bruges for @Model.Name, fx et id i en MCP-server. Assistenten skriver dem selv uden at spørge, så du behøver ikke holde dem ved lige. Du kan rette eller slette en note, der er forkert, og selv give assistenten et tip.</p>
+        </div>
+    </div>
+    @if (Model.TechnicalNotes.Count == 0)
+    {
+        <p class="muted">Ingen tekniske noter endnu. Assistenten skriver dem, når den finder ud af noget, den kan bruge næste gang.</p>
+    }
+    else
+    {
+        <ul class="project-notes">
+            @foreach (var note in Model.TechnicalNotes)
+            {
+                <li class="project-note">
+                    <p class="project-note-text">@note.Text</p>
+                    <span class="project-meta">
+                        @if (note.FromAssistant)
+                        {
+                            <span class="badge badge-info"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#sparkles"></use></svg>Fra assistenten</span>
+                        }
+                        else
+                        {
+                            <span class="badge">Fra dig</span>
+                        }
+                        @note.UpdatedText
+                    </span>
+                    <span class="project-note-actions">
+                        <a class="btn btn-ghost btn-icon" asp-action="EditTechnicalNote" asp-route-id="@Model.Id" asp-route-noteId="@note.Id" aria-label="Ret: @note.Text" title="Ret">
+                            <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#pencil"></use></svg>
+                        </a>
+                        <form asp-action="DeleteTechnicalNote" asp-route-id="@Model.Id" asp-route-noteId="@note.Id" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-ghost btn-icon btn-icon-danger" aria-label="Slet: @note.Text" title="Slet" data-confirm="Slet den tekniske note?">
+                                <svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#trash-2"></use></svg>
+                            </button>
+                        </form>
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+    <form asp-action="AddTechnicalNote" asp-route-id="@Model.Id" method="post" class="form people-note-form">
+        <div class="field">
+            <label asp-for="NewTechnicalNote.Text"></label>
+            <textarea asp-for="NewTechnicalNote.Text" class="input" rows="2" maxlength="1000" placeholder="Fx Hent blodsukkeret med de seneste 3 timer, når jeg spørger, hvordan det går."></textarea>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true"><use href="/lib/lucide/icons.svg#plus"></use></svg>Tilføj teknisk note
+            </button>
+        </div>
+    </form>
 </section>
 <section class="card" aria-labelledby="relations-title">
     <div class="card-header">

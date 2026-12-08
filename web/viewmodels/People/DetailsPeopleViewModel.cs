@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace web.ViewModels.People;
 
-/// <summary>Én person med oplysningerne og relationerne og formularerne Tilføj oplysning og Tilføj relation.</summary>
+/// <summary>Én person med oplysningerne, de tekniske noter (step 80) og relationerne og formularerne Tilføj oplysning, Tilføj teknisk note og Tilføj relation.</summary>
 public class DetailsPeopleViewModel
 {
     public Guid Id { get; set; }
@@ -20,8 +20,13 @@ public class DetailsPeopleViewModel
     public string NameGenitive { get; set; } = string.Empty;
 
     public List<PersonFactViewModel> Facts { get; set; } = [];
+
+    /// <summary>Assistentens tekniske noter (step 80), vist for sig under oplysningerne.</summary>
+    public List<PersonFactViewModel> TechnicalNotes { get; set; } = [];
+
     public List<PersonRelationViewModel> Relations { get; set; } = [];
     public AddFactPeopleViewModel NewFact { get; set; } = new();
+    public AddTechnicalNotePeopleViewModel NewTechnicalNote { get; set; } = new();
     public AddRelationPeopleViewModel NewRelation { get; set; } = new();
 
     /// <summary>De personer, der kan knyttes til personen: alle andre uden en relation til personen.</summary>

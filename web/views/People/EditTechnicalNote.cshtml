@@ -1,0 +1,24 @@
+@model web.ViewModels.People.EditTechnicalNotePeopleViewModel
+@{
+    ViewData["Title"] = "Ret teknisk note";
+}
+<a class="back-link" asp-action="Details" asp-route-id="@Model.Id"><svg class="icon icon-s" aria-hidden="true"><use href="/lib/lucide/icons.svg#arrow-left"></use></svg>@Model.PersonName</a>
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>En note, assistenten bruger om @Model.PersonName, fx et id i en tjeneste.</p>
+    </div>
+</div>
+<form asp-action="EditTechnicalNote" asp-route-id="@Model.Id" method="post" class="form card card-narrow">
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input asp-for="NoteId" type="hidden" />
+    <div class="field">
+        <label asp-for="Text"></label>
+        <textarea asp-for="Text" class="input" rows="3" maxlength="1000"></textarea>
+        <span asp-validation-for="Text"></span>
+    </div>
+    <div class="actions">
+        <button type="submit" class="btn btn-primary">Gem</button>
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.Id">Annuller</a>
+    </div>
+</form>

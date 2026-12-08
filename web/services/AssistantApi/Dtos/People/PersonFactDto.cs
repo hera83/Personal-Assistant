@@ -9,6 +9,9 @@ public class PersonFactDto
     /// <summary>User eller Assistant (PersonGenders.FromUser og PersonGenders.FromAssistant).</summary>
     public string Source { get; set; } = string.Empty;
 
+    /// <summary>Fact eller Technical (PersonFactKinds, step 78).</summary>
+    public string Kind { get; set; } = PersonFactKinds.Fact;
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

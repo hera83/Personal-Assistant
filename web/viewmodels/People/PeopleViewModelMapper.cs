@@ -102,13 +102,8 @@ public static class PeopleViewModelMapper
             RelationText = RelationText(person.IsSelf, person.RelationToSelf),
             Chips = chips,
             NameGenitive = Genitive(person.Name),
-            Facts = person.Facts.Select(x => new PersonFactViewModel
-            {
-                Id = x.Id,
-                Text = x.Text,
-                FromAssistant = x.Source == PersonGenders.FromAssistant,
-                UpdatedText = x.UpdatedAt.ToLocalDisplay()
-            }).ToList(),
+            Facts = person.Facts.Select(ToFactViewModel).ToList(),
+            TechnicalNotes = person.TechnicalNotes.Select(ToFactViewModel).ToList(),
             Relations = person.Relations.Select(x => new PersonRelationViewModel
             {
                 Id = x.Id,
@@ -155,9 +150,26 @@ public static class PeopleViewModelMapper
         IsSelf = model.IsSelf
     };
 
+    public static EditTechnicalNotePeopleViewModel ToEditTechnicalNotePeopleViewModel(this PersonFactDto note, PersonDetailsDto person) => new()
+    {
+        Id = person.Id,
+        NoteId = note.Id,
+        PersonName = person.Name,
+        Text = note.Text
+    };
+
     public static PersonFactRequestDto ToPersonFactRequestDto(this AddFactPeopleViewModel model) => new() { Text = model.Text.Trim() };
 
     public static PersonFactRequestDto ToPersonFactRequestDto(this EditFactPeopleViewModel model) => new() { Text = model.Text.Trim() };
+
+    /// <summary>Tilføj teknisk note (step 80): samme endpoint som oplysninger med slagsen Technical.</summary>
+    public static PersonFactRequestDto ToPersonFactRequestDto(this AddTechnicalNotePeopleViewModel model) => new()
+    {
+        Text = model.Text.Trim(),
+        Kind = PersonFactKinds.Technical
+    };
+
+    public static PersonFactRequestDto ToPersonFactRequestDto(this EditTechnicalNotePeopleViewModel model) => new() { Text = model.Text.Trim() };
 
     public static AddPersonRelationRequestDto ToAddPersonRelationRequestDto(this AddRelationPeopleViewModel model) => new()
     {
@@ -208,6 +220,11 @@ public static class PeopleViewModelMapper
             _ => $"{person.FactCount} oplysninger"
         });
 
+        if (person.TechnicalNoteCount > 0)
+        {
+            meta.Add(person.TechnicalNoteCount == 1 ? "1 teknisk note" : $"{person.TechnicalNoteCount} tekniske noter");
+        }
+
         return new PersonListItemViewModel
         {
             Id = person.Id,
@@ -218,6 +235,14 @@ public static class PeopleViewModelMapper
             AliasesText = person.Aliases.Count == 0 ? null : "Kaldes også " + JoinNames(person.Aliases)
         };
     }
+
+    private static PersonFactViewModel ToFactViewModel(PersonFactDto fact) => new()
+    {
+        Id = fact.Id,
+        Text = fact.Text,
+        FromAssistant = fact.Source == PersonGenders.FromAssistant,
+        UpdatedText = fact.UpdatedAt.ToLocalDisplay()
+    };
 
     /// <summary>"Fie", "Fie og Sofiepigen", "A, B og C".</summary>
     private static string JoinNames(IReadOnlyList<string> names) =>

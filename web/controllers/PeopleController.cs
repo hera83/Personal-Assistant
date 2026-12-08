@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using web.Extensions;
 using web.Services.AssistantApi.Dtos.Common;
+using web.Services.AssistantApi.Dtos.People;
 using web.Services.AssistantApi.Interfaces;
 using web.ViewModels.People;
 
@@ -8,7 +9,7 @@ namespace web.Controllers;
 
 /// <summary>
 /// Personregistret (step 74): fanen Personregister på siden Hukommelse. Listen med brugeren selv øverst, Ny person, personens side med
-/// oplysninger og relationer, rettelse og sletning. Alt ligger i api (step 73) og gælder den indloggede bruger. id er altid personens id, og
+/// oplysninger, tekniske noter (step 80) og relationer, rettelse og sletning. Alt ligger i api (step 73) og gælder den indloggede bruger. id er altid personens id, og
 /// ændringer uden egen side går tilbage til personens side med beskeden som toast (Post/Redirect/Get).
 /// </summary>
 public class PeopleController(IAssistantApiService assistantApi) : Controller
@@ -143,43 +144,81 @@ public class PeopleController(IAssistantApiService assistantApi) : Controller
     public async Task<IActionResult> EditFact(Guid id, EditFactPeopleViewModel model, CancellationToken cancellationToken)
     {
         model.Id = id;
-        if (ModelState.IsValid)
+        if (ModelState.IsValid &&
+            await UpdateFactAsync(id, model.FactId, model.ToPersonFactRequestDto(), "Oplysningen er gemt.", "Oplysningen står allerede på personen.",
+                cancellationToken) is { } done)
         {
-            var result = await assistantApi.UpdatePersonFactAsync(id, model.FactId, model.ToPersonFactRequestDto(), cancellationToken);
-            if (result.Outcome == ApiOutcome.NotFound)
-            {
-                return NotFound();
-            }
-
-            if (result.IsSuccess)
-            {
-                TempData[MessageKey] = "Oplysningen er gemt.";
-                return BackToDetails(id);
-            }
-
-            if (result.Outcome == ApiOutcome.Conflict)
-            {
-                ModelState.AddModelError(nameof(model.Text), result.Message ?? "Oplysningen står allerede på personen.");
-            }
-            else
-            {
-                AddErrors(result, nameof(model.Text));
-            }
+            return done;
         }
 
-        var person = await assistantApi.GetPersonAsync(id, cancellationToken);
-        if (person.Outcome == ApiOutcome.NotFound)
+        if (await PersonNameAsync(id, cancellationToken) is not { } name)
         {
             return NotFound();
         }
 
-        model.PersonName = Value(person).Name;
+        model.PersonName = name;
         return View(model);
     }
 
     [HttpPost]
     public async Task<IActionResult> DeleteFact(Guid id, Guid factId, CancellationToken cancellationToken) =>
         Done(id, await assistantApi.DeletePersonFactAsync(id, factId, cancellationToken), "Oplysningen er slettet.", "Oplysningen findes ikke længere.");
+
+    /// <summary>
+    /// Tilføj teknisk note på personens side (step 80): et tip til assistenten, fx et id i en tjeneste. Samme endpoint i api som oplysninger
+    /// med slagsen Technical. Fejl står som toast på siden.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AddTechnicalNote(Guid id,
+        [Bind(Prefix = nameof(DetailsPeopleViewModel.NewTechnicalNote))] AddTechnicalNotePeopleViewModel model, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData[ErrorKey] = FirstError();
+            return BackToDetails(id);
+        }
+
+        return Done(id, await assistantApi.AddPersonFactAsync(id, model.ToPersonFactRequestDto(), cancellationToken), "Den tekniske note er gemt.");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> EditTechnicalNote(Guid id, Guid noteId, CancellationToken cancellationToken)
+    {
+        var result = await assistantApi.GetPersonAsync(id, cancellationToken);
+        if (result.Outcome == ApiOutcome.NotFound)
+        {
+            return NotFound();
+        }
+
+        var person = Value(result);
+        var note = person.TechnicalNotes.FirstOrDefault(x => x.Id == noteId);
+        return note is null ? NotFound() : View(note.ToEditTechnicalNotePeopleViewModel(person));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> EditTechnicalNote(Guid id, EditTechnicalNotePeopleViewModel model, CancellationToken cancellationToken)
+    {
+        model.Id = id;
+        if (ModelState.IsValid &&
+            await UpdateFactAsync(id, model.NoteId, model.ToPersonFactRequestDto(), "Den tekniske note er gemt.",
+                "Den tekniske note står allerede på personen.", cancellationToken) is { } done)
+        {
+            return done;
+        }
+
+        if (await PersonNameAsync(id, cancellationToken) is not { } name)
+        {
+            return NotFound();
+        }
+
+        model.PersonName = name;
+        return View(model);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> DeleteTechnicalNote(Guid id, Guid noteId, CancellationToken cancellationToken) =>
+        Done(id, await assistantApi.DeletePersonFactAsync(id, noteId, cancellationToken), "Den tekniske note er slettet.",
+            "Den tekniske note findes ikke længere.");
 
     /// <summary>Tilføj relation på personens side: den valgte person er Type for personen. Fejl står som toast på siden.</summary>
     [HttpPost]
@@ -199,6 +238,44 @@ public class PeopleController(IAssistantApiService assistantApi) : Controller
     [HttpPost]
     public async Task<IActionResult> DeleteRelation(Guid id, Guid relationId, CancellationToken cancellationToken) =>
         Done(id, await assistantApi.DeletePersonRelationAsync(id, relationId, cancellationToken), "Relationen er slettet.", "Relationen findes ikke længere.");
+
+    /// <summary>
+    /// Gemmer en rettet oplysning eller teknisk note (api's UpdateFact gælder begge). Lykkes det, går den tilbage til personens side med
+    /// beskeden, og 404 giver statussiden. Ellers står fejlen ved feltet Text, og null betyder, at formularen skal vises igen.
+    /// </summary>
+    private async Task<IActionResult?> UpdateFactAsync(Guid id, Guid factId, PersonFactRequestDto request, string saved, string duplicate,
+        CancellationToken cancellationToken)
+    {
+        var result = await assistantApi.UpdatePersonFactAsync(id, factId, request, cancellationToken);
+        if (result.Outcome == ApiOutcome.NotFound)
+        {
+            return NotFound();
+        }
+
+        if (result.IsSuccess)
+        {
+            TempData[MessageKey] = saved;
+            return BackToDetails(id);
+        }
+
+        if (result.Outcome == ApiOutcome.Conflict)
+        {
+            ModelState.AddModelError(nameof(PersonFactRequestDto.Text), result.Message ?? duplicate);
+        }
+        else
+        {
+            AddErrors(result, nameof(PersonFactRequestDto.Text));
+        }
+
+        return null;
+    }
+
+    /// <summary>Personens navn til en formular, der vises igen, eller null, når personen ikke findes længere.</summary>
+    private async Task<string?> PersonNameAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var person = await assistantApi.GetPersonAsync(id, cancellationToken);
+        return person.Outcome == ApiOutcome.NotFound ? null : Value(person).Name;
+    }
 
     private async Task<bool> HasSelfAsync(CancellationToken cancellationToken) =>
         Value(await assistantApi.GetPeopleAsync(cancellationToken)).People.Any(x => x.IsSelf);

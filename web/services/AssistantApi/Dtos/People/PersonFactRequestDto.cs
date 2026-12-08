@@ -4,4 +4,7 @@ namespace web.Services.AssistantApi.Dtos.People;
 public class PersonFactRequestDto
 {
     public string Text { get; set; } = string.Empty;
+
+    /// <summary>Kun People/AddFact: Fact eller Technical (PersonFactKinds, step 78). null sendes ikke, og api bruger så Fact.</summary>
+    public string? Kind { get; set; }
 }

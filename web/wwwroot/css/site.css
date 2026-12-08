@@ -1416,6 +1416,7 @@ a.toast-body:hover span { text-decoration: underline; }
 .people-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); font-weight: 650; }
 .people-avatar-self { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .people-avatar-l { width: 3.25rem; height: 3.25rem; font-size: 1.3rem; }
+.people-note-form { margin-top: var(--space-4); }
 .people-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .people-main { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .people-main h1 { margin: 0; overflow-wrap: anywhere; }
