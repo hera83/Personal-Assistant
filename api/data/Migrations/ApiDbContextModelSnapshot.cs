@@ -2058,6 +2058,13 @@ namespace api.data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Fact");
+
                     b.Property<Guid>("PersonId")
                         .HasColumnType("TEXT");
 

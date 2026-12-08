@@ -31,6 +31,9 @@ public partial class PersonManager(
     /// <summary>Så mange oplysninger kan en person have.</summary>
     public const int MaxFactsPerPerson = 200;
 
+    /// <summary>Så mange tekniske noter kan en person have (step 78). Noterne er korte opskrifter, og en forkert note erstattes.</summary>
+    public const int MaxTechnicalNotesPerPerson = 50;
+
     public const int MaxNameLength = 200;
     public const int MaxAliasesLength = 500;
     public const int MaxFactLength = 1000;
@@ -70,13 +73,15 @@ public partial class PersonManager(
         var byId = all.ToDictionary(x => x.Id);
         var relations = await people.GetRelationsAsync(userId, id, cancellationToken);
         var self = all.FirstOrDefault(x => x.IsSelf);
+        var facts = await people.GetFactsAsync(userId, id, cancellationToken);
         return new PersonDetailsDto
         {
             LearningAndMemory = await LearningAndMemoryAsync(userId, cancellationToken),
             Person = person,
             Age = PersonTexts.Age(person.BirthDate, Today()),
             RelationToSelf = RelationToSelf(person, self, relations, byId),
-            Facts = await people.GetFactsAsync(userId, id, cancellationToken),
+            Facts = facts.Where(x => x.Kind == PersonFactKind.Fact).ToList(),
+            TechnicalNotes = facts.Where(x => x.Kind == PersonFactKind.Technical).ToList(),
             Relations = relations.Select(x => PersonTexts.View(x, id, byId)).ToList()
         };
     }
@@ -159,10 +164,10 @@ public partial class PersonManager(
         people.DeleteAsync(userId, id, cancellationToken);
 
     public async Task<PeopleResultDto<PersonFactDto>> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
-        CancellationToken cancellationToken = default)
+        PersonFactKind kind = PersonFactKind.Fact, CancellationToken cancellationToken = default)
     {
         var fact = PersonTexts.Clean(text);
-        if (ValidateFact(fact) is { } invalid)
+        if (ValidateFact(fact, kind) is { } invalid)
         {
             return invalid;
         }
@@ -172,40 +177,52 @@ public partial class PersonManager(
             return PeopleResultDto<PersonFactDto>.NotFound();
         }
 
-        var existing = await people.GetFactsAsync(userId, personId, cancellationToken);
+        // Oplysningerne og de tekniske noter har hver deres dubletter og grænse (step 78).
+        var existing = (await people.GetFactsAsync(userId, personId, cancellationToken)).Where(x => x.Kind == kind).ToList();
         if (existing.Any(x => string.Equals(x.Text, fact, StringComparison.OrdinalIgnoreCase)))
         {
-            return PeopleResultDto<PersonFactDto>.Conflict("Oplysningen står allerede på personen.");
+            return PeopleResultDto<PersonFactDto>.Conflict(AlreadyThere(kind));
         }
 
-        if (existing.Count >= MaxFactsPerPerson)
+        if (kind == PersonFactKind.Technical && existing.Count >= MaxTechnicalNotesPerPerson)
+        {
+            return PeopleResultDto<PersonFactDto>.Conflict(
+                $"Personen har allerede {MaxTechnicalNotesPerPerson} tekniske noter, som er det højeste. Erstat eller slet nogle, før du tilføjer flere.");
+        }
+
+        if (kind == PersonFactKind.Fact && existing.Count >= MaxFactsPerPerson)
         {
             return PeopleResultDto<PersonFactDto>.Conflict(
                 $"Personen har allerede {MaxFactsPerPerson} oplysninger, som er det højeste. Saml eller slet nogle, før du tilføjer flere.");
         }
 
-        var created = await people.AddFactAsync(userId, personId, fact, source, cancellationToken);
+        var created = await people.AddFactAsync(userId, personId, fact, source, kind, cancellationToken);
         return created is null ? PeopleResultDto<PersonFactDto>.NotFound() : PeopleResultDto<PersonFactDto>.Success(created);
     }
+
+    /// <summary>Beskeden, når en oplysning eller en teknisk note allerede står på personen. Værktøjerne genkender den.</summary>
+    public static string AlreadyThere(PersonFactKind kind) =>
+        kind == PersonFactKind.Technical ? "Den tekniske note står allerede på personen." : "Oplysningen står allerede på personen.";
 
     public async Task<PeopleResultDto<PersonFactDto>> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text,
         CancellationToken cancellationToken = default)
     {
-        var fact = PersonTexts.Clean(text);
-        if (ValidateFact(fact) is { } invalid)
-        {
-            return invalid;
-        }
-
         var existing = await people.GetFactsAsync(userId, personId, cancellationToken);
-        if (existing.All(x => x.Id != factId))
+        var current = existing.FirstOrDefault(x => x.Id == factId);
+        if (current is null)
         {
             return PeopleResultDto<PersonFactDto>.NotFound();
         }
 
-        if (existing.Any(x => x.Id != factId && string.Equals(x.Text, fact, StringComparison.OrdinalIgnoreCase)))
+        var fact = PersonTexts.Clean(text);
+        if (ValidateFact(fact, current.Kind) is { } invalid)
         {
-            return PeopleResultDto<PersonFactDto>.Conflict("Oplysningen står allerede på personen.");
+            return invalid;
+        }
+
+        if (existing.Any(x => x.Id != factId && x.Kind == current.Kind && string.Equals(x.Text, fact, StringComparison.OrdinalIgnoreCase)))
+        {
+            return PeopleResultDto<PersonFactDto>.Conflict(AlreadyThere(current.Kind));
         }
 
         var updated = await people.UpdateFactAsync(userId, personId, factId, fact, cancellationToken);
@@ -326,9 +343,10 @@ public partial class PersonManager(
         return null;
     }
 
-    private static PeopleResultDto<PersonFactDto>? ValidateFact(string fact) =>
-        fact.Length == 0 ? PeopleResultDto<PersonFactDto>.Invalid("Text", "Skriv oplysningen.")
-        : fact.Length > MaxFactLength ? PeopleResultDto<PersonFactDto>.Invalid("Text", $"En oplysning må højst være {MaxFactLength} tegn.")
+    private static PeopleResultDto<PersonFactDto>? ValidateFact(string fact, PersonFactKind kind = PersonFactKind.Fact) =>
+        fact.Length == 0 ? PeopleResultDto<PersonFactDto>.Invalid("Text", kind == PersonFactKind.Technical ? "Skriv noten." : "Skriv oplysningen.")
+        : fact.Length > MaxFactLength ? PeopleResultDto<PersonFactDto>.Invalid("Text",
+            kind == PersonFactKind.Technical ? $"En teknisk note må højst være {MaxFactLength} tegn." : $"En oplysning må højst være {MaxFactLength} tegn.")
         : null;
 
     // Betegnelsen gælder kun Other, og der skal den være der.

@@ -15,13 +15,13 @@ public interface IPersonRepository
     /// <summary>Den person, der er brugeren selv (IsSelf), eller null.</summary>
     Task<PersonDto?> GetSelfAsync(Guid userId, CancellationToken cancellationToken = default);
 
-    /// <summary>Personens oplysninger, ældste først.</summary>
+    /// <summary>Personens oplysninger og tekniske noter (Kind), ældste først.</summary>
     Task<List<PersonFactDto>> GetFactsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default);
 
     /// <summary>Personens relationer i begge retninger.</summary>
     Task<List<PersonRelationDto>> GetRelationsAsync(Guid userId, Guid personId, CancellationToken cancellationToken = default);
 
-    /// <summary>Hele registret: personerne, oplysningerne og relationerne. Til samtalen og siderne.</summary>
+    /// <summary>Hele registret: personerne, oplysningerne (også de tekniske noter, Kind) og relationerne. Til samtalen og siderne.</summary>
     Task<PersonRegisterDto> GetRegisterAsync(Guid userId, CancellationToken cancellationToken = default);
 
     Task<int> CountAsync(Guid userId, CancellationToken cancellationToken = default);
@@ -38,9 +38,9 @@ public interface IPersonRepository
     /// <summary>Sletter personen med oplysningerne og relationerne.</summary>
     Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
 
-    /// <summary>Tilføjer en oplysning, eller null, når personen ikke findes.</summary>
+    /// <summary>Tilføjer en oplysning eller en teknisk note (kind, step 78), eller null, når personen ikke findes.</summary>
     Task<PersonFactDto?> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
-        CancellationToken cancellationToken = default);
+        PersonFactKind kind = PersonFactKind.Fact, CancellationToken cancellationToken = default);
 
     /// <summary>Retter en oplysnings tekst, eller null, når den ikke findes hos personen.</summary>
     Task<PersonFactDto?> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text, CancellationToken cancellationToken = default);

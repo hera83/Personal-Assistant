@@ -15,8 +15,11 @@ public class PersonDto
     public DateOnly? BirthDate { get; set; }
     public bool IsSelf { get; set; }
 
-    /// <summary>Antal oplysninger om personen.</summary>
+    /// <summary>Antal oplysninger om personen (ikke de tekniske noter).</summary>
     public int FactCount { get; set; }
+
+    /// <summary>Antal tekniske noter, assistenten har om personen (step 78).</summary>
+    public int TechnicalNoteCount { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

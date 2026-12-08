@@ -18,7 +18,7 @@
 | `CreateAsync(Guid userId, CreatePersonDto dto)` | Opretter personen, de første oplysninger og evt. relationen til brugeren selv i én gemning. `IsSelf` fjernes fra den gamle først. |
 | `UpdateAsync(Guid userId, Guid id, SavePersonDto dto)` | Retter personen, eller `null`. `IsSelf` fjernes fra den gamle i samme transaktion. |
 | `DeleteAsync(Guid userId, Guid id)` | Sletter personen med oplysningerne og relationerne. |
-| `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source)` | Ny oplysning, eller `null`, når personen ikke findes. |
+| `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source, PersonFactKind kind = Fact)` | Ny oplysning eller teknisk note (step 78), eller `null`, når personen ikke findes. |
 | `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter teksten, eller `null`. En ny tekst sletter oplysningens embedding, så den beregnes igen (step 76). |
 | `DeleteFactAsync(Guid userId, Guid personId, Guid factId)` | Sletter én oplysning. |
 | `AddRelationAsync(Guid userId, CreatePersonRelationDto dto)` | "`PersonId` er `Type` for `RelatedPersonId`". `NotFound`, når en af personerne ikke er brugerens, og `Exists`, når parret har en relation i en af retningerne. |
@@ -30,6 +30,7 @@
 | `CountEmbeddingsAsync(string model)` | Antallet med en embedding fra modellen og i alt, på tværs af brugere (**Modelroller**). |
 
 ## Faldgruber
+- `PersonFacts.Kind` (step 78) skiller oplysninger (`Fact`) fra assistentens tekniske noter (`Technical`). `FactCount` tæller kun oplysninger, og `TechnicalNoteCount` tæller noterne. Embeddings, søgning og cascade gælder begge slags.
 - **Lighed er relativ (step 77):** med `embeddinggemma-2:440m` ligner en kort oplysning som "Går i 2. klasse." næsten alle beskeder (0,70-0,80), også "Lav en indkøbsliste til tacos.". Målt på et opdigtet register med 17 oplysninger og 45 beskeder gav grænsen 0,72 alene 124 forkerte oplysninger i 23 beskeder uden personer. Med marginen over gennemsnittet: 0 forkerte, 17 af 23 rigtige fund og 2 forkerte i beskeder om personer. Ord, modellen ikke kender godt ("sukkersygen", "glukoseværdi"), findes sjældnere, men tit gennem navne og relationsord.
 - En relation gemmes én gang og læses begge veje. Læs den aldrig direkte i en side eller i samtalen: `PersonTexts` i `managers/People/` laver ordet set fra den person, der vises ("datter" fra Jonas og "far" fra Sofie).
 - `Label` gemmes kun for `Other`.

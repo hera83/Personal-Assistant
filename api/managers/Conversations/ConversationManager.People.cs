@@ -8,6 +8,7 @@ using api.Tools.PeopleFinding;
 using api.Tools.PeopleReading;
 using api.Tools.PersonCreating;
 using api.Tools.PersonFactAdding;
+using api.Tools.TechnicalNotes;
 
 namespace api.Managers.Conversations;
 
@@ -17,6 +18,7 @@ namespace api.Managers.Conversations;
 /// kaldenavnene, relationerne til andre og oplysningerne (de oplysninger, der passer til beskeden, først) inden for ca. 8 % af kontekstvinduet.
 /// Med beskedens embedding (step 76) findes personerne også ud fra oplysninger, der betyder det samme som beskeden uden de samme ord, og de
 /// oplysninger står først.
+/// Assistentens tekniske noter (step 78) står efter oplysningerne for de samme personer.
 /// Brugerens egne oplysninger kommer kun med, når beskeden handler om brugeren. Resten findes med Find person og Vis person. Registret er
 /// brugerens egne data og ikke indhold udefra, og det giver ingen kilder i chatten. Hentes direkte fra repositoriet, fordi managers ikke kalder
 /// hinanden (managers.md regel 6).
@@ -25,7 +27,7 @@ public partial class ConversationManager
 {
     /// <summary>Personværktøjerne, der er slået fra uden Læring og hukommelse.</summary>
     private static readonly string[] PeopleToolNames =
-        [PeopleFindingTool.ToolName, PeopleReadingTool.ToolName, PersonFactAddingTool.ToolName, PersonCreatingTool.ToolName];
+        [PeopleFindingTool.ToolName, PeopleReadingTool.ToolName, PersonFactAddingTool.ToolName, PersonCreatingTool.ToolName, TechnicalNotesTool.ToolName];
 
     /// <summary>Højst så mange oplysninger, der ligner beskeden, bruges til at finde personerne (step 76).</summary>
     private const int MaxSimilarFacts = 8;
@@ -60,7 +62,8 @@ public partial class ConversationManager
         var toSelf = PersonMentions.RelationsToSelf(register)
             .GroupBy(x => x.OtherPersonId)
             .ToDictionary(x => x.Key, x => x.First().Word);
-        var facts = register.Facts.ToLookup(x => x.PersonId);
+        var facts = register.Facts.Where(x => x.Kind == PersonFactKind.Fact).ToLookup(x => x.PersonId);
+        var notes = register.Facts.Where(x => x.Kind == PersonFactKind.Technical).ToLookup(x => x.PersonId);
         var similarRank = mentions.SimilarFactIds.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
 
         ConversationPromptBuilder.PeopleContextPerson Person(PersonDto person) => new(
@@ -77,6 +80,13 @@ public partial class ConversationManager
             // De oplysninger, der passer til beskeden, først: dem, der ligner beskeden (bedst først), så dem med beskedens ord, ellers den
             // rækkefølge, de er skrevet i.
             facts[person.Id]
+                .OrderBy(x => similarRank.TryGetValue(x.Id, out var rank) ? rank
+                    : mentions.Words.Any(w => PersonMentions.ContentWords(x.Text).Any(f => PersonMentions.SameWord(w, f))) ? int.MaxValue - 1
+                    : int.MaxValue)
+                .Select(x => x.Text)
+                .ToList(),
+            // Step 78: assistentens tekniske noter i den samme rækkefølge.
+            notes[person.Id]
                 .OrderBy(x => similarRank.TryGetValue(x.Id, out var rank) ? rank
                     : mentions.Words.Any(w => PersonMentions.ContentWords(x.Text).Any(f => PersonMentions.SameWord(w, f))) ? int.MaxValue - 1
                     : int.MaxValue)

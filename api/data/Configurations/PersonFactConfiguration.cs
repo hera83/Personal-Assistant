@@ -10,6 +10,7 @@ public class PersonFactConfiguration : IEntityTypeConfiguration<PersonFact>
     {
         builder.Property(x => x.Text).HasMaxLength(1000);
         builder.Property(x => x.Source).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(PersonFactKind.Fact);
         builder.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => x.UserId);
     }

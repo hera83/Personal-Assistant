@@ -23,7 +23,12 @@ public class PersonListItemDto
     /// <summary>Det, personen er for brugeren, fx "datter", eller null.</summary>
     public string? RelationToSelf { get; set; }
 
+    /// <summary>Antal oplysninger (ikke de tekniske noter).</summary>
     public int FactCount { get; set; }
+
+    /// <summary>Antal tekniske noter, assistenten har om personen (step 78).</summary>
+    public int TechnicalNoteCount { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

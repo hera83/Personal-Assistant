@@ -21,6 +21,9 @@ public class PersonShownDto
 
     public List<string> Facts { get; set; } = [];
 
+    /// <summary>Dine egne tekniske noter om personen (step 78) med id'et, som save_technical_note (replaces) og delete_technical_note bruger.</summary>
+    public List<TechnicalNoteItemDto> TechnicalNotes { get; set; } = [];
+
     /// <summary>Relationerne som sætninger, fx "Emma er Sofies veninde".</summary>
     public List<string> Relations { get; set; } = [];
 

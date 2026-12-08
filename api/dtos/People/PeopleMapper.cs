@@ -17,6 +17,7 @@ public static class PeopleMapper
         Fill(details.Person, details.Age, details.RelationToSelf, target);
         target.LearningAndMemory = details.LearningAndMemory;
         target.Facts = details.Facts.Select(x => x.Fill(new PersonFactItemDto())).ToList();
+        target.TechnicalNotes = details.TechnicalNotes.Select(x => x.Fill(new PersonFactItemDto())).ToList();
         target.Relations = details.Relations.Select(x => x.Fill(new PersonRelationItemDto())).ToList();
         return target;
     }
@@ -26,6 +27,7 @@ public static class PeopleMapper
         target.Id = fact.Id;
         target.Text = fact.Text;
         target.Source = fact.Source.ToString();
+        target.Kind = fact.Kind.ToString();
         target.CreatedAt = fact.CreatedAt;
         target.UpdatedAt = fact.UpdatedAt;
         return target;
@@ -70,6 +72,8 @@ public static class PeopleMapper
 
     public static PersonRelationType ToPersonRelationType(this AddRelationPeopleRequestDto request) => Enum.Parse<PersonRelationType>(request.Type);
 
+    public static PersonFactKind ToPersonFactKind(this AddFactPeopleRequestDto request) => Enum.Parse<PersonFactKind>(request.Kind);
+
     public static DeleteAllPeopleResponseDto ToDeleteAllPeopleResponseDto(int deleted) => new() { Deleted = deleted };
 
     private static T Fill<T>(PersonDto person, int? age, string? relationToSelf, T target) where T : PersonListItemDto
@@ -83,6 +87,7 @@ public static class PeopleMapper
         target.IsSelf = person.IsSelf;
         target.RelationToSelf = relationToSelf;
         target.FactCount = person.FactCount;
+        target.TechnicalNoteCount = person.TechnicalNoteCount;
         target.CreatedAt = person.CreatedAt;
         target.UpdatedAt = person.UpdatedAt;
         return target;

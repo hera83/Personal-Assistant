@@ -75,11 +75,15 @@ public class PeopleController(IPersonManager personManager, ILogger<PeopleContro
         return NoContent();
     }
 
-    /// <summary>Tilføjer en oplysning. 409, når den allerede står på personen, eller personen har 200.</summary>
+    /// <summary>
+    /// Tilføjer en oplysning eller en teknisk note (Kind, step 78). 409, når den allerede står på personen, eller personen har 200 oplysninger eller 50
+    /// tekniske noter.
+    /// </summary>
     [HttpPost("{id:guid}")]
     public async Task<ActionResult<AddFactPeopleResponseDto>> AddFact(Guid id, AddFactPeopleRequestDto request, CancellationToken cancellationToken)
     {
-        var result = await personManager.AddFactAsync(UserContext.RequireUserId(User), id, request.Text, PersonFactSource.User, cancellationToken);
+        var result = await personManager.AddFactAsync(UserContext.RequireUserId(User), id, request.Text, PersonFactSource.User,
+            request.ToPersonFactKind(), cancellationToken);
         if (result.Outcome != PeopleOutcome.Success)
         {
             return Rejected(result);
@@ -89,7 +93,7 @@ public class PeopleController(IPersonManager personManager, ILogger<PeopleContro
         return Ok(result.Value.Fill(new AddFactPeopleResponseDto()));
     }
 
-    /// <summary>Retter en oplysning. 409, når en anden oplysning på personen har samme tekst.</summary>
+    /// <summary>Retter en oplysning eller en teknisk note. 409, når en anden af samme slags på personen har samme tekst.</summary>
     [HttpPut("{id:guid}/{factId:guid}")]
     public async Task<ActionResult<UpdateFactPeopleResponseDto>> UpdateFact(Guid id, Guid factId, UpdateFactPeopleRequestDto request,
         CancellationToken cancellationToken)
@@ -104,6 +108,7 @@ public class PeopleController(IPersonManager personManager, ILogger<PeopleContro
         return Ok(result.Value!.Fill(new UpdateFactPeopleResponseDto()));
     }
 
+    /// <summary>Sletter en oplysning eller en teknisk note.</summary>
     [HttpDelete("{id:guid}/{factId:guid}")]
     public async Task<IActionResult> DeleteFact(Guid id, Guid factId, CancellationToken cancellationToken)
     {

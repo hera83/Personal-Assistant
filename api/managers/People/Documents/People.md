@@ -9,12 +9,12 @@
 | Metode | Beskrivelse |
 |---|---|
 | `GetOverviewAsync(Guid userId)` | Alle personer, brugeren selv først, med alder, det de er for brugeren (fx "datter"), og om **Læring og hukommelse** er slået til. |
-| `GetAsync(Guid userId, Guid id)` | Én person med oplysningerne og relationerne set fra personen, eller `null`. |
+| `GetAsync(Guid userId, Guid id)` | Én person med oplysningerne, de tekniske noter (`TechnicalNotes`, step 78) og relationerne set fra personen, eller `null`. |
 | `CreateAsync(Guid userId, CreatePersonDto dto)` | Opretter personen med de første oplysninger og evt. relationen til brugeren selv. Navnet og oplysningerne samles på én linje, kaldenavnene deles ved komma uden dubletter og uden navnet selv. `Invalid` (navn, kaldenavne over 500 tegn, fødselsdato i fremtiden eller før 1900, en oplysning over 1000 tegn, over 200 oplysninger, Other uden betegnelse, en relation til sig selv) og `Conflict` (500 personer, eller `RelationToSelf` uden en person med **Det er mig**). |
 | `UpdateAsync(Guid userId, Guid id, SavePersonDto dto)` | Retter personen med samme regler. **Det er mig** flyttes fra den, der havde det. |
 | `DeleteAsync(Guid userId, Guid id)` | Sletter personen med oplysningerne og relationerne. |
-| `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source)` | Ny oplysning. `Conflict` for en dublet (uden forskel på store og små bogstaver) og ved 200 oplysninger. |
-| `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter en oplysning. `Conflict`, når en anden oplysning har samme tekst. |
+| `AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source, PersonFactKind kind = Fact)` | Ny oplysning eller teknisk note (step 78). `Conflict` for en dublet af samme slags (uden forskel på store og små bogstaver), ved 200 oplysninger og ved 50 tekniske noter (`AlreadyThere(kind)` er beskeden for en dublet). |
+| `UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text)` | Retter en oplysning eller teknisk note og beholder slagsen. `Conflict`, når en anden af samme slags har samme tekst. |
 | `DeleteFactAsync(Guid userId, Guid personId, Guid factId)` | Sletter én oplysning. |
 | `AddRelationAsync(Guid userId, Guid personId, Guid otherPersonId, PersonRelationType type, string? label)` | "Den anden er `type` for personen", fx at Jonas er Sofies far (`Parent`). Gemmes som "Jonas er forælder til Sofie" og returneres set fra personen. `Invalid` for en relation til sig selv og Other uden betegnelse, `NotFound`, når en af dem ikke er brugerens, og `Conflict`, når parret har en relation. |
 | `DeleteRelationAsync(Guid userId, Guid personId, Guid relationId)` | Sletter en af personens relationer. |
@@ -43,6 +43,7 @@
 | `PersonRelationWords.Parse(text)` | Et relationsord som "min datter" eller "nabo" til type, køn og betegnelse (et ukendt ord bliver `Other` med ordet som betegnelse). Bruges af **Opret person**. |
 
 ## Faldgruber
+- Tekniske noter (step 78) er rækker i `PersonFacts` med `Kind = Technical`. De er assistentens egne noter og ikke brugerens oplysninger: `Facts` og `TechnicalNotes` holdes adskilt i `PersonDetailsDto`, og **Find person** viser en note med `TechnicalNotePrefix`.
 - Relationen gemmes fra den anden persons side ("den anden er `type` for personen"), så `AddRelationAsync` byder på samme ord som siden viser. Vend den aldrig selv: brug `PersonTexts.View`.
 - **Læring og hukommelse** slået fra skjuler ikke registret. Det betyder kun, at assistenten ikke bruger det (step 75).
 - Søgningen efter betydning bruger kun oplysningernes tekst, ikke personens navn: et nyt navn kræver ingen ny embedding, og navne findes allerede med ordene (step 76).

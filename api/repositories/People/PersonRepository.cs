@@ -30,7 +30,7 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
             .FirstOrDefaultAsync(cancellationToken);
         if (person is not null)
         {
-            person.FactCount = await dbContext.PersonFacts.CountAsync(x => x.UserId == userId && x.PersonId == id, cancellationToken);
+            await FillFactCountsAsync(userId, [person], cancellationToken);
         }
 
         return person;
@@ -80,10 +80,11 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
                 .ToListAsync(cancellationToken)
         };
 
-        var counts = register.Facts.GroupBy(x => x.PersonId).ToDictionary(x => x.Key, x => x.Count());
+        var counts = register.Facts.GroupBy(x => (x.PersonId, x.Kind)).ToDictionary(x => x.Key, x => x.Count());
         foreach (var person in register.People)
         {
-            person.FactCount = counts.GetValueOrDefault(person.Id);
+            person.FactCount = counts.GetValueOrDefault((person.Id, PersonFactKind.Fact));
+            person.TechnicalNoteCount = counts.GetValueOrDefault((person.Id, PersonFactKind.Technical));
         }
 
         return register;
@@ -153,7 +154,7 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
         await transaction.CommitAsync(cancellationToken);
 
         var updated = entity.ToDto();
-        updated.FactCount = await dbContext.PersonFacts.CountAsync(x => x.UserId == userId && x.PersonId == id, cancellationToken);
+        await FillFactCountsAsync(userId, [updated], cancellationToken);
         return updated;
     }
 
@@ -162,14 +163,14 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
         await dbContext.People.Where(x => x.UserId == userId && x.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
 
     public async Task<PersonFactDto?> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
-        CancellationToken cancellationToken = default)
+        PersonFactKind kind = PersonFactKind.Fact, CancellationToken cancellationToken = default)
     {
         if (!await dbContext.People.AnyAsync(x => x.UserId == userId && x.Id == personId, cancellationToken))
         {
             return null;
         }
 
-        var entity = new PersonFact { UserId = userId, PersonId = personId, Text = text, Source = source };
+        var entity = new PersonFact { UserId = userId, PersonId = personId, Text = text, Source = source, Kind = kind };
         dbContext.PersonFacts.Add(entity);
         await TouchAsync(userId, personId, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -307,16 +308,20 @@ public class PersonRepository(ApiDbContext dbContext) : IPersonRepository
         (await dbContext.PersonFacts.CountAsync(x => dbContext.PersonFactEmbeddings.Any(e => e.PersonFactId == x.Id && e.Model == model), cancellationToken),
             await dbContext.PersonFacts.CountAsync(cancellationToken));
 
+    // Oplysningerne og de tekniske noter tælles hver for sig (step 78).
     private async Task FillFactCountsAsync(Guid userId, List<PersonDto> people, CancellationToken cancellationToken)
     {
-        var counts = await dbContext.PersonFacts.AsNoTracking()
-            .Where(x => x.UserId == userId)
-            .GroupBy(x => x.PersonId)
-            .Select(x => new { PersonId = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.PersonId, x => x.Count, cancellationToken);
+        var ids = people.Select(x => x.Id).ToList();
+        var counts = (await dbContext.PersonFacts.AsNoTracking()
+                .Where(x => x.UserId == userId && ids.Contains(x.PersonId))
+                .GroupBy(x => new { x.PersonId, x.Kind })
+                .Select(x => new { x.Key.PersonId, x.Key.Kind, Count = x.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => (x.PersonId, x.Kind), x => x.Count);
         foreach (var person in people)
         {
-            person.FactCount = counts.GetValueOrDefault(person.Id);
+            person.FactCount = counts.GetValueOrDefault((person.Id, PersonFactKind.Fact));
+            person.TechnicalNoteCount = counts.GetValueOrDefault((person.Id, PersonFactKind.Technical));
         }
     }
 

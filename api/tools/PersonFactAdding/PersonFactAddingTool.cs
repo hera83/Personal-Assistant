@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using api.Data.Models;
+using api.Managers.People;
 using api.Managers.People.Dtos;
 using api.Managers.People.Interfaces;
 using api.Tools.PeopleFinding;
@@ -66,7 +67,8 @@ public class PersonFactAddingTool(IPersonManager people) : ITool
             throw new ToolException(lookup.Error ?? "Personen findes ikke i personregistret.");
         }
 
-        var result = await people.AddFactAsync(context.UserId, lookup.Person.Id, text ?? string.Empty, PersonFactSource.Assistant, cancellationToken);
+        var result = await people.AddFactAsync(context.UserId, lookup.Person.Id, text ?? string.Empty, PersonFactSource.Assistant,
+            PersonFactKind.Fact, cancellationToken);
         var name = lookup.Person.IsSelf ? "brugeren" : lookup.Person.Name;
         return result.Outcome switch
         {
@@ -78,7 +80,7 @@ public class PersonFactAddingTool(IPersonManager people) : ITool
                 Status = "added",
                 Message = $"Oplysningen står nu om {name} i personregistret, hvor brugeren kan se og rette den under Hukommelse → Personregister."
             },
-            PeopleOutcome.Conflict when result.Message == "Oplysningen står allerede på personen." => new PersonFactAddedDto
+            PeopleOutcome.Conflict when result.Message == PersonManager.AlreadyThere(PersonFactKind.Fact) => new PersonFactAddedDto
             {
                 PersonId = lookup.Person.Id,
                 Person = lookup.Person.Name,

@@ -1,3 +1,4 @@
+using api.Data.Models;
 using api.Extensions;
 using api.Managers.Documents;
 using api.Managers.Embeddings;
@@ -18,6 +19,9 @@ public partial class PersonManager
 
     /// <summary>Find person giver højst så mange oplysninger pr. person.</summary>
     public const int MaxFactsPerFound = 10;
+
+    /// <summary>Står foran en teknisk note (step 78) blandt oplysningerne i Find person, så modellen kan se, at den er dens egen.</summary>
+    public const string TechnicalNotePrefix = "Teknisk note: ";
 
     /// <summary>Find person bruger højst så mange oplysninger, der ligner søgningen (step 76).</summary>
     public const int MaxSimilarFacts = 20;
@@ -212,7 +216,7 @@ public partial class PersonManager
                         : Matches(x.Text, words) ? int.MaxValue - 1
                         : int.MaxValue)
                     .Take(MaxFactsPerFound)
-                    .Select(x => x.Text)
+                    .Select(x => x.Kind == PersonFactKind.Technical ? TechnicalNotePrefix + x.Text : x.Text)
                     .ToList()
                 : []
         };

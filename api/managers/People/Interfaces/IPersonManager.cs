@@ -10,7 +10,7 @@ public interface IPersonManager
     /// <summary>Alle personer med alder og det, de er for brugeren, og om Læring og hukommelse er slået til.</summary>
     Task<PeopleOverviewDto> GetOverviewAsync(Guid userId, CancellationToken cancellationToken = default);
 
-    /// <summary>Én person med oplysningerne og relationerne, eller null.</summary>
+    /// <summary>Én person med oplysningerne, de tekniske noter (step 78) og relationerne, eller null.</summary>
     Task<PersonDetailsDto?> GetAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Opretter en person med de første oplysninger og evt. relationen til brugeren selv.</summary>
@@ -20,10 +20,14 @@ public interface IPersonManager
 
     Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
 
-    /// <summary>Conflict, når oplysningen allerede står på personen (uden forskel på store og små bogstaver), eller personen har 200.</summary>
+    /// <summary>
+    /// Tilføjer en oplysning eller en teknisk note (kind, step 78). Conflict, når den allerede står på personen (uden forskel på store og små bogstaver),
+    /// eller personen har 200 oplysninger eller 50 tekniske noter.
+    /// </summary>
     Task<PeopleResultDto<PersonFactDto>> AddFactAsync(Guid userId, Guid personId, string text, PersonFactSource source,
-        CancellationToken cancellationToken = default);
+        PersonFactKind kind = PersonFactKind.Fact, CancellationToken cancellationToken = default);
 
+    /// <summary>Retter teksten i en oplysning eller en teknisk note. Conflict, når den samme tekst står i en anden af samme slags.</summary>
     Task<PeopleResultDto<PersonFactDto>> UpdateFactAsync(Guid userId, Guid personId, Guid factId, string text, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteFactAsync(Guid userId, Guid personId, Guid factId, CancellationToken cancellationToken = default);

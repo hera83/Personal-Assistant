@@ -33,6 +33,7 @@ public static class PersonMapper
         PersonId = x.PersonId,
         Text = x.Text,
         Source = x.Source,
+        Kind = x.Kind,
         CreatedAt = x.CreatedAt,
         UpdatedAt = x.UpdatedAt
     };

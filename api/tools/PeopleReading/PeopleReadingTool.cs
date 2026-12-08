@@ -31,7 +31,7 @@ public class PeopleReadingTool(IPersonManager people) : ITool
     [
         AIFunctionFactory.Create(GetPersonAsync, FunctionName,
             "Returns everything in the user's person register about one person: name, nicknames, age, birth date, what the person is to the user, " +
-            "all facts (e.g. ids in other systems) and the relations to other people. Use 'mig' for the user.")
+            "all facts (e.g. ids in other systems), your own technical notes with their ids and the relations to other people. Use 'mig' for the user.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) =>
@@ -64,6 +64,7 @@ public class PeopleReadingTool(IPersonManager people) : ITool
             IsUser = details.Person.IsSelf,
             Relation = PeopleToolTexts.Relation(details.Person.IsSelf, details.RelationToSelf),
             Facts = details.Facts.Select(x => x.Text).ToList(),
+            TechnicalNotes = details.TechnicalNotes.Select(x => new TechnicalNoteItemDto { Id = x.Id, Text = x.Text }).ToList(),
             Relations = details.Relations.Select(x => x.Sentence).ToList(),
             Message = (lookup.MatchedFrom is null ? string.Empty : $"»{lookup.MatchedFrom}« er {details.Person.Name}. ") +
                       "Brug id'er og værdier fra oplysningerne direkte i andre funktioner uden at spørge brugeren."
