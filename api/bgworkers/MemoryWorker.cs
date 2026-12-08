@@ -6,8 +6,8 @@ namespace api.BgWorkers;
 /// <summary>
 /// Hukommelsen i baggrunden (step 13) med intervallet Memory:WorkerIntervalSeconds (standard 60 sekunder): sletter midlertidige samtaler
 /// efter Conversations:TemporaryRetentionHours og laver resuméer og forslag til hukommelse for op til BatchSize samtaler, der har stået
-/// stille (managers/Memories/). Kører med lav prioritet: intet, mens en tale-samtale er aktiv (VoiceActivity), og begynder en, mens
-/// jobbet arbejder, stoppes kaldet til modellen, og samtalen behandles igen senere. Efter en fejl (fx en server, der ikke svarer) venter
+/// stille (managers/Memories/). Kører med lav prioritet: intet, mens en tale-samtale, et møde eller et svar i chatten er i gang (VoiceActivity.IsBusy,
+/// step 88), og begynder en, mens jobbet arbejder, stoppes kaldet til modellen, og samtalen behandles igen senere. Efter en fejl (fx en server, der ikke svarer) venter
 /// jobbet RetryAfterFailure, før det prøver igen, så loggen ikke fyldes.
 /// </summary>
 public class MemoryWorker(
@@ -38,7 +38,7 @@ public class MemoryWorker(
                         await scope.ServiceProvider.GetRequiredService<IMemoryManager>().DeleteExpiredTemporaryAsync(stoppingToken);
                     }
 
-                    if (DateTime.UtcNow >= pausedUntil && !voiceActivity.IsActive)
+                    if (DateTime.UtcNow >= pausedUntil && !voiceActivity.IsBusy)
                     {
                         await ProcessBatchAsync(stoppingToken);
                     }
@@ -80,7 +80,7 @@ public class MemoryWorker(
         }
         catch (OperationCanceledException) when (pause.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
         {
-            logger.LogInformation("{Worker} paused for a voice conversation", nameof(MemoryWorker));
+            logger.LogInformation("{Worker} paused while the assistant is busy", nameof(MemoryWorker));
         }
         finally
         {
@@ -96,12 +96,12 @@ public class MemoryWorker(
         }
     }
 
-    /// <summary>Stopper gennemløbet, så snart en tale-samtale begynder.</summary>
+    /// <summary>Stopper gennemløbet, så snart en tale-samtale, et møde eller et svar i chatten begynder.</summary>
     private async Task WatchVoiceAsync(CancellationTokenSource pause)
     {
         while (!pause.IsCancellationRequested)
         {
-            if (voiceActivity.IsActive)
+            if (voiceActivity.IsBusy)
             {
                 await pause.CancelAsync();
                 return;

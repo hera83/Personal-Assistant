@@ -121,5 +121,6 @@
 ## Faldgruber
 - Stop (annullering af tokenet) er et forventet udfald: svaret gemmes med status `Cancelled` og slutter med `Done`. Fejl fra serveren gemmes med status `Failed`, og exceptionen går videre til kalderen (realtidskanalen sender `error`).
 - Svaret gemmes altid i `finally` med `CancellationToken.None`, også når brugeren har stoppet det.
+- Baggrundsjobbene med en sprogmodel eller embeddings venter, mens et svar kører (step 88, `VoiceActivity.IsBusy`). Det er `RealtimeController.AnswerAsync`, der melder svaret med `BeginChatAnswer`, ikke manageren, så et svar fra et andet sted (fx testene) ikke holder jobbene tilbage. `IsActive` er uændret, så et skrevet svar stadig får beskedens embedding.
 - Tænkning (`Think`) slås fra for modeller med evnen `thinking`, fordi den ikke vises og gør svaret langsommere.
 - Kontekstvinduet og **Hold indlæst** sendes kun, når serveren kan (kapabiliteterne `ContextInfo` og `KeepLoaded`). Opvarmningen bruger de samme værdier, ellers indlæser Ollama modellen igen ved første besked.

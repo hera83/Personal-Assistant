@@ -352,12 +352,15 @@ public partial class RealtimeController(
     /// <summary>
     /// Streamer svaret på en besked. Kaster aldrig: fejl sendes som error (afvigelsen i api/.claude/CLAUDE.md). Svaret og forbindelsens oplæsning
     /// (step 56) deler lyden: når svaret begynder at læse op, venter det på, at sætningen fra oplæsningen er sendt, og oplæsningen holder pause.
+    /// Svaret tæller som et svar i chatten i VoiceActivity (step 88), så baggrundsjobbene venter.
     /// Værktøjet Læs dokument op når oplæsningen gennem RealtimeAnswerContext i svarets scope.
     /// </summary>
     private async Task AnswerAsync(RealtimeChannel channel, Guid userId, bool isAdmin, Guid? conversationId, string text, IReadOnlyList<Guid>? attachmentIds,
         VoiceOptionsDto voice, Guid? projectId, ConcurrentDictionary<string, TaskCompletionSource<bool>> confirmations, AssistantSpeech assistantSpeech,
         ReadAloudSession readAloud, CancellationToken answerToken, CancellationToken connectionToken)
     {
+        // Baggrundsjobbene med en sprogmodel eller embeddings venter, mens brugeren venter på svaret (step 88).
+        using var chatAnswer = voiceActivity.BeginChatAnswer();
         Guid? messageId = null;
         var answerKey = new object();
         var timeout = ToolSettings.From(configuration).ConfirmationTimeout;

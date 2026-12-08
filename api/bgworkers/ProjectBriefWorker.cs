@@ -6,8 +6,8 @@ namespace api.BgWorkers;
 /// <summary>
 /// Projektbeskrivelsen bygges op efter samtalen (step 70) med intervallet Projects:BriefWorkerIntervalSeconds (standard 60 sekunder): op til
 /// BatchSize samtaler i projekter, der har stået stille i Projects:BriefIdleMinutes, læses af rollen Hukommelse, og det nye lægges i
-/// projektbeskrivelsen (managers/Projects/). Kører med lav prioritet: intet, mens en tale-samtale eller et møde er aktivt (VoiceActivity), og
-/// begynder en, mens jobbet arbejder, stoppes kaldet til modellen, og samtalen behandles igen senere. Efter en fejl (fx en server, der ikke
+/// projektbeskrivelsen (managers/Projects/). Kører med lav prioritet: intet, mens en tale-samtale, et møde eller et svar i chatten er i gang
+/// (VoiceActivity.IsBusy, step 88), og begynder en, mens jobbet arbejder, stoppes kaldet til modellen, og samtalen behandles igen senere. Efter en fejl (fx en server, der ikke
 /// svarer) venter jobbet RetryAfterFailure, før det prøver igen, så loggen ikke fyldes.
 /// </summary>
 public class ProjectBriefWorker(
@@ -33,7 +33,7 @@ public class ProjectBriefWorker(
             {
                 try
                 {
-                    if (DateTime.UtcNow >= pausedUntil && !voiceActivity.IsActive)
+                    if (DateTime.UtcNow >= pausedUntil && !voiceActivity.IsBusy)
                     {
                         await ProcessBatchAsync(stoppingToken);
                     }
@@ -72,7 +72,7 @@ public class ProjectBriefWorker(
         }
         catch (OperationCanceledException) when (pause.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
         {
-            logger.LogInformation("{Worker} paused for a voice conversation", nameof(ProjectBriefWorker));
+            logger.LogInformation("{Worker} paused while the assistant is busy", nameof(ProjectBriefWorker));
         }
         finally
         {
@@ -88,12 +88,12 @@ public class ProjectBriefWorker(
         }
     }
 
-    /// <summary>Stopper gennemløbet, så snart en tale-samtale eller et møde begynder.</summary>
+    /// <summary>Stopper gennemløbet, så snart en tale-samtale, et møde eller et svar i chatten begynder.</summary>
     private async Task WatchVoiceAsync(CancellationTokenSource pause)
     {
         while (!pause.IsCancellationRequested)
         {
-            if (voiceActivity.IsActive)
+            if (voiceActivity.IsBusy)
             {
                 await pause.CancelAsync();
                 return;

@@ -6,8 +6,8 @@ namespace api.BgWorkers;
 /// <summary>
 /// Referater og leverancer i baggrunden (step 16) med intervallet MeetingReports:WorkerIntervalSeconds (standard 15 sekunder): ved opstart
 /// kommer arbejde, der var i gang, i kø igen. Hvert gennemløb opretter referater til stoppede møder og skriver Referat.md, og når ingen
-/// tale-samtale eller møde er aktivt (VoiceActivity), laves Transskribér igen, referater og leverancer ét ad gangen via
-/// managers/MeetingReports/. Begynder en tale-samtale eller et møde midt i et stykke arbejde, stoppes kaldet til modellen, og arbejdet kommer
+/// tale-samtale, intet møde og intet svar i chatten er i gang (VoiceActivity.IsBusy, step 88), laves Transskribér igen, referater og leverancer
+/// ét ad gangen via managers/MeetingReports/. Begynder en tale-samtale, et møde eller et svar midt i et stykke arbejde, stoppes kaldet til modellen, og arbejdet kommer
 /// i kø igen, så transskriptionen af mødet går forud (step 15, Beslutninger).
 /// </summary>
 public class MeetingReportWorker(
@@ -56,7 +56,7 @@ public class MeetingReportWorker(
                         await scope.ServiceProvider.GetRequiredService<IMeetingReportManager>().PrepareAsync(stoppingToken);
                     }
 
-                    if (!voiceActivity.IsActive)
+                    if (!voiceActivity.IsBusy)
                     {
                         await ProcessBatchAsync(stoppingToken);
                     }
@@ -94,7 +94,7 @@ public class MeetingReportWorker(
         }
         catch (OperationCanceledException) when (pause.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
         {
-            logger.LogInformation("{Worker} paused for a voice conversation or a meeting", nameof(MeetingReportWorker));
+            logger.LogInformation("{Worker} paused while the assistant is busy", nameof(MeetingReportWorker));
         }
         finally
         {
@@ -110,12 +110,12 @@ public class MeetingReportWorker(
         }
     }
 
-    /// <summary>Stopper gennemløbet, så snart en tale-samtale eller et møde begynder.</summary>
+    /// <summary>Stopper gennemløbet, så snart en tale-samtale, et møde eller et svar i chatten begynder.</summary>
     private async Task WatchVoiceAsync(CancellationTokenSource pause)
     {
         while (!pause.IsCancellationRequested)
         {
-            if (voiceActivity.IsActive)
+            if (voiceActivity.IsBusy)
             {
                 await pause.CancelAsync();
                 return;

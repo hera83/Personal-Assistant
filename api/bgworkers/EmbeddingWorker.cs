@@ -9,7 +9,8 @@ namespace api.BgWorkers;
 /// <summary>
 /// Embeddings i baggrunden (step 25) med intervallet Embeddings:WorkerIntervalSeconds (standard 30 sekunder) via managers/Embeddings/: tekster
 /// uden en embedding fra rollen Embeddings' model får en, op til EmbeddingManager.MaxPerRound pr. gennemløb, og flere gennemløb i træk, når der
-/// er flere. Kører med lav prioritet: intet, mens en tale-samtale eller et møde er aktivt (VoiceActivity), og begynder en, mens jobbet arbejder,
+/// er flere. Kører med lav prioritet: intet, mens en tale-samtale, et møde eller et svar i chatten er i gang (VoiceActivity.IsBusy, step 88), og begynder
+/// en, mens jobbet arbejder,
 /// stoppes kaldet til modellen, og teksterne beregnes senere. Efter en fejl (fx en server, der ikke svarer) venter jobbet RetryAfterFailure.
 /// Gen-indekseringen efter et skift af model stoppes ved at fjerne modellen fra rollen.
 /// </summary>
@@ -31,7 +32,7 @@ public class EmbeddingWorker(
         {
             do
             {
-                if (DateTime.UtcNow < pausedUntil || voiceActivity.IsActive)
+                if (DateTime.UtcNow < pausedUntil || voiceActivity.IsBusy)
                 {
                     continue;
                 }
@@ -63,7 +64,7 @@ public class EmbeddingWorker(
         }
     }
 
-    /// <summary>Gennemløb, til alt er beregnet, eller en tale-samtale begynder. Returnerer antallet, der blev gemt (testene kalder den).</summary>
+    /// <summary>Gennemløb, til alt er beregnet, eller en tale-samtale, et møde eller et svar i chatten begynder. Returnerer antallet, der blev gemt (testene kalder den).</summary>
     public async Task<int> RunOnceAsync(CancellationToken stoppingToken)
     {
         using var pause = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -81,7 +82,7 @@ public class EmbeddingWorker(
         }
         catch (OperationCanceledException) when (pause.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
         {
-            logger.LogInformation("{Worker} paused for a voice conversation", nameof(EmbeddingWorker));
+            logger.LogInformation("{Worker} paused while the assistant is busy", nameof(EmbeddingWorker));
         }
         finally
         {
@@ -99,12 +100,12 @@ public class EmbeddingWorker(
         return total;
     }
 
-    /// <summary>Stopper gennemløbet, så snart en tale-samtale eller et møde begynder.</summary>
+    /// <summary>Stopper gennemløbet, så snart en tale-samtale, et møde eller et svar i chatten begynder.</summary>
     private async Task WatchVoiceAsync(CancellationTokenSource pause)
     {
         while (!pause.IsCancellationRequested)
         {
-            if (voiceActivity.IsActive)
+            if (voiceActivity.IsBusy)
             {
                 await pause.CancelAsync();
                 return;
