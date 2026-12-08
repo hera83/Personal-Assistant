@@ -298,8 +298,9 @@ public partial class ConversationManager
             }, CancellationToken.None);
         }
 
-        // Step 79: id'er, svaret har brugt i eksterne funktioner, gemmes som tekniske noter på den person, beskeden handler om.
-        await SaveTechnicalIdNotesAsync(userId, text, PreviousUserText(history, userMessage.Id), available, run.Records);
+        // Step 79 og 85: id'erne og funktionerne, svaret har brugt i eksterne funktioner, og brugerens forklaring gemmes som tekniske noter på den
+        // person, beskeden handler om.
+        await SaveTechnicalNotesAsync(userId, text, PreviousUserTexts(history, userMessage.Id, MaxPreviousTexts), available, run.Records);
 
         // Et svar uden værktøjer brød serverens genbrug af prompten med værktøjerne. Den varmes op igen, mens brugeren læser svaret (step 40).
         if (run.NoTools)

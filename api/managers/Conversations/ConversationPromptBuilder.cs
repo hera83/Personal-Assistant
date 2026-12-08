@@ -112,7 +112,10 @@ public static class ConversationPromptBuilder
                       "direkte næste gang, og ret en note, der er forkert. Noter om en ekstern funktion, der ikke hører til en bestemt person, gemmer du på brugeren selv. " +
                       // Step 81: målingen viste, at modellen gav op efter »Unknown id« i stedet for at slå id'et op i den eksterne funktion.
                       "Står det id, en ekstern funktion skal bruge, ikke i personregistret, eller svarer funktionen, at id'et er ukendt, så find id'et med " +
-                      "funktionen selv (fx en funktion, der viser personerne), før du giver op eller spørger brugeren.");
+                      "funktionen selv (fx en funktion, der viser personerne), før du giver op eller spørger brugeren. " +
+                      // Step 85: brugeren forklarede, hvordan blodsukkeret hentes, og assistenten holdt op med at arbejde.
+                      "Forklarer brugeren, hvordan en opgave skal løses (fx hvilken ekstern funktion du skal bruge), så løs opgaven med det samme, som " +
+                      "brugeren siger, og gem bagefter forklaringen kort på personen, hvis den ikke allerede står i en teknisk note.");
         }
 
         if (tools.Contains(ConversationSearchTool.Title))

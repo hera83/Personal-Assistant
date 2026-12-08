@@ -129,17 +129,22 @@ public partial class ConversationManager
     }
 
     /// <summary>Brugerens forrige besked før beskeden userMessageId (til "hun" og "han" i PersonMentions), eller null.</summary>
-    private static string? PreviousUserText(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId)
+    private static string? PreviousUserText(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId) =>
+        PreviousUserTexts(history, userMessageId, 1).FirstOrDefault();
+
+    /// <summary>Brugerens højst max forrige beskeder før beskeden userMessageId, nyeste først (step 85).</summary>
+    private static List<string> PreviousUserTexts(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId, int max)
     {
+        var texts = new List<string>();
         var index = history.ToList().FindIndex(x => x.Id == userMessageId);
-        for (var i = (index < 0 ? history.Count : index) - 1; i >= 0; i--)
+        for (var i = (index < 0 ? history.Count : index) - 1; i >= 0 && texts.Count < max; i--)
         {
             if (history[i].Role == ConversationRoles.User && !string.IsNullOrWhiteSpace(history[i].Content))
             {
-                return history[i].Content;
+                texts.Add(history[i].Content);
             }
         }
 
-        return null;
+        return texts;
     }
 }
