@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using api.Data.Models;
 using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
+using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
 
 namespace api.Managers.Conversations;
@@ -52,8 +54,46 @@ public partial class ConversationManager
             return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: true);
         }
 
+        // En opfølgning om en anden periode, dag eller person, efter et svar, der hentede data med en funktion, er arbejde (step 86): vurderingen sagde
+        // answer, og svaret uden funktioner opdigtede tallene eller sagde, at assistenten ikke havde dem.
+        if (AgentAssessment.AsksForOtherPeriodOrPerson(text) && PreviousAnswerUsedTools(history, userMessageId))
+        {
+            logger.LogInformation("Skipped the assessment: the message asks for another period or person after an answer that used tools, so the model works");
+            return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: true);
+        }
+
         var result = await AssessAsync(run, agent, cancellationToken);
         return new AgentPlan(result.Route, result.Question, ExpectsCall: result.Understood);
+    }
+
+    /// <summary>Om assistentens svar lige før brugerens nyeste besked har kaldt en funktion, der lykkedes (ikke find_functions), step 86.</summary>
+    private static bool PreviousAnswerUsedTools(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId)
+    {
+        var index = history.ToList().FindIndex(x => x.Id == userMessageId);
+        for (var i = (index < 0 ? history.Count : index) - 1; i >= 0; i--)
+        {
+            if (history[i].Role != ConversationRoles.Assistant || history[i].Status == ConversationMessageStatus.Streaming)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(history[i].ToolCallsJson))
+            {
+                return false;
+            }
+
+            try
+            {
+                return (JsonSerializer.Deserialize<List<ToolCallRecordDto>>(history[i].ToolCallsJson!, ToolJson) ?? [])
+                    .Any(x => x.Ok && x.Name != ToolSelection.FindFunctionsName);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

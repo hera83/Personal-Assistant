@@ -16,7 +16,8 @@ namespace api.Managers.People;
 /// <item>ord fra oplysningerne ("Hvem går til fodbold?"): ord på mindst fem bogstaver, der ikke er fyldord, med samme begyndelse som et ord i en
 /// oplysning. Et ord, der passer til flere end seks personer, siger ikke noget og bruges ikke.</item>
 /// <item>siger beskeden kun "hun", "han" eller "de" (eller begynder den med "og"), og nævner den ingen, bruges personerne fra brugerens forrige
-/// besked (FollowUp).</item>
+/// besked (FollowUp). Til konteksten (Find, ikke Named) gælder det også en kort besked med "det" eller "den" (step 86: »Hvordan har det været
+/// det sidste døgn?« efter »Hvad er min datters blodsukker?«).</item>
 /// <item>oplysninger, hvis embedding ligner beskeden (step 76): deres personer lægges sammen med dem fra ordene i oplysningerne med Reciprocal
 /// Rank Fusion, efter dem, beskeden nævner ved navn eller relation. En oplysning om brugeren selv giver AboutSelf. De afgør aldrig, om beskeden
 /// følger op på den forrige, og i en opfølgning kommer der ingen nye personer med.</item>
@@ -81,7 +82,7 @@ public static partial class PersonMentions
         var result = current.Result;
 
         // Opfølgningen afgøres kun ud fra ordene, så en oplysning, der ligner "Og hvad med hende?", ikke tager personen fra den forrige besked.
-        if (result.PersonIds.Count == 0 && !result.AboutSelf && !string.IsNullOrWhiteSpace(previousText) && RefersBack(text))
+        if (result.PersonIds.Count == 0 && !result.AboutSelf && !string.IsNullOrWhiteSpace(previousText) && (RefersBack(text) || RefersBackToThing(text)))
         {
             var previous = FindIn(register, previousText).Result;
             if (previous.PersonIds.Count > 0 || previous.AboutSelf)
@@ -470,6 +471,16 @@ public static partial class PersonMentions
     {
         var words = Words(text);
         return words.Count > 0 && (words[0].Lower == "og" || words.Any(x => BackReferences.Contains(x.Lower)));
+    }
+
+    /// <summary>Så mange ord må en besked med "det" eller "den" have for at følge op på den forrige (step 86). En længere besked er en ny opgave.</summary>
+    private const int MaxThingFollowUpWords = 12;
+
+    /// <summary>En kort besked, der taler om "det" eller "den" fra den forrige besked, fx »Hvordan har det været det sidste døgn?« (step 86).</summary>
+    private static bool RefersBackToThing(string? text)
+    {
+        var words = Words(text);
+        return words.Count is > 0 and <= MaxThingFollowUpWords && words.Any(x => x.Lower is "det" or "den");
     }
 
     private static IEnumerable<string[]> NameKeys(PersonDto person)

@@ -29,8 +29,29 @@ public static class ToolResultText
             return text;
         }
 
+        // Et svar, der allerede er afkortet med noten (fx når prompten skal gøres mindre igen, step 83), beholder hele noten: den har tallene for hele
+        // listen. Kun JSON'en efter den afkortes (step 86: før blev noten skåret midt i, og en ny note sagde »Brug ikke noget, du ikke kan se«).
+        if (text.StartsWith(NotePrefix, StringComparison.Ordinal) && text.IndexOf(NoteEnd, StringComparison.Ordinal) is var end and > 0)
+        {
+            var note = text[..(end + 1)];
+            var rest = text[(end + NoteEnd.Length)..];
+            return length - note.Length - 2 >= MinRestAfterNote
+                ? note + "\n\n" + ShortenText(rest, length - note.Length - 2)
+                : note + "\n\n" + ItemsLeftOut;
+        }
+
         return ShortenJsonList(text, length) ?? ShortenText(text, length);
     }
+
+    /// <summary>Starten af noten om en afkortet liste.</summary>
+    public const string NotePrefix = "[Svaret er afkortet.";
+
+    private const string NoteEnd = "]\n\n";
+
+    /// <summary>Så meget skal der være plads til efter noten, før noget af listen kommer med igen. Ellers står kun noten der.</summary>
+    private const int MinRestAfterNote = 200;
+
+    private const string ItemsLeftOut = "[Elementerne er udeladt af pladshensyn. Brug tallene i noten ovenfor.]";
 
     /// <summary>Afkortning i midten med en besked om, hvor meget der mangler.</summary>
     private static string ShortenText(string text, int length)
@@ -122,9 +143,14 @@ public static class ToolResultText
         var shown = keep == 0
             ? "og ingen af dem er med nedenfor."
             : $"og kun de første {head} og de sidste {tail} er med nedenfor; {items.Count - keep} er udeladt i midten.";
-        var note = $"[Svaret er afkortet. {name} har {items.Count} elementer, {shown}{summary} Brug tallene her til spørgsmål om hele listen (fx gennemsnit, " +
-                   "laveste og højeste værdi), og gæt ikke på de udeladte elementer. Skal du bruge dem, så kald funktionen igen med en snævrere forespørgsel, " +
-                   "fx en kortere periode.]";
+        // Step 86: tallene står først og siges at være regnet ud over hele listen, så en lille model bruger dem direkte. Med »Brug tallene her til
+        // spørgsmål om hele listen« efter tallene svarede gemma4:e4b-it-qat, at den ikke kunne beregne gennemsnittet af 288 værdier.
+        var numbers = summary.Length == 0
+            ? string.Empty
+            : $" Tallene her er allerede regnet ud over alle {items.Count} elementer, så brug dem direkte i dit svar (fx gennemsnit, laveste og højeste " +
+              $"værdi): {summary}.";
+        var note = $"{NotePrefix} {name} har {items.Count} elementer, {shown}{numbers} Gæt ikke på de udeladte elementer. Skal du bruge dem, så kald " +
+                   "funktionen igen med en snævrere forespørgsel, fx en kortere periode.]";
         return note + "\n\n" + root.ToJsonString(Compact);
     }
 
@@ -223,21 +249,23 @@ public static class ToolResultText
             }
         }
 
-        var parts = new List<string>();
+        // Tallene før tidspunkterne, så gennemsnittet står tidligt i noten (step 86).
+        var numberParts = new List<string>();
+        var timeParts = new List<string>();
         foreach (var name in order.Take(MaxSummaryFields))
         {
             var label = name.Length == 0 ? "værdierne" : name;
             if (numbers.TryGetValue(name, out var list))
             {
-                parts.Add($"{label} (i {list.Count} elementer): laveste {Format(list.Min())}, højeste {Format(list.Max())}, gennemsnit {Format(list.Average())}");
+                numberParts.Add($"{label}: gennemsnit {Format(list.Average())}, laveste {Format(list.Min())}, højeste {Format(list.Max())} ({list.Count} tal)");
             }
             else if (times.TryGetValue(name, out var range))
             {
-                parts.Add($"{label}: første {range.FirstText}, sidste {range.LastText}");
+                timeParts.Add($"{label}: første {range.FirstText}, sidste {range.LastText}");
             }
         }
 
-        return parts.Count == 0 ? string.Empty : " Tal for alle " + items.Count + " elementer: " + string.Join("; ", parts) + ".";
+        return string.Join("; ", numberParts.Concat(timeParts));
     }
 
     private static string Format(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);

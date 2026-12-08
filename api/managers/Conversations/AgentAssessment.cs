@@ -79,6 +79,26 @@ public static class AgentAssessment
         @"|\bhvilk(?:en|et|e) (?:mappe|dokument|fil)\w*\b|\bhvad hedder (?:dokumentet|filen|mappen)\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    /// <summary>Så lang kan en opfølgning om en anden periode være. En længere besked er en ny opgave, som vurderingen afgør.</summary>
+    public const int MaxFollowUpChars = 160;
+
+    // Step 86: en anden periode, dag eller person end den, en funktion lige har givet data for (»Hvordan har det været det sidste døgn?«, »Og i går?«,
+    // »Hvad med Oliver?«). Ordene om tid står alene eller efter sidste, seneste, forrige, hele, denne eller næste.
+    private static readonly Regex OtherPeriodOrPerson = new(
+        @"\bhvad med\b|\bi (?:går|forgårs|dag|nat|morges|aftes|formiddags?|eftermiddags?|weekenden)\b" +
+        @"|\b(?:sidste|seneste|forrige|hele|denne|dette|næste)\s+(?:\d+\s+)?(?:døgn(?:et)?|dag(?:en|e)?|uge[nr]?|måned(?:en|er)?|år(?:et)?|time[nr]?|nat(?:ten)?|nætter|weekend(?:en)?|perioden?|måling(?:en|er)?|tid(?:en)?)\b" +
+        @"|\bdøgnet\b|\b\d+\s+(?:timer|dage|døgn|uger|måneder)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Om en kort besked beder om data for en anden periode, dag eller person (step 86). Kombineret med et forrige svar, der hentede data med en funktion,
+    /// er beskeden arbejde uden en vurdering: målingen (step 84-86, `gemma4:e4b-it-qat`) vurderede »Hvordan har det været det sidste døgn?« efter
+    /// det nuværende blodsukker som answer i 3 af 3 forsøg trods instruktionens eksempel, og svaret uden funktioner var »Jeg kan kun se det aktuelle
+    /// blodsukkerniveau« eller en opdigtet tabel.
+    /// </summary>
+    public static bool AsksForOtherPeriodOrPerson(string text) =>
+        text.Trim().Length is > 0 and <= MaxFollowUpChars && OtherPeriodOrPerson.IsMatch(text);
+
     private static Result Partial(string text) =>
         PartialRoute.Match(text) is { Success: true } match
             ? new Result(match.Groups[1].Value.Equals("answer", StringComparison.OrdinalIgnoreCase) ? AgentRoute.Answer : AgentRoute.Work, string.Empty, true)

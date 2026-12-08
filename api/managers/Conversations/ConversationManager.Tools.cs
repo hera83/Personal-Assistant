@@ -7,6 +7,9 @@ using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
 using api.Repositories.UserSettings.Dtos;
 using api.Tools;
+using api.Tools.PersonCreating;
+using api.Tools.PersonFactAdding;
+using api.Tools.TechnicalNotes;
 using Microsoft.Extensions.AI;
 
 namespace api.Managers.Conversations;
@@ -90,8 +93,15 @@ public partial class ConversationManager
                 : "Værktøjet er slået fra.");
         }
 
+        // Personregistrets id i en ekstern funktion eller en teknisk note (step 86): kaldet køres ikke, og modellen får at vide, hvad den skal gøre.
+        if (await RegisterIdErrorAsync(state, available, toolCall, cancellationToken) is { } registerIdError)
+        {
+            logger.LogInformation("Refused {Function}: the arguments have an id from the person register", record.Name);
+            return Refuse(record, registerIdError);
+        }
+
         var tool = available.Tool;
-        record.RequiresConfirmation = ToolPermissionRules.RequiresConfirmation(tool.Effect, available.Mode, state.HasExternalContent, tool.ConfirmAfterExternalContent);
+        record.RequiresConfirmation =ToolPermissionRules.RequiresConfirmation(tool.Effect, available.Mode, state.HasExternalContent, tool.ConfirmAfterExternalContent);
         if (record.RequiresConfirmation)
         {
             var approved = state.ConfirmAsync is not null && await state.ConfirmAsync(new ToolConfirmationDto
@@ -169,6 +179,50 @@ public partial class ConversationManager
         {
             record.DurationMs = (int)stopwatch.ElapsedMilliseconds;
         }
+    }
+
+    /// <summary>De personfunktioner, der gemmer en tekst på en person, og argumentet med teksten (step 86).</summary>
+    private static readonly Dictionary<string, string> SavedTextArguments = new(StringComparer.Ordinal)
+    {
+        [TechnicalNotesTool.SaveFunction] = "text",
+        [PersonFactAddingTool.FunctionName] = "text",
+        [PersonCreatingTool.FunctionName] = "facts"
+    };
+
+    /// <summary>
+    /// Fejlen, når et kald af en ekstern funktion (et værktøj med Source) har personregistrets id i argumenterne, eller når en teknisk note eller
+    /// en oplysning har det i teksten (RegisterIdGuard, step 86), ellers null. Registret slås kun op, når argumenterne har en GUID.
+    /// </summary>
+    private async Task<string?> RegisterIdErrorAsync(ToolCallState state, AvailableTool available, AiToolCallDto toolCall, CancellationToken cancellationToken)
+    {
+        var isNote = SavedTextArguments.TryGetValue(toolCall.Name, out var textArgument);
+        if (available.Tool.Source is null && !isNote)
+        {
+            return null;
+        }
+
+        var guids = RegisterIdGuard.Guids(toolCall.Arguments, textArgument);
+        if (guids.Count == 0)
+        {
+            return null;
+        }
+
+        var id = RegisterIdGuard.Find(guids, await people.GetRegisterAsync(state.UserId, cancellationToken));
+        if (id is null)
+        {
+            return null;
+        }
+
+        if (isNote)
+        {
+            return RegisterIdGuard.SavedTextMessage(id);
+        }
+
+        var source = available.Tool.Source!;
+        var lists = RegisterIdGuard.ListFunctions(
+            state.Tools.Where(x => x.Tool.Source == source).Select(x => new RegisterIdGuard.FunctionInfo(x.Function.Name, x.Function.JsonSchema)),
+            toolCall.Name);
+        return RegisterIdGuard.ExternalMessage(id, source, toolCall.Name, lists);
     }
 
     /// <summary>Et kald, der ikke blev kørt eller fejlede: modellen får fejlen som resultat.</summary>
