@@ -19,9 +19,11 @@ namespace api.Managers.Conversations;
 public partial class ConversationManager
 {
     /// <summary>Systembeskeden til svar i møder. PrimeAsync bruger den samme, så serveren kan genbruge den (step 24).</summary>
-    private static string MeetingSystemPrompt(string assistantName, string soul, List<AvailableTool> available, bool learningAndMemory) =>
+    private static string MeetingSystemPrompt(string assistantName, string soul, List<AvailableTool> available, bool learningAndMemory,
+        bool findFunctions = false) =>
         ConversationPromptBuilder.BuildSystemPrompt(assistantName, soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
-            memory: learningAndMemory) + "\n\n" + ConversationPromptBuilder.MeetingInstructions + "\n\n" + ConversationPromptBuilder.SpokenInstructions;
+            memory: learningAndMemory, findFunctions: findFunctions) + "\n\n" + ConversationPromptBuilder.MeetingInstructions + "\n\n" +
+        ConversationPromptBuilder.SpokenInstructions;
 
     public IAsyncEnumerable<ConversationEventDto> AnswerInMeetingAsync(Guid userId, Guid meetingId, string question, long atMs,
         Func<ToolConfirmationDto, CancellationToken, Task<bool>>? confirmAsync = null, CancellationToken cancellationToken = default) =>
@@ -66,11 +68,16 @@ public partial class ConversationManager
             available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
         // Systembeskeden med mødets instrukser er den samme ved hvert svar, så serveren kan genbruge den med værktøjerne. Hukommelsen og
         // transskriptionen, der vokser under mødet, står før spørgsmålet (step 24).
-        var systemPrompt = MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory);
         var meetingContext = ConversationPromptBuilder.BuildMeetingContext(meeting.Title, meeting.Participants.Select(x => x.Name).ToList(),
             transcript.Select(x => (x.StartMs, x.Speaker == TranscriptSpeaker.Assistant, x.Text)).ToList(), settings.AssistantName,
             ConversationPromptBuilder.MeetingBudgetChars(selection.ContextLength));
         var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext, meetingContext]);
+        // Kan alle funktionerne ikke være der, vælges dem, mødet og spørgsmålet har brug for (step 84), som i en samtale.
+        var tools = PlanTools(available, adapter, selection,
+            find => MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory, find),
+            ConversationPromptBuilder.WithContext(context, question),
+            new ToolSelection.Hints(MeetingTaskFunctions, [], question, question + "\n" + peopleContext + "\n" + memory));
+        var systemPrompt = tools.SystemPrompt;
 
         var answerId = Guid.CreateVersion7();
         yield return new ConversationEventDto
@@ -87,7 +94,10 @@ public partial class ConversationManager
             new() { Role = ConversationRoles.User, Content = ConversationPromptBuilder.WithContext(context, question) }
         };
         var call = new ToolCallState(userId, Guid.Empty, answerId, hasExternalContent: true, available, confirmAsync, ToolSettings.From(configuration), meetingId);
-        var run = new AnswerRun(selection, adapter, model?.Capabilities.Contains(AiModelCapabilities.Thinking) == true, available, call, messages, answerId);
+        var run = new AnswerRun(selection, adapter, model?.Capabilities.Contains(AiModelCapabilities.Thinking) == true, available, call, messages, answerId)
+        {
+            SelectedDefinitions = tools.Selected ? tools.Definitions : null
+        };
         try
         {
             await foreach (var answerEvent in RunModelAsync(run, cancellationToken))

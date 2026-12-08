@@ -74,8 +74,10 @@ public partial class ConversationManager
         AddHiddenInstruction(messages, AgentAssessment.Instruction);
 
         // Er der ikke plads til vurderingen med funktionerne (step 83), arbejder modellen, som den gjorde før vurderingen. En vurdering uden
-        // funktionerne ville ikke vide, hvad assistenten kan.
-        var tools = ToolDefinitions(run.Available);
+        // funktionerne ville ikke vide, hvad assistenten kan. Funktionerne er de samme som svarets (de valgte, når ikke alle kan være der, step 84),
+        // så serveren kan genbruge begyndelsen af prompten.
+        PrepareBudget(run);
+        var tools = run.Definitions;
         if (!HiddenCallFits(run, messages, tools, AgentAssessment.Schema, agent.AssessMaxTokens))
         {
             logger.LogInformation("The assessment is skipped: with {Tools} tools it does not fit in the context window, so the model works", tools.Count);
@@ -153,7 +155,7 @@ public partial class ConversationManager
             ContextLength = ContextLength(run.Adapter, run.Selection),
             KeepAlive = KeepAlive(run.Adapter, run.Selection),
             Think = run.Thinking ? false : null,
-            Tools = ToolDefinitions(run.Available),
+            Tools = run.SelectedDefinitions ?? ToolDefinitions(run.Available),
             MaxTokens = 1
         };
         var adapter = run.Adapter;

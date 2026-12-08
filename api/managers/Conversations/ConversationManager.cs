@@ -347,10 +347,14 @@ public partial class ConversationManager(
                             model?.Capabilities.Contains(AiModelCapabilities.Tools) == true
                 ? await AvailableToolsAsync(userId, settings, cancellationToken)
                 : [];
-            var systemPrompt = meeting
-                ? MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory)
-                : ConversationPromptBuilder.BuildSystemPrompt(settings.AssistantName, settings.Soul, DateTimeOffset.Now,
-                    available.Select(x => x.Tool.DisplayName).Distinct().ToList(), spoken, settings.LearningAndMemory);
+            // De samme funktioner som et svar uden tegn fra beskeden (step 84), så serveren har dem, når den første besked kommer.
+            var tools = PlanTools(available, adapter, selection,
+                find => meeting
+                    ? MeetingSystemPrompt(settings.AssistantName, settings.Soul, available, settings.LearningAndMemory, find)
+                    : ConversationPromptBuilder.BuildSystemPrompt(settings.AssistantName, settings.Soul, DateTimeOffset.Now,
+                        available.Select(x => x.Tool.DisplayName).Distinct().ToList(), spoken, settings.LearningAndMemory, find),
+                "Hej", meeting ? new ToolSelection.Hints(MeetingTaskFunctions, [], string.Empty, string.Empty) : ToolSelection.Hints.None);
+            var systemPrompt = tools.SystemPrompt;
             var request = new AiChatRequestDto
             {
                 Model = selection.ModelName,
@@ -362,7 +366,7 @@ public partial class ConversationManager(
                 ContextLength = ContextLength(adapter, selection),
                 KeepAlive = KeepAlive(adapter, selection),
                 Think = model?.Capabilities.Contains(AiModelCapabilities.Thinking) == true ? false : null,
-                Tools = ToolDefinitions(available),
+                Tools = tools.Definitions,
                 MaxTokens = 1
             };
             // Er den samme systembesked sendt for nylig, har serveren stadig begyndelsen af prompten (step 51).

@@ -162,14 +162,22 @@ public partial class ConversationManager
         // også ud fra oplysninger, der betyder det samme som beskeden (step 76, samme vektor).
         var peopleContext = await PeopleContextAsync(userId, text, PreviousUserText(history, userMessage.Id), vector, assistantSettings,
             selection.ContextLength, available.Any(x => x.Tool.Name == PeopleReadingTool.ToolName), cancellationToken);
-        // Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter (tidspunktet,
-        // hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
-        var systemPrompt = ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
-            conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
-            spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory);
         // Værktøjskald fra tidligere svar (step 36): modellen ved ellers ikke, hvad den har kaldt og fået at vide.
         var toolHistory = available.Count > 0 ? ToolHistoryContext(history, selection.ContextLength) : string.Empty;
         var context = ConversationPromptBuilder.BuildMessageContext(DateTimeOffset.Now, [memory, peopleContext, project.Text, documents.Text, documentTask.Text, toolHistory]);
+
+        // Funktionerne (step 84): kan de ikke alle være i kontekstvinduet, vælges dem, opgaven har brug for, dem, samtalen har kaldt, alle fra en ekstern
+        // server, hvis navn står i beskeden, personerne (de tekniske noter) eller projektet, dem med ord fra beskeden og så kernen, og modellen kan finde
+        // resten med find_functions. Systembeskeden er den samme fra besked til besked, så serveren kan genbruge den med værktøjerne. Det, der skifter
+        // (tidspunktet, hukommelsen, projektet og dokumenterne), står før brugerens nyeste besked (step 24).
+        var tools = PlanTools(available, adapter, selection,
+            find => ConversationPromptBuilder.BuildSystemPrompt(conversation.AssistantName ?? assistantSettings.AssistantName,
+                conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
+                spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory, findFunctions: find),
+            ConversationPromptBuilder.WithContext(context, text),
+            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null), CalledFunctions(history), text,
+                string.Join("\n", text, peopleContext, project.Text, memory)));
+        var systemPrompt = tools.SystemPrompt;
 
         var hasExternalContent = conversation.HasExternalContent;
         if (documents.HasExternalContent && !hasExternalContent)
@@ -179,7 +187,7 @@ public partial class ConversationManager
         }
 
         // Funktionerne tæller med i budgettet (step 83): med 64 funktioner fylder de ca. 13.400 tokens, mere end resten af prompten.
-        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context, PromptSize.EstimateTools(ToolDefinitions(available)));
+        var prompt = ConversationPromptBuilder.Build(systemPrompt, history, selection.ContextLength, context, PromptSize.EstimateTools(tools.Definitions));
         var answer = await conversations.AddMessageAsync(userId, new CreateConversationMessageDto
         {
             ConversationId = conversation.Id,
@@ -216,7 +224,11 @@ public partial class ConversationManager
         }
 
         var call = new ToolCallState(userId, conversation.Id, answer.Id, hasExternalContent, available, confirmAsync, ToolSettings.From(configuration));
-        var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id) { ProjectId = project.Id };
+        var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id)
+        {
+            ProjectId = project.Id,
+            SelectedDefinitions = tools.Selected ? tools.Definitions : null
+        };
         try
         {
             // Vurderingen (step 40): svar, spørg eller arbejd. Fejl fra serveren går videre og gemmer svaret som fejlet, som i et almindeligt svar.

@@ -62,10 +62,10 @@ public static class ConversationPromptBuilder
     /// Systembeskeden: navnet, Soul, værktøjerne (deres navne, som brugeren ser dem), det, assistenten endnu ikke kan, og med spoken
     /// hvordan et svar, der læses op, skal være. Med memory (Læring og hukommelse) kan assistenten huske på tværs af samtaler. Den er den
     /// samme fra besked til besked (kun ugens datoer skifter ved midnat), så serveren kan genbruge den. Dato og klokkeslæt står i
-    /// BuildMessageContext.
+    /// BuildMessageContext. Med findFunctions (step 84) har modellen ikke fået alle funktionerne med og kan finde resten med find_functions.
     /// </summary>
     public static string BuildSystemPrompt(string assistantName, string soul, DateTimeOffset now, IReadOnlyList<string> tools, bool spoken = false,
-        bool memory = false)
+        bool memory = false, bool findFunctions = false)
     {
         var danish = CultureInfo.GetCultureInfo("da-DK");
         // Klare regler for de værktøjer, modellerne ellers gætter i stedet for at bruge. Uden reglen brugte gemma4:e4b-it-qat aldrig
@@ -285,7 +285,7 @@ public static class ConversationPromptBuilder
 
             {soul.Trim()}
 
-            {limits}
+            {limits}{(findFunctions && tools.Count > 0 ? " " + FindFunctionsRule : string.Empty)}
             {ContextNote}
             """.ReplaceLineEndings("\n");
         return spoken ? prompt + "\n\n" + SpokenInstructions : prompt;
@@ -303,6 +303,14 @@ public static class ConversationPromptBuilder
         "Svar først, når du har det, du skal bruge, og sig aldrig, at du har fundet eller gjort noget, du ikke har kaldt en funktion for. " +
         // Step 39: arbejdet er stille. Brugeren ser kun det endelige svar, så alt andet er unødigt og får modellen til at undskylde.
         "Det, brugeren ser, er kun dit endelige svar: skriv ingenting mellem kaldene, nævn ikke funktionerne, og undskyld ikke.";
+
+    /// <summary>
+    /// Når ikke alle funktioner kan være i kontekstvinduet (step 84): modellen har kun nogle af dem og finder resten med find_functions. Står før
+    /// ContextNote og dermed før oplæsningens instrukser, som står sidst.
+    /// </summary>
+    public const string FindFunctionsRule =
+        "Du har ikke fået alle dine funktioner med, fordi der ikke er plads til dem. Mangler du en funktion til opgaven, så kald find_functions med det, " +
+        "opgaven handler om, og kald så den funktion, du finder.";
 
     /// <summary>Overskriften over brugerens egne ord, når der står en kontekst før dem (BuildMessageContext).</summary>
     public const string UserMessageLabel = "Brugerens besked:";
@@ -834,8 +842,8 @@ public static class ConversationPromptBuilder
             .ToList();
         var systemTokens = PromptSize.EstimateMessageText(systemPrompt) + (context.Length > 0 ? PromptSize.EstimateText(context) : 0);
 
-        // Kan funktionerne slet ikke være der med systembeskeden og den nyeste besked, regnes budgettet uden dem som før step 83 (modelløkken sender
-        // så prompten uden budget, og step 84 vælger de funktioner, der er plads til). Ellers ville al historikken falde ud.
+        // Kan funktionerne slet ikke være der med systembeskeden og den nyeste besked, regnes budgettet uden dem, så historikken ikke falder ud.
+        // Samtalen vælger funktionerne, så de er der (step 84), og modelløkken gør prompten mindre, hvis den alligevel er for stor (step 83).
         var latestTokens = candidates.Count > 0 ? PromptSize.EstimateMessageText(candidates[^1].Content) : 0;
         if (systemTokens + toolTokens + latestTokens <= PromptSize.Budget(contextLength))
         {

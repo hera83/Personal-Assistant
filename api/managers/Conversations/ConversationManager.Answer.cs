@@ -41,8 +41,17 @@ public partial class ConversationManager
         public int ToolTokens { get; set; }
 
         /// <summary>
-        /// Hvor mange tokens prompten højst må fylde (PromptSize.Budget), eller null, når serveren ikke kender kontekstvinduet, eller når
-        /// funktionerne slet ikke kan være der (step 83). Sættes af PrepareBudget.
+        /// Funktionerne, der er valgt til svaret, når de ikke alle kan være der (step 84, PlanTools), med find_functions sidst. null: alle funktioner
+        /// sendes. Modellen kan stadig kalde alle tilgængelige funktioner (Available), og find_functions lægger de fundne til Definitions.
+        /// </summary>
+        public List<AiToolDefinitionDto>? SelectedDefinitions { get; set; }
+
+        /// <summary>Om ikke alle funktioner er med, og modellen har find_functions (step 84).</summary>
+        public bool ToolsSelected => SelectedDefinitions is not null;
+
+        /// <summary>
+        /// Hvor mange tokens prompten højst må fylde (PromptSize.Budget), eller null, når serveren ikke kender kontekstvinduet (step 83). Sættes af
+        /// PrepareBudget.
         /// </summary>
         public int? Budget { get; set; }
 
@@ -168,6 +177,12 @@ public partial class ConversationManager
 
         // Tilsynet (step 35): holder modellen op uden at have svaret, får den et skjult skub, højst MaxNudgesPerAnswer gange pr. svar.
         var offered = run.Available.Select(x => new ToolRoundGuard.Offered(x.Function.Name, x.Tool.DisplayName)).ToList();
+        if (run.ToolsSelected)
+        {
+            // find_functions er også en funktion, modellen kan nævne eller skrive som tekst (step 84).
+            offered.Add(new ToolRoundGuard.Offered(ToolSelection.FindFunctionsName, ToolSelection.FindFunctionsDisplayName));
+        }
+
         var nudges = 0;
 
         // Et sidste kald uden værktøjer (step 39), når modellen har brugt værktøjer, men ikke selv giver et svar efter skubbene.
@@ -493,10 +508,9 @@ public partial class ConversationManager
     }
 
     /// <summary>
-    /// Budgettet til svaret (step 83), regnet én gang: funktionerne, deres skønnede størrelse, brugerens nyeste besked og hvor mange tokens prompten
-    /// højst må fylde. Prompten må aldrig blive større end kontekstvinduet minus reserven til svaret: serveren skærer den ellers uden at sige det, og
-    /// modellen mister instrukserne og spørgsmålet (step 82). Kan systembeskeden, funktionerne og brugerens besked ikke engang være der alene, er der
-    /// intet budget, og prompten sendes som før (step 84 vælger de funktioner, der er plads til).
+    /// Budgettet til svaret (step 83), regnet én gang: funktionerne (de valgte, når ikke alle kan være der, step 84), deres skønnede størrelse,
+    /// brugerens nyeste besked og hvor mange tokens prompten højst må fylde. Prompten må aldrig blive større end kontekstvinduet minus reserven til
+    /// svaret: serveren skærer den ellers uden at sige det, og modellen mister instrukserne og spørgsmålet (step 82).
     /// </summary>
     private void PrepareBudget(AnswerRun run)
     {
@@ -506,26 +520,13 @@ public partial class ConversationManager
         }
 
         run.BudgetPrepared = true;
-        run.Definitions = ToolDefinitions(run.Available);
+        run.Definitions = run.SelectedDefinitions is { } selected ? [.. selected] : ToolDefinitions(run.Available);
         run.ToolTokens = run.NoTools ? 0 : PromptSize.EstimateTools(run.Definitions);
         run.LatestUserIndex = Math.Max(1, run.Messages.FindLastIndex(x => x.Role == ConversationRoles.User));
-        if (ContextLength(run.Adapter, run.Selection) is not int contextLength || contextLength <= 0)
+        if (ContextLength(run.Adapter, run.Selection) is int contextLength && contextLength > 0)
         {
-            return;
+            run.Budget = PromptSize.Budget(contextLength);
         }
-
-        var budget = PromptSize.Budget(contextLength);
-        var smallest = PromptSize.EstimateMessage(run.Messages[0]) + run.Messages.Skip(run.LatestUserIndex).Sum(PromptSize.EstimateMessage) + run.ToolTokens;
-        if (smallest > budget)
-        {
-            logger.LogWarning(
-                "The system prompt, {Tools} tools and the message are about {EstimatedTokens} tokens, more than the {Budget} tokens there is room for in the " +
-                "context window of {ContextLength} tokens, so the server may cut the prompt. Raise the context window of the role Chat under Model roles",
-                run.Definitions.Count, smallest, budget, contextLength);
-            return;
-        }
-
-        run.Budget = budget;
     }
 
     /// <summary>
@@ -584,10 +585,37 @@ public partial class ConversationManager
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var offered = run.Call.Tools.Select(x => new ToolCallName.Offered(x.Function.Name, x.Tool.Source)).ToList();
+        if (run.ToolsSelected)
+        {
+            offered.Add(new ToolCallName.Offered(ToolSelection.FindFunctionsName, null));
+        }
+
         foreach (var toolCall in calls)
         {
             // Et MCP-værktøj kaldt uden serverens præfiks får sit rigtige navn, også i historikken (ToolCallName).
             toolCall.Name = ToolCallName.Resolve(offered, toolCall.Name);
+            if (run.ToolsSelected && toolCall.Name == ToolSelection.FindFunctionsName)
+            {
+                // find_functions (step 84) køres af samtalen selv: den finder funktioner og sender dem med fra næste runde.
+                var findRecord = new ToolCallRecordDto
+                {
+                    CallId = toolCall.Id,
+                    Name = toolCall.Name,
+                    ToolName = ToolSelection.FindFunctionsName,
+                    DisplayName = ToolSelection.FindFunctionsDisplayName,
+                    Effect = ToolEffect.Read,
+                    Arguments = toolCall.Arguments
+                };
+                yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = findRecord };
+                var found = run.Records.Count < run.Call.Settings.MaxCallsPerAnswer
+                    ? ResultForModel(run, FindFunctions(run, toolCall, findRecord), calls.Count - calls.IndexOf(toolCall))
+                    : Refuse(findRecord, "Loftet for værktøjskald i et svar er nået. Svar med det, du har.");
+                run.Records.Add(findRecord);
+                yield return new ConversationEventDto { Kind = ConversationEventKind.ToolResult, AssistantMessageId = run.AnswerId, ToolCall = findRecord };
+                run.Messages.Add(new AiChatMessageDto { Role = ConversationRoles.Tool, Content = found, ToolCallId = findRecord.CallId, ToolName = findRecord.Name });
+                continue;
+            }
+
             var record = await NewRecordAsync(toolCall, cancellationToken);
             yield return new ConversationEventDto { Kind = ConversationEventKind.ToolCall, AssistantMessageId = run.AnswerId, ToolCall = record };
 
