@@ -75,7 +75,13 @@ const SPEAKER_OFF_TEXT = 'Svarene læses ikke op. Klik på højttaleren for at s
 const VOICE_PLACEHOLDER = 'Eller skriv en besked …';
 
 // Fejl fra sprogmodellens server: assistenten kan ikke svare lige nu.
-const SERVER_ERRORS = ['server_unavailable', 'timeout', 'model_missing', 'server_error'];
+const SERVER_ERRORS = ['server_unavailable', 'server_failed', 'timeout', 'model_missing', 'server_error'];
+
+// Fejl, der kan gå over af sig selv (step 90): det fejlede svar får knappen Prøv igen. Den sender beskeden "Prøv igen", som api forstår som den
+// oprindelige opgave (step 89), så det samme virker skrevet, sagt og klikket. Ingen knap ved fx en manglende model eller en ugyldig besked.
+const RETRY_ERRORS = ['server_unavailable', 'server_failed', 'timeout', 'unexpected'];
+const RETRY_TEXT = 'Prøv igen';
+const RETRY_STATUS_TEXT = 'Sprogmodellens server fejlede. Prøver igen';
 
 const timeFormat = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit' });
 const root = document.querySelector('[data-assistant]');
@@ -223,23 +229,40 @@ function start(root) {
     }
   });
 
+  // Fejlede det sidste svar i samtalen, før siden blev åbnet, har det også knappen Prøv igen (step 90).
+  if (log.lastElementChild?.matches('.msg-assistant.msg-failed')) addRetryButton(log.lastElementChild);
   if (log.childElementCount > 0) scrollToEnd(true);
   update();
 
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    const files = attachments.filter((x) => x.id);
-    if (!text || answer || uploading > 0) return;
+  // Sender en besked fra skrivefeltet eller knappen Prøv igen (step 90). false, når den ikke kunne sendes.
+  function sendMessage(text, files) {
+    if (!text || answer || uploading > 0) return false;
     const speak = voiceMode && speakerOn;
-    if (!channel.send({ type: 'user_message', text, conversationId, projectId: newProjectId(), attachmentIds: files.map((x) => x.id), speak })) return;
+    if (!channel.send({ type: 'user_message', text, conversationId, projectId: newProjectId(), attachmentIds: files.map((x) => x.id), speak })) return false;
+    removeRetryButtons();
     welcome.hidden = true;
     appendUserMessage(text, files);
-    clearAttachments();
     answer = createAnswer();
-    input.value = '';
     update();
     scrollToEnd(true);
+    return true;
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const files = attachments.filter((x) => x.id);
+    if (!sendMessage(input.value.trim(), files)) return;
+    clearAttachments();
+    input.value = '';
+    update();
+  });
+
+  // Knappen Prøv igen under et svar, der fejlede (step 90): sender "Prøv igen", som api forstår som den oprindelige opgave (step 89).
+  log.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-retry]');
+    if (!button || !log.contains(button)) return;
+    // Knappen forsvinder med beskeden, så fokus flyttes til skrivefeltet i stedet for at forsvinde.
+    if (sendMessage(RETRY_TEXT, []) && !touch) input.focus();
   });
 
   // Enter sender, Shift+Enter giver en ny linje. På touch-skærme giver Enter en ny linje, og knappen sender.
@@ -383,15 +406,26 @@ function start(root) {
         break;
       case 'assistant_delta':
         if (answer && message.messageId === answer.id) {
+          answer.retry = null;
           answer.text += message.text;
           scheduleRender();
+        }
+        break;
+      case 'assistant_retry':
+        // Sprogmodellens server fejlede, før svaret havde vist noget, og api prøver igen (protokol 10, step 87). Svaret fortsætter med samme id.
+        if (answer && message.messageId === answer.id) {
+          answer.retry = retryStatus(message);
+          setStatus(answer, answer.retry);
         }
         break;
       case 'sources':
         if (answer && message.messageId === answer.id) showSources(answer.sources, message.sources);
         break;
       case 'tool_call':
-        if (answer && message.messageId === answer.id) startToolCall(answer, message);
+        if (answer && message.messageId === answer.id) {
+          answer.retry = null;
+          startToolCall(answer, message);
+        }
         break;
       case 'confirmation_request':
         if (answer && message.messageId === answer.id) askConfirmation(answer, message);
@@ -560,7 +594,32 @@ function start(root) {
     }
 
     current.content.append(text);
+    if (RETRY_ERRORS.includes(error.code)) addRetryButton(current.element);
     scrollToEnd(false);
+  }
+
+  // Knappen Prøv igen (step 90) nederst i et svar, der fejlede, fordi sprogmodellens server ikke svarede. Der er højst én, og den forsvinder,
+  // når en ny besked sendes, skrevet, sagt eller med knappen.
+  function addRetryButton(element) {
+    const bubble = element.querySelector('.msg-bubble');
+    if (!bubble || bubble.querySelector('[data-retry]')) return;
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    actions.dataset.retryActions = '';
+    actions.innerHTML =
+      `<button type="button" class="btn btn-secondary btn-s" data-retry><svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#rotate-ccw"></use></svg>${RETRY_TEXT}</button>`;
+    bubble.append(actions);
+  }
+
+  function removeRetryButtons() {
+    for (const element of log.querySelectorAll('[data-retry-actions]')) element.remove();
+  }
+
+  // "Sprogmodellens server fejlede. Prøver igen (1 af 2) …" (assistant_retry, step 87): i svaret under prikkerne og i statusmærket.
+  function retryStatus(message) {
+    const attempt = Number(message.attempt) || 1;
+    const max = Math.max(attempt, Number(message.maxAttempts) || attempt);
+    return `${RETRY_STATUS_TEXT} (${attempt} af ${max}) …`;
   }
 
   // Prikker og status (step 41): fra svaret begynder, til teksten kommer, hopper tre prikker (.typing i .thinking). Bruger assistenten et værktøj,
@@ -896,6 +955,7 @@ function start(root) {
       finishAnswer('cancelled');
     }
 
+    removeRetryButtons();
     welcome.hidden = true;
     appendUserMessage(message.text, [], true);
     answer = createAnswer();
@@ -956,7 +1016,11 @@ function start(root) {
     const preparing = !busy && pending.size === 0 && (prepare !== '' || voiceLoading);
     const state = pending.size > 0 ? 'confirming' : barge ? voicePhase : speaking ? 'speaking' : busy ? 'answering' : preparing ? 'loading' : listening ? voicePhase : idle;
     chip.dataset.state = state;
-    chip.querySelector('[data-chat-state-text]').textContent = preparing ? prepare || (voiceLoading ? VOICE_LOADING_TEXT : STATE_TEXT.loading) : STATE_TEXT[state] ?? STATE_TEXT.ready;
+    const retrying = state === 'answering' && answer?.retry;
+    chip.querySelector('[data-chat-state-text]').textContent = retrying ? answer.retry :
+      preparing ? prepare || (voiceLoading ? VOICE_LOADING_TEXT : STATE_TEXT.loading) : STATE_TEXT[state] ?? STATE_TEXT.ready;
+    // Prøv igen (step 90) virker kun med forbindelse og uden et svar, der kører.
+    for (const button of log.querySelectorAll('[data-retry]')) button.disabled = busy || !open || blocked || uploading > 0;
     updateVoice(busy, blocked, open);
     input.disabled = !open || blocked;
     sendButton.hidden = busy;
@@ -1187,6 +1251,7 @@ function start(root) {
       meta,
       frame: 0,
       stopping: false,
+      retry: null,
       calls: new Map()
     };
   }
