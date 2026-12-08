@@ -36,5 +36,11 @@ public enum ConversationEventKind
     AudioError,
 
     /// <summary>Samtalens projekt er skiftet under svaret, fx efter et funktionskald (ProjectId og ProjectName, step 67).</summary>
-    ProjectChanged
+    ProjectChanged,
+
+    /// <summary>
+    /// Sprogmodellens server fejlede, før noget af svaret var vist, og assistenten prøver igen (Attempt af MaxAttempts, step 87). Text har en kort
+    /// grund uden interne detaljer.
+    /// </summary>
+    Retrying
 }

@@ -28,6 +28,9 @@ public static class RealtimeMessageTypes
     public const string ConversationProject = "conversation_project";
     public const string AssistantDelta = "assistant_delta";
     public const string AssistantDone = "assistant_done";
+
+    /// <summary>Sprogmodellens server fejlede, før noget af svaret var vist, og assistenten prøver igen (protokol 10, step 87).</summary>
+    public const string AssistantRetry = "assistant_retry";
     public const string Sources = "sources";
     public const string ToolCall = "tool_call";
     public const string ToolResult = "tool_result";

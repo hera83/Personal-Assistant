@@ -13,6 +13,9 @@ public static class RealtimeErrorCodes
     public const string ServerUnavailable = "server_unavailable";
     public const string Timeout = "timeout";
     public const string ServerError = "server_error";
+    /// <summary>Sprogmodellens server fejlede selv undervejs (500 fra serveren), også efter de automatiske nye forsøg (step 87).</summary>
+    public const string ServerFailed = "server_failed";
+
     public const string Unexpected = "unexpected";
 
     /// <summary>Tale ind er ikke sat op, eller dens server er slået fra (svar på speech_end).</summary>

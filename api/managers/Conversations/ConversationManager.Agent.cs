@@ -161,6 +161,13 @@ public partial class ConversationManager
             logger.LogWarning("The assessment did not answer within {Seconds} seconds, so the model works (Agent:AssessTimeoutSeconds)", agent.AssessTimeout.TotalSeconds);
             return AgentAssessment.Fallback;
         }
+        catch (AiServerException ex)
+        {
+            // Vurderingen må aldrig vælte svaret (step 87): fejler serveren, arbejder modellen, som den gjorde før vurderingen, og selve svaret har
+            // sine egne nye forsøg. En fejl, der ikke går over (fx en model, der ikke findes), kommer igen i svaret med den rigtige besked.
+            logger.LogWarning("The assessment failed on the AI server ({StatusCode}: {Error}), so the model works", (int)ex.StatusCode, ex.Message);
+            return AgentAssessment.Fallback;
+        }
 
         // En server, der ikke kan tvinge JSON, kan finde på at kalde et værktøj i stedet. Så er opgaven arbejde.
         var result = calledTool ? AgentAssessment.Fallback : AgentAssessment.Parse(text.ToString());

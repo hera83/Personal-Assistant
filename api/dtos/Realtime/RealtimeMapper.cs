@@ -104,6 +104,12 @@ public static class RealtimeMapper
             MessageId = conversationEvent.AssistantMessageId,
             Message = conversationEvent.Text ?? string.Empty
         },
+        ConversationEventKind.Retrying => new AssistantRetryMessageDto
+        {
+            MessageId = conversationEvent.AssistantMessageId ?? Guid.Empty,
+            Attempt = conversationEvent.Attempt ?? 1,
+            MaxAttempts = conversationEvent.MaxAttempts ?? 1
+        },
         ConversationEventKind.Audio => throw new InvalidOperationException("Lyd sendes som binære rammer og ikke som JSON."),
         _ => ToErrorMessageDto(conversationEvent.Rejection ?? SendMessageRejection.Empty)
     };
@@ -184,11 +190,16 @@ public static class RealtimeMapper
         return new ErrorMessageDto { Status = status, Code = code, Message = message, ReplyTo = RealtimeMessageTypes.UserMessage };
     }
 
-    /// <summary>En fejl fra sprogmodellens server eller en uventet fejl. Beskeden har ingen interne detaljer, dem har Detail.</summary>
-    public static ErrorMessageDto ToErrorMessageDto(int status, string replyTo, Guid? messageId, string? detail)
+    /// <summary>
+    /// En fejl fra sprogmodellens server eller en uventet fejl. Beskeden har ingen interne detaljer, dem har Detail. fromServer: fejlen kom fra
+    /// sprogmodellens server (AiServerException), så en 500 er serverens egen fejl (server_failed, step 87) og ikke en fejl i appen (unexpected).
+    /// </summary>
+    public static ErrorMessageDto ToErrorMessageDto(int status, string replyTo, Guid? messageId, string? detail, bool fromServer = false)
     {
         var (code, message) = status switch
         {
+            StatusCodes.Status500InternalServerError when fromServer => (RealtimeErrorCodes.ServerFailed,
+                "Sprogmodellens server fejlede undervejs. Prøv igen."),
             StatusCodes.Status404NotFound => (RealtimeErrorCodes.ModelMissing,
                 "Sprogmodellen findes ikke på serveren. En administrator skal vælge en anden model til rollen Samtale."),
             StatusCodes.Status502BadGateway => (RealtimeErrorCodes.ServerUnavailable, "Sprogmodellens server svarer ikke. Prøv igen om lidt."),

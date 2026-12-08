@@ -46,4 +46,9 @@ public class ConversationEventDto
 
     /// <summary>Audio: et stykke lyd som PCM16 mono (little-endian).</summary>
     public ReadOnlyMemory<byte> Audio { get; set; }
+
+    /// <summary>Retrying: hvilket nyt forsøg det er (1, 2 …), og hvor mange der højst laves (step 87).</summary>
+    public int? Attempt { get; set; }
+
+    public int? MaxAttempts { get; set; }
 }

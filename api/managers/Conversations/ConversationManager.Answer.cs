@@ -21,6 +21,13 @@ namespace api.Managers.Conversations;
 /// </summary>
 public partial class ConversationManager
 {
+    /// <summary>Nye forsøg pr. svar, når sprogmodellens server fejler, før noget er vist (Conversations:ServerRetries, step 87).</summary>
+    public const int DefaultServerRetries = 2;
+    public const int MaxServerRetries = 5;
+
+    /// <summary>Sekunder mellem forsøgene (Conversations:ServerRetryDelaySeconds), så serveren kan nå at starte modellen igen.</summary>
+    public const int DefaultServerRetryDelaySeconds = 2;
+
     /// <summary>Det, der skal til for ét svar, og det, løkken samler undervejs. Status er Failed, indtil løkken slutter pænt.</summary>
     private sealed class AnswerRun(ModelRoleSelectionDto selection, IAiServerAdapter adapter, bool thinking, List<AvailableTool> available,
         ToolCallState call, List<AiChatMessageDto> messages, Guid answerId)
@@ -164,8 +171,8 @@ public partial class ConversationManager
     }
 
     /// <summary>
-    /// Streamer svaret som Delta, ToolCall og ToolResult. Stop er et forventet udfald (Cancelled). Fejl fra serveren går videre til
-    /// kalderen, som gemmer svaret med status Failed.
+    /// Streamer svaret som Delta, ToolCall og ToolResult. Stop er et forventet udfald (Cancelled). En forbigående fejl fra serveren, før noget af
+    /// runden er vist, giver Retrying og et nyt forsøg (step 87). Andre fejl går videre til kalderen, som gemmer svaret med status Failed.
     /// </summary>
     private async IAsyncEnumerable<ConversationEventDto> RunModelAsync(AnswerRun run, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -184,6 +191,11 @@ public partial class ConversationManager
         }
 
         var nudges = 0;
+
+        // Nye forsøg, når serveren fejler, før noget af svaret er vist (step 87). Højst ServerRetries i alt pr. svar.
+        var serverRetries = Math.Clamp(configuration.GetValue("Conversations:ServerRetries", DefaultServerRetries), 0, MaxServerRetries);
+        var serverRetryDelay = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Conversations:ServerRetryDelaySeconds", DefaultServerRetryDelaySeconds), 0, 30));
+        var serverRetriesUsed = 0;
 
         // Et sidste kald uden værktøjer (step 39), når modellen har brugt værktøjer, men ikke selv giver et svar efter skubbene.
         var finalRound = false;
@@ -253,47 +265,90 @@ public partial class ConversationManager
             var roundText = new StringBuilder();
             var requested = new List<AiToolCallDto>();
             var cancelled = false;
-            await using (var chunks = run.Adapter.ChatStreamAsync(Connection(run.Selection), request, cancellationToken).GetAsyncEnumerator(cancellationToken))
+
+            // Fejler serveren, før noget af runden er vist for brugeren, sendes runden igen (step 87): en delt server stopper af og til modellen midt i et
+            // svar ("model runner has unexpectedly stopped" eller "unexpected EOF"), og det går som regel over med det samme. Er en del af svaret vist,
+            // eller er forsøgene brugt, går fejlen videre som før, så brugeren aldrig ser det samme svar to gange.
+            while (true)
             {
-                while (true)
+                AiServerException? failure = null;
+                var shown = false;
+                await using (var chunks = run.Adapter.ChatStreamAsync(Connection(run.Selection), request, cancellationToken).GetAsyncEnumerator(cancellationToken))
                 {
-                    bool more;
-                    try
+                    while (true)
                     {
-                        more = await chunks.MoveNextAsync();
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        cancelled = true;
-                        break;
-                    }
-
-                    if (!more)
-                    {
-                        break;
-                    }
-
-                    var chunk = chunks.Current;
-                    if (chunk.ToolCalls is { Count: > 0 })
-                    {
-                        requested.AddRange(chunk.ToolCalls);
-                    }
-
-                    if (chunk.Done)
-                    {
-                        run.PromptTokens = chunk.PromptTokens ?? run.PromptTokens;
-                        run.CompletionTokens += chunk.CompletionTokens ?? 0;
-                    }
-
-                    if (!string.IsNullOrEmpty(chunk.Content))
-                    {
-                        roundText.Append(chunk.Content);
-                        if (streaming)
+                        bool more;
+                        try
                         {
-                            run.Content.Append(chunk.Content);
-                            yield return DeltaEvent(run.AnswerId, chunk.Content);
+                            more = await chunks.MoveNextAsync();
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            cancelled = true;
+                            break;
+                        }
+                        catch (AiServerException ex) when (!shown && serverRetriesUsed < serverRetries && AiServerErrors.IsTransient(ex))
+                        {
+                            failure = ex;
+                            break;
+                        }
+
+                        if (!more)
+                        {
+                            break;
+                        }
+
+                        var chunk = chunks.Current;
+                        if (chunk.ToolCalls is { Count: > 0 })
+                        {
+                            requested.AddRange(chunk.ToolCalls);
+                        }
+
+                        if (chunk.Done)
+                        {
+                            run.PromptTokens = chunk.PromptTokens ?? run.PromptTokens;
+                            run.CompletionTokens += chunk.CompletionTokens ?? 0;
+                        }
+
+                        if (!string.IsNullOrEmpty(chunk.Content))
+                        {
+                            roundText.Append(chunk.Content);
+                            if (streaming)
+                            {
+                                shown = true;
+                                run.Content.Append(chunk.Content);
+                                yield return DeltaEvent(run.AnswerId, chunk.Content);
+                            }
                         }
                     }
+                }
+
+                if (failure is null || cancelled)
+                {
+                    break;
+                }
+
+                serverRetriesUsed++;
+                roundText.Clear();
+                requested.Clear();
+                logger.LogWarning("The AI server failed before any of the answer was shown ({StatusCode}: {Error}), so the round is sent again ({Attempt} of {MaxAttempts})",
+                    (int)failure.StatusCode, failure.Message, serverRetriesUsed, serverRetries);
+                yield return new ConversationEventDto
+                {
+                    Kind = ConversationEventKind.Retrying,
+                    AssistantMessageId = run.AnswerId,
+                    Attempt = serverRetriesUsed,
+                    MaxAttempts = serverRetries
+                };
+
+                try
+                {
+                    await Task.Delay(serverRetryDelay, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
                 }
             }
 

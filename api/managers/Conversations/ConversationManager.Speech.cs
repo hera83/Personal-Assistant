@@ -229,6 +229,15 @@ public partial class ConversationManager
                             }
 
                             break;
+                        case ConversationEventKind.Retrying:
+                            // Serveren fejlede, og assistenten prøver igen (step 87): brugeren hører, at der arbejdes, og ikke bare stilhed.
+                            if (!waited)
+                            {
+                                waited = true;
+                                sentences.Writer.TryWrite(WaitMessage);
+                            }
+
+                            break;
                         case ConversationEventKind.Done:
                             Queue(splitter.Flush());
                             break;

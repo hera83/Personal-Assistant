@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using api.Data.Models;
 using api.Extensions;
+using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Managers.Documents;
@@ -243,18 +244,27 @@ public partial class ConversationManager
 
         var text = new StringBuilder();
         AiToolCallDto? called = null;
-        await foreach (var chunk in run.Adapter.ChatStreamAsync(Connection(run.Selection), request, cancellationToken))
+        try
         {
-            if (!string.IsNullOrEmpty(chunk.Content))
+            await foreach (var chunk in run.Adapter.ChatStreamAsync(Connection(run.Selection), request, cancellationToken))
             {
-                text.Append(chunk.Content);
-            }
+                if (!string.IsNullOrEmpty(chunk.Content))
+                {
+                    text.Append(chunk.Content);
+                }
 
-            called ??= chunk.ToolCalls?.FirstOrDefault(x => x.Name == function);
-            if (chunk.Done)
-            {
-                run.CompletionTokens += chunk.CompletionTokens ?? 0;
+                called ??= chunk.ToolCalls?.FirstOrDefault(x => x.Name == function);
+                if (chunk.Done)
+                {
+                    run.CompletionTokens += chunk.CompletionTokens ?? 0;
+                }
             }
+        }
+        catch (AiServerException ex)
+        {
+            // Den sidste udvej må aldrig vælte svaret (step 87): fejler serveren, er der intet udkast, og svaret fortsætter, som når udkastet ikke kan læses.
+            logger.LogWarning("The hidden draft call for {Function} failed on the AI server ({StatusCode}: {Error})", function, (int)ex.StatusCode, ex.Message);
+            return null;
         }
 
         return called ?? parse(text.ToString());

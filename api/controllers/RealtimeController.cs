@@ -41,7 +41,7 @@ public partial class RealtimeController(
     IConfiguration configuration,
     ILogger<RealtimeController> logger) : ControllerBase
 {
-    public const int ProtocolVersion = 9;
+    public const int ProtocolVersion = 10;
     public const int MaxMessageBytes = 64 * 1024;
 
     /// <summary>Den længste ytring, der samles. Når den er nået, slutter ytringen, som om klienten havde sendt speech_end.</summary>
@@ -684,7 +684,7 @@ public partial class RealtimeController(
             exception, "Unhandled exception while processing realtime message {MessageType}", replyTo);
 
         var detail = environment.IsDevelopment() || (known && isAdmin) ? exception.Message : null;
-        await TrySendAsync(channel, RealtimeMapper.ToErrorMessageDto(status, replyTo, messageId, detail), connectionToken);
+        await TrySendAsync(channel, RealtimeMapper.ToErrorMessageDto(status, replyTo, messageId, detail, exception is AiServerException), connectionToken);
     }
 
     private static async Task TrySendAsync(RealtimeChannel channel, object message, CancellationToken connectionToken)
