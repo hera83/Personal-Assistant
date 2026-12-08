@@ -98,6 +98,36 @@ public partial class ConversationManager
             ConversationPromptBuilder.PeopleBudgetChars(contextLength), canLookUp);
     }
 
+    /// <summary>
+    /// Beder beskeden om at gemme en oplysning eller en teknisk note på en person (step 79, PersonWriteTask)? IsRequest er sand, når den gør, også når
+    /// funktionen ikke er tilgængelig, så beskeden aldrig bliver en dokumentopgave. Task er opgaven, når en af funktionerne er tilgængelig. Kun med
+    /// Læring og hukommelse. Personen skal være nævnt direkte (PersonMentions.Named: navn, kaldenavn, relationsord, brugeren selv eller "hun" og "han"
+    /// efter en besked om personen) eller med et relationsord, registret ikke har endnu, medmindre beskeden nævner personregistret.
+    /// </summary>
+    private async Task<(WriteTask? Task, bool IsRequest)> PersonWriteTaskAsync(Guid userId, string text, string? previousUserText,
+        UserSettingDto settings, List<AvailableTool> available, CancellationToken cancellationToken)
+    {
+        var sources = available.Select(x => x.Tool.Source).ToList();
+        if (!settings.LearningAndMemory || PersonWriteTask.Detect(text, mentionsPerson: true, sources) == PersonWriteKind.None)
+        {
+            return (null, false);
+        }
+
+        var register = await people.GetRegisterAsync(userId, cancellationToken);
+        var named = PersonMentions.Named(register, text, previousUserText);
+        var mentionsPerson = named.PersonIds.Count > 0 || named.AboutSelf || PersonMentions.HasRelationWord(text);
+        var kind = PersonWriteTask.Detect(text, mentionsPerson, sources);
+        if (kind == PersonWriteKind.None)
+        {
+            return (null, false);
+        }
+
+        var task = PersonWriteTask.For(text, mentionsPerson, available.Select(x => x.Function.Name).ToList(), sources);
+        logger.LogInformation("The message asks to save on a person ({Kind}), so it is not a document task: {Outcome}", kind,
+            task is null ? "the person functions are not available" : $"the model gets the nudge for {task.Function}");
+        return (task, true);
+    }
+
     /// <summary>Brugerens forrige besked før beskeden userMessageId (til "hun" og "han" i PersonMentions), eller null.</summary>
     private static string? PreviousUserText(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId)
     {

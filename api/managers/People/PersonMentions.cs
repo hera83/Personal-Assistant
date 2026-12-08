@@ -102,6 +102,92 @@ public static partial class PersonMentions
         return result;
     }
 
+    /// <summary>
+    /// De personer, text nævner direkte (step 79): navne, kaldenavne og relationsord, og brugeren selv ved navn eller som "om mig", "mine
+    /// oplysninger" osv. Ikke ord fra oplysningerne og ikke oplysninger, der ligner. Siger beskeden kun "hun", "han" eller "de", bruges dem, brugerens
+    /// forrige besked nævnte direkte (FollowUp). Samtalen bruger det til at afgøre, om en besked om at gemme handler om en person, og hvilken
+    /// person et id hører til, så en oplysning aldrig havner på en person, beskeden kun ligner.
+    /// </summary>
+    public static PersonMentionsDto Named(PersonRegisterDto register, string? text, string? previousText = null)
+    {
+        var current = FindIn(register, text);
+        if (current.Direct.Count > 0 || current.NamedSelf)
+        {
+            return new PersonMentionsDto { PersonIds = current.Direct.Take(MaxPeople).ToList(), AboutSelf = current.NamedSelf };
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousText) && RefersBack(text))
+        {
+            var previous = FindIn(register, previousText);
+            if (previous.Direct.Count > 0 || previous.NamedSelf)
+            {
+                return new PersonMentionsDto
+                {
+                    PersonIds = previous.Direct.Take(MaxPeople).ToList(),
+                    AboutSelf = previous.NamedSelf,
+                    FollowUp = true
+                };
+            }
+        }
+
+        return new PersonMentionsDto();
+    }
+
+    /// <summary>
+    /// Om text har et relationsord for en af brugerens egne ("min datter", "min kones", "børnene"), også når registret ikke har personen endnu (step 79),
+    /// så en besked om at gemme på personen ikke bliver et dokument, og modellen kan oprette personen.
+    /// </summary>
+    public static bool HasRelationWord(string? text)
+    {
+        var tokens = Words(text);
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (PersonRelationWords.GetWithGenitive(tokens[i].Lower, out _) is { } word && (word.WithoutPossessive || HasPossessive(tokens, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Om text nævner noget, brugeren selv har ("mit blodsukker", "min sensor"): "min", "mit" eller "mine" uden et relationsord eller en af brugerens
+    /// egne betegnelser lige efter ("min datter" og "min nabo" tæller ikke). Bruges af de automatiske tekniske noter (step 79): nævner beskeden både en
+    /// person og noget af brugerens eget ("send Sofie mit blodsukker"), ved samtalen ikke, hvis id'et er, og gemmer intet.
+    /// </summary>
+    public static bool MentionsOwnThing(PersonRegisterDto register, string? text)
+    {
+        var tokens = Words(text);
+        var labels = RelationsToSelf(register)
+            .Where(x => x.Type == PersonRelationType.Other && x.Word.Length > 0)
+            .Select(x => Words(x.Word).Select(w => w.Lower).ToArray())
+            .Where(x => x.Length > 0)
+            .ToList();
+
+        for (var i = 0; i < tokens.Count - 1; i++)
+        {
+            if (tokens[i].Lower is not ("min" or "mit" or "mine"))
+            {
+                continue;
+            }
+
+            var relation = false;
+            for (var j = i + 1; j < tokens.Count && j <= i + 1 + MaxWordsBetween && !relation; j++)
+            {
+                relation = PersonRelationWords.GetWithGenitive(tokens[j].Lower, out _) is not null ||
+                           labels.Any(key => MatchesAt(tokens, j, key, requireCapital: false));
+            }
+
+            if (!relation)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Relationerne til brugeren set fra brugeren: hvad hver person er for brugeren ("datter"). Tom uden en person med Det er mig.</summary>
     public static List<PersonRelationViewDto> RelationsToSelf(PersonRegisterDto register)
     {
@@ -191,11 +277,12 @@ public static partial class PersonMentions
         var result = new PersonMentionsDto();
         if (string.IsNullOrWhiteSpace(text))
         {
-            return new Found(result, [], []);
+            return new Found(result, [], [], false);
         }
 
         var tokens = Words(text);
         var used = new HashSet<int>();
+        var namedSelf = false;
         var direct = new Dictionary<Guid, int>();
 
         void AddDirect(Guid id, int position)
@@ -225,6 +312,7 @@ public static partial class PersonMentions
                 if (person.IsSelf)
                 {
                     result.AboutSelf = true;
+                    namedSelf = true;
                 }
                 else
                 {
@@ -277,6 +365,7 @@ public static partial class PersonMentions
         if (SelfPattern().IsMatch(text))
         {
             result.AboutSelf = true;
+            namedSelf = true;
         }
 
         // 4. Ord fra oplysningerne.
@@ -326,7 +415,7 @@ public static partial class PersonMentions
         var directIds = direct.OrderBy(x => x.Value).Select(x => x.Key).ToList();
         var factIds = fromFacts.OrderByDescending(x => x.Value.Count).ThenBy(x => x.Value.Position).Select(x => x.Key).ToList();
         result.PersonIds = directIds.Concat(factIds).Take(MaxPeople).ToList();
-        return new Found(result, directIds, factIds);
+        return new Found(result, directIds, factIds, namedSelf);
     }
 
     // Personerne med relationsordets type, den første type, brugeren har personer med, og med ordets køn, ellers dem uden køn.
@@ -453,5 +542,6 @@ public static partial class PersonMentions
     private readonly record struct Token(string Text, string Lower);
 
     // Resultatet og de to rangordninger, det er lavet af: dem, beskeden nævner (efter stedet i beskeden), og dem fra ordene i oplysningerne.
-    private sealed record Found(PersonMentionsDto Result, List<Guid> Direct, List<Guid> FromFacts);
+    // NamedSelf: beskeden nævner brugeren selv ved navn eller som "om mig" og ikke kun gennem ord fra brugerens oplysninger (step 79).
+    private sealed record Found(PersonMentionsDto Result, List<Guid> Direct, List<Guid> FromFacts, bool NamedSelf);
 }

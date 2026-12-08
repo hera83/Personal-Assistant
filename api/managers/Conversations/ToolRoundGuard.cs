@@ -117,6 +117,26 @@ public static class ToolRoundGuard
         "Fortsæt: brugeren har bedt dig tilføje en note i projektet. Kald add_project_note nu med et rigtigt kald og ikke som tekst, med noten " +
         "skrevet ud fra beskeden. Spørg ikke om lov, og sig først, at noten er tilføjet, når funktionen har svaret.";
 
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om at få gemt en oplysning om en person, og svaret ikke har kaldt add_person_fact (step 79). Loggen 2026-12-08:
+    /// »gem« blev en dokumentopgave, og gemma4:e4b-it-qat forsøgte at oprette en rapport med create_file.
+    /// </summary>
+    public const string PersonFactTaskMessage =
+        "Fortsæt: brugeren har bedt dig gemme en oplysning om en person i personregistret. Kald add_person_fact nu med et rigtigt kald og ikke som " +
+        "tekst, med personen (navnet, et relationsord som »min datter«, eller »mig« for brugeren selv) og oplysningen som én kort sætning skrevet ud " +
+        "fra beskeden. Findes personen ikke, så opret den med create_person. Gem det ikke som et dokument, og sig først, at det er gemt, når " +
+        "funktionen har svaret.";
+
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om at få gemt et id eller en anden teknisk oplysning på en person, og svaret ikke har kaldt save_technical_note
+    /// (step 79). Loggen 2026-12-08: »Find hende i Dexcom og gem hendes id« blev en dokumentopgave.
+    /// </summary>
+    public const string TechnicalNoteTaskMessage =
+        "Fortsæt: brugeren har bedt dig gemme en teknisk oplysning på en person, fx et id i en ekstern funktion. Kald save_technical_note nu med et " +
+        "rigtigt kald og ikke som tekst, med personen (navnet, et relationsord som »min datter«, eller »mig« for brugeren selv) og noten som én kort, " +
+        "konkret sætning med id'er og funktionsnavne, som de står i samtalen. Mangler du id'et, så find det først med funktionerne. Er det en " +
+        "almindelig oplysning om personen, så brug add_person_fact. Gem det ikke som et dokument, og sig først, at det er gemt, når funktionen har svaret.";
+
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
         "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";

@@ -31,7 +31,8 @@ public static class AgentAssessment
     /// <summary>
     /// Instruktionen, der lægges til brugerens nyeste besked (skjult, gemmes aldrig). Eksemplerne er dem, målingerne (step 38 og 40) viste, at små
     /// modeller tager fejl af: kalenderen og påmindelser opdigtes uden værktøjer, en periode eller et tidspunkt gættes, i stedet for at brugeren
-    /// spørges, og et id, som en funktion kan finde, bliver et spørgsmål til brugeren.
+    /// spørges, og et id, som en funktion kan finde, bliver et spørgsmål til brugeren. Step 79: personregistret står blandt det, der kræver funktioner,
+    /// fordi »gem det på hende« ellers kunne blive et svar uden et kald.
     /// </summary>
     public const string Instruction =
         "Vurdér brugerens seneste besked, før du svarer. Svar kun med JSON: {\"route\":\"answer\",\"question\":\"\"}, {\"route\":\"work\",\"question\":\"\"} eller " +
@@ -40,7 +41,8 @@ public static class AgentAssessment
         "der allerede står i samtalen. Fx »Hvordan har du det?«, »Hvad er forskellen på TCP og UDP?«, »Skriv en besked til min chef«.\n" +
         "- work: du skal bruge funktioner for at svare eller for at gøre det, brugeren beder om: dato, ugedag og dage til noget, regning og procenter, " +
         "kalender og aftaler, påmindelser (også »opret en påmindelse«), mails, dokumenter og mapper (også at finde et dokument ud fra navnet, at læse det " +
-        "op og at gemme noget, du selv skriver), hukommelse og tidligere samtaler, nettet og links og " +
+        "op og at gemme noget, du selv skriver), hukommelse og tidligere samtaler, personregistret (også at gemme, rette eller slå noget op om en " +
+        "person, fx »gem at min datter går til håndbold« og »gem hendes id«), nettet og links og " +
         "alt fra de eksterne funktioner (fx smart home, sundhedsdata og regnskab). Du har ikke set kalenderen, mailen eller dataene, så du må aldrig gætte " +
         "dem og aldrig skrive, at noget er gjort. Fx »Hvad er klokken?«, »Opret en påmindelse i morgen kl. 9«, »Hvad talte vi om sidst?«, " +
         "»Hvad er 17 % af 2340?«. Svarer brugeren på dit eget spørgsmål, så fortsætter du opgaven: work. Beder brugeren om de samme data for en " +

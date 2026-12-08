@@ -25,7 +25,7 @@ public partial class ConversationManager
     /// der ikke kan læses, eller et værktøjskald i stedet for JSON), giver Work: det assistenten gjorde før.
     /// </summary>
     private async Task<AgentPlan> PlanAsync(AnswerRun run, string text, IReadOnlyList<ConversationMessageDto> history, Guid userMessageId,
-        AgentSettings agent, bool documentTask, CancellationToken cancellationToken)
+        AgentSettings agent, bool isTask, CancellationToken cancellationToken)
     {
         if (!agent.Enabled)
         {
@@ -45,10 +45,10 @@ public partial class ConversationManager
 
         // En dokumentopgave (step 64) er altid arbejde: vurderingen fik modellen til at spørge, hvor et dokument lå, hvad det hed, og hvad den selv
         // skulle skrive. Ingen vurdering sparer også et kald (ca. 1,3 s), og skubbet kommer, hvis modellen ikke kalder en funktion.
-        // Det samme gælder en opgave om at skrive i projektbeskrivelsen eller tilføje en note i projektet (step 71).
-        if (documentTask)
+        // Det samme gælder en opgave om at skrive i projektbeskrivelsen eller tilføje en note i projektet (step 71) og om at gemme på en person (step 79).
+        if (isTask)
         {
-            logger.LogInformation("Skipped the assessment: the message is a document task or asks to write in the project, so the model works");
+            logger.LogInformation("Skipped the assessment: the message is a document task or asks to write in the project or on a person, so the model works");
             return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: true);
         }
 

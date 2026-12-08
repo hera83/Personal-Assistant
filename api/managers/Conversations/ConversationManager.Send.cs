@@ -116,20 +116,30 @@ public partial class ConversationManager
         // Projektet (step 18): navn, beskrivelse og noter i konteksten før brugerens besked, og afsnit fra projektets mappe først blandt kilderne.
         var project = await ProjectContextAsync(userId, conversation.ProjectId, selection.ContextLength, available, cancellationToken);
 
-        // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
-        // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
-        var documentTask = await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
-            selection.ContextLength, project.Id is not null, cancellationToken);
-
         // Projekter (step 68): beder beskeden om at arbejde på et projekt, kalder samtalen selv open_project (eller create_project efter et ja),
         // før modellen svarer, eller svaret er et fast spørgsmål (flere projekter ligner, eller intet hedder det). Kun med Åbn projekt.
         var projectRequest = await ProjectRequestPlanAsync(userId, text, PreviousAssistantText(history, userMessage.Id), available, cancellationToken);
 
         // Step 71: beder beskeden i en samtale i et projekt om at skrive i projektbeskrivelsen eller tilføje en note, går den direkte til arbejde, og
-        // skubbet siger, hvilken funktion der skal kaldes (ProjectWriteTask). Kun når funktionen er tilgængelig.
+        // skubbet siger, hvilken funktion der skal kaldes (WriteTask). Kun når funktionen er tilgængelig.
         var writeTask = project.Id is not null && !projectRequest.IsRequest
-            ? ProjectWriteTask.For(text, available.Select(x => x.Function.Name).ToList())
+            ? WriteTask.For(text, available.Select(x => x.Function.Name).ToList())
             : null;
+
+        // Step 79: beder beskeden om at gemme noget på en person (»gem at min datter går til håndbold«, »gem hendes id«), er det en skriveopgave og
+        // aldrig en dokumentopgave, også når den nævner et dokument (»du skal ikke oprette et dokument, du skal gemme id'et på hendes
+        // personregistrering«). Loggen 2026-12-08: »gem« sendte modellen til create_file.
+        var personRequest = writeTask is null && !projectRequest.IsRequest
+            ? await PersonWriteTaskAsync(userId, text, PreviousUserText(history, userMessage.Id), assistantSettings, available, cancellationToken)
+            : (Task: null, IsRequest: false);
+        writeTask ??= personRequest.Task;
+
+        // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
+        // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
+        var documentTask = personRequest.IsRequest
+            ? DocumentTaskContext.None
+            : await DocumentTaskContextAsync(userId, text, ReadAloudAnswerTo(history, userMessage.Id, text), available,
+                selection.ContextLength, project.Id is not null, cancellationToken);
 
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
@@ -232,8 +242,9 @@ public partial class ConversationManager
                 }
                 else if (writeTask is not null)
                 {
-                    // At skrive i projektet går før dokumentopgaverne: »gem i projektbeskrivelsen, at …« og »gem en note om …« skal ikke blive en ny fil.
-                    logger.LogInformation("The message asks to write in the project, so the model gets the nudge for {Function}", writeTask.Function);
+                    // At skrive i projektet eller på en person går før dokumentopgaverne: »gem i projektbeskrivelsen, at …«, »gem en note om …« og »gem
+                    // hendes id« skal ikke blive en ny fil.
+                    logger.LogInformation("The message is a write task, so the model gets the nudge for {Function}", writeTask.Function);
                     run.WriteTask = writeTask;
                     run.ExpectedCallNudge = writeTask.Nudge;
                 }
@@ -273,6 +284,9 @@ public partial class ConversationManager
                 ToolCallsJson = run.Records.Count > 0 ? JsonSerializer.Serialize(run.Records, ToolJson) : null
             }, CancellationToken.None);
         }
+
+        // Step 79: id'er, svaret har brugt i eksterne funktioner, gemmes som tekniske noter på den person, beskeden handler om.
+        await SaveTechnicalIdNotesAsync(userId, text, PreviousUserText(history, userMessage.Id), available, run.Records);
 
         // Et svar uden værktøjer brød serverens genbrug af prompten med værktøjerne. Den varmes op igen, mens brugeren læser svaret (step 40).
         if (run.NoTools)

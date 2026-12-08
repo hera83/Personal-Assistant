@@ -8,7 +8,7 @@ namespace api.Managers.Conversations;
 /// Opgaver om at tilføje en note i projektet (step 71): "tilføj en note om, at jeg skal ringe til tillidsmanden på mandag". Målingen
 /// (gemma4:e4b-it-qat) viste, at modellen svarede "Du er blevet mindet om, at du skal ringe …" uden at kalde add_project_note, også efter de to
 /// generelle skub. En sådan besked i en samtale i et projekt får derfor det samme som en opgave om at skrive i projektbeskrivelsen
-/// (ProjectWriteTask): et skub, der siger, hvad opgaven er (ToolRoundGuard.NoteTaskMessage), og, når modellen stadig ikke har kaldt efter skubbene,
+/// (WriteTask): et skub, der siger, hvad opgaven er (ToolRoundGuard.NoteTaskMessage), og, når modellen stadig ikke har kaldt efter skubbene,
 /// en note skrevet som JSON i et skjult kald (Instruction og Schema), som samtalen kalder add_project_note med. Ren hjælper.
 /// </summary>
 public static partial class ProjectNoteTask

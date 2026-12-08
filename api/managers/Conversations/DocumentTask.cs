@@ -73,7 +73,10 @@ public static partial class DocumentTask
     [GeneratedRegex(@"\bgem(?:me|mer|mes)?\b|\barkiv(?:er|ér|ere)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SaveRequest();
 
-    // Steder, der ikke er dokumenterne: så er »gem« en anden funktion (kalenderen, hukommelsen, påmindelser eller arbejdsmappen).
-    [GeneratedRegex(@"\b(?:kalender\w*|aftale\w*|påmind\w*|hukommelse\w*|husk\w*|arbejdsmappe\w*|kladde\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // Steder, der ikke er dokumenterne: så er »gem« en anden funktion (kalenderen, hukommelsen, påmindelser, arbejdsmappen og fra step 79
+    // personregistret, en personregistrering og en teknisk note).
+    [GeneratedRegex(
+        @"\b(?:kalender\w*|aftale\w*|påmind\w*|hukommelse\w*|husk\w*|arbejdsmappe\w*|kladde\w*|person\s*-?\s*regist\w*|personkort\w*|tekniske?\s+note\w*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OtherPlace();
 }

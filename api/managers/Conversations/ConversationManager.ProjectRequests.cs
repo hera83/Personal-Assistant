@@ -93,10 +93,11 @@ public partial class ConversationManager
     }
 
     /// <summary>
-    /// Den sidste udvej i en opgave om at skrive i projektbeskrivelsen eller tilføje en note (step 71, ProjectWriteTask): modellen skriver argumenterne
-    /// som JSON, og det bliver et kald af opgavens funktion, som svaret kører med de samme tilladelser og den samme bekræftelse, eller null.
+    /// Den sidste udvej i en skriveopgave (WriteTask: projektbeskrivelsen og noten i step 71, oplysningen og den tekniske note på en person i step 79):
+    /// modellen skriver argumenterne som JSON, og det bliver et kald af opgavens funktion, som svaret kører med de samme tilladelser og den samme
+    /// bekræftelse, eller null.
     /// </summary>
-    private Task<AiToolCallDto?> WriteProjectCallAsync(AnswerRun run, ProjectWriteTask task, string roundText, List<AiToolDefinitionDto> definitions,
+    private Task<AiToolCallDto?> WriteTaskCallAsync(AnswerRun run, WriteTask task, string roundText, List<AiToolDefinitionDto> definitions,
         CancellationToken cancellationToken) =>
         DraftCallAsync(run, roundText, definitions, task.Instruction, task.Schema, task.MaxTokens, task.Function, task.Parse, cancellationToken);
 
