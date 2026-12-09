@@ -151,7 +151,12 @@ public partial class ConversationManager
 
         // Step 98: »tegn processen for at oprette en påmindelse som et flowdiagram« er en bøn om et procesdiagram og ikke om en påmindelse, så den går før
         // påmindelserne og personregistret (som ellers sagde »Hvornår skal jeg minde dig om det?«).
-        var diagramAsked = writeTask is null && !projectRequest.IsRequest && availableNames.Contains(DiagramTool.FunctionName) && DiagramRequest.Asks(taskText);
+        // Step 100: også en rettelse af det diagram, det forrige svar viste (»Ret det, så der også er et trin …«), og »tegn det som et diagram« lige efter en
+        // forklaring af en proces (ikke efter tal fra en funktion, det er et diagram over tal).
+        var previousAssistantText = PreviousAssistantText(history, taskMessageId);
+        var diagramAsked = writeTask is null && !projectRequest.IsRequest && availableNames.Contains(DiagramTool.FunctionName) &&
+                           DiagramRequest.AsksInConversation(taskText, previousAssistantText, PreviousUserText(history, taskMessageId),
+                               PreviousAnswerUsedTools(history, taskMessageId), PreviousAnswerShowedDiagram(history, taskMessageId));
         var reminderTimeQuestion = writeTask is null && !projectRequest.IsRequest && !diagramAsked && availableNames.Contains(ReminderCreatingTool.FunctionName) &&
                                    ReminderTask.NeedsTime(taskText, [..PreviousUserTexts(history, taskMessageId, 2), PreviousAssistantText(history, taskMessageId)])
             ? ReminderTask.TimeQuestion
@@ -333,6 +338,8 @@ public partial class ConversationManager
                         : documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
                     run.ChartRequested = chartRequest;
                     run.DiagramRequested = diagramRequest;
+                    run.DiagramHasMaterial = diagramRequest && !documentTask.IsTask &&
+                                             DiagramRequest.HasMaterial(taskText, previousAssistantText, PreviousUserText(history, taskMessageId));
                     run.ReadsAloud = documentTask.ReadAloud;
                     run.ReadAloudPath = documentTask.ReadAloudPath;
                     run.NamesDocument = documentTask.MentionsDocuments;

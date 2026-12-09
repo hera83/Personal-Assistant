@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using api.Tools.Diagram.Dtos;
 
@@ -84,6 +85,12 @@ public static class DiagramBuilder
         var kind = Recognize(first, out var canonicalFirst);
         lines[typeIndex] = canonicalFirst;
 
+        // Step 100: små modeller skriver en node over flere linjer og sætter tekster med parenteser uden anførselstegn. Begge dele laves om, så koden kan tegnes.
+        if (kind.Id == "flowchart")
+        {
+            lines = RepairFlowchart(lines, typeIndex);
+        }
+
         foreach (var line in lines)
         {
             var trimmed = line.Trim();
@@ -119,6 +126,14 @@ public static class DiagramBuilder
                 throw new ToolException($"Der er {open} subgraph, men {close} end. Hver subgraph skal lukkes med en linje, der kun har end.");
             }
         }
+
+        if (kind.Id == "flowchart")
+        {
+            RequireBalanced(lines, typeIndex);
+        }
+
+        // Step 100: noder uden forbindelser er ikke en proces. Målingen viste et flowdiagram med fem bokse og ingen pile.
+        RequireConnections(kind.Id, lines, typeIndex);
 
         var name = Title(title) ?? frontmatterTitle ?? kind.Label;
         return new Built(new DiagramDto { Title = name, Kind = kind.Id, KindLabel = kind.Label, Code = result }, lines.Count);
@@ -167,6 +182,186 @@ public static class DiagramBuilder
         }
 
         return lines;
+    }
+
+    // En linje, der fortsætter den forrige: begynder med en pil (»--> B«), når modellen har skrevet pilen på en ny linje.
+    private static readonly Regex StartsWithArrow = new(@"^(?:-->|---|-\.->|-\.-|==>|===|--[xo]|<--|~~~|--\s)", RegexOptions.Compiled);
+
+    // Et ord eller en linje, der ikke er en node: struktur og udseende. En node og en pil kan stå på samme linje, så de tæller som én linje.
+    private static readonly Regex FlowStructure = new(@"^(?:subgraph\b|end$|direction\b|style\b|classDef\b|class\b|linkStyle\b|click\b)", RegexOptions.Compiled);
+
+    private static readonly Regex FlowArrow = new(@"(?:--|==|-\.|~~~)", RegexOptions.Compiled);
+
+    private static readonly Regex SequenceArrow = new(@"-{1,2}(?:>>?|[)xX])", RegexOptions.Compiled);
+
+    // En linje, der kan høre til et flowdiagram: en pil, en node med en form lige efter id'et (A[…], A{…}, A(…), A>…), et node-id alene eller en struktur- og
+    // udseendelinje. En sætning, modellen har skrevet efter koden (»Det er et diagram over processen.«), er ingen af dem.
+    private static readonly Regex FlowStatement = new(
+        @"\w[\[\{\(>]|^\w+;?$|^(?:subgraph|end|direction|style|classDef|class|linkStyle|click)\b|--|==|-\.|~~~", RegexOptions.Compiled);
+
+    /// <summary>Så mange linjer en node og dens pile højst fortsætter over, før koden lades være, som den er.</summary>
+    private const int MaxJoinedLines = 5;
+
+    // Gør et flowdiagram, som små modeller skriver det, til noget Mermaid kan tegne: en node, der står over flere linjer (»A[« og teksten og »]« hver for sig),
+    // og en pil på en ny linje bliver én linje, og tekster i [] og {} sættes i anførselstegn, så parenteser og tegn som > ikke bryder koden.
+    private static List<string> RepairFlowchart(List<string> lines, int typeIndex)
+    {
+        var joined = new List<string>();
+        var joinedCount = 0;
+        var lastIsContent = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.Trim();
+            if (i <= typeIndex || trimmed.Length == 0 || trimmed.StartsWith("%%", StringComparison.Ordinal))
+            {
+                joined.Add(line);
+                joinedCount = 0;
+                lastIsContent = false;
+                continue;
+            }
+
+            if (lastIsContent && joinedCount < MaxJoinedLines && (Depth(joined[^1]) > 0 || StartsWithArrow.IsMatch(trimmed)))
+            {
+                joined[^1] = joined[^1].TrimEnd() + " " + trimmed;
+                joinedCount++;
+                continue;
+            }
+
+            joined.Add(line);
+            joinedCount = 0;
+            lastIsContent = true;
+        }
+
+        TrimTrailingProse(joined, typeIndex);
+        for (var i = typeIndex + 1; i < joined.Count; i++)
+        {
+            joined[i] = QuoteLabels(joined[i]);
+        }
+
+        return joined;
+    }
+
+    // Hvor mange [, ( og { der er åbne i linjen, når teksten i anførselstegn ikke regnes med.
+    private static int Depth(string line)
+    {
+        var depth = 0;
+        var quoted = false;
+        foreach (var c in line)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && c is '[' or '(' or '{')
+            {
+                depth++;
+            }
+            else if (!quoted && c is ']' or ')' or '}')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+        }
+
+        return depth;
+    }
+
+    // Sætter teksten i en node i anførselstegn, når den ikke står i dem: A[Tekst (med parenteser)] og B{Tekst > 5?}. Anførselstegn inde i teksten bliver til
+    // enkelte. Former som A[[…]], A[(…)], A[/…/], A((…)) og A{{…}}, tekster, der allerede står i anførselstegn, og alt uden for noderne røres ikke.
+    private static string QuoteLabels(string line)
+    {
+        if (!line.Contains('[') && !line.Contains('{'))
+        {
+            return line;
+        }
+
+        var builder = new StringBuilder(line.Length + 8);
+        var i = 0;
+        while (i < line.Length)
+        {
+            var c = line[i];
+            if (c is '[' or '{' && i > 0 && i + 1 < line.Length && (char.IsLetterOrDigit(line[i - 1]) || line[i - 1] == '_'))
+            {
+                var next = line[i + 1];
+                if (next == '"')
+                {
+                    // Allerede i anførselstegn: kopiér til det afsluttende.
+                    var quoteEnd = line.IndexOf('"', i + 2);
+                    if (quoteEnd > 0)
+                    {
+                        builder.Append(line, i, quoteEnd + 1 - i);
+                        i = quoteEnd + 1;
+                        continue;
+                    }
+                }
+                else if ("[({/\\".IndexOf(next) < 0)
+                {
+                    var close = c == '[' ? ']' : '}';
+                    var end = line.IndexOf(close, i + 1);
+                    if (end > 0)
+                    {
+                        var inner = line[(i + 1)..end];
+                        var clean = Regex.Replace(inner.Replace('"', '\''), @"\s+", " ").Trim();
+                        if (clean.Length > 0 && inner.IndexOf(c) < 0)
+                        {
+                            builder.Append(c).Append('"').Append(clean).Append('"').Append(close);
+                            i = end + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            builder.Append(c);
+            i++;
+        }
+
+        return builder.ToString();
+    }
+
+    // Fjerner de sidste linjer, der ikke er kode: tomme linjer og en sætning, modellen har skrevet efter diagrammet.
+    private static void TrimTrailingProse(List<string> lines, int typeIndex)
+    {
+        while (lines.Count > typeIndex + 1)
+        {
+            var last = lines[^1].Trim();
+            if (last.Length == 0 || (!last.StartsWith("%%", StringComparison.Ordinal) && !FlowStatement.IsMatch(last)))
+            {
+                lines.RemoveAt(lines.Count - 1);
+                continue;
+            }
+
+            break;
+        }
+    }
+
+    // En linje med en åben [, ( eller { er ikke færdig. Mermaid kan ikke tegne den, så modellen får at vide, hvilken linje det er, og skriver diagrammet igen.
+    private static void RequireBalanced(List<string> lines, int typeIndex)
+    {
+        foreach (var line in lines.Skip(typeIndex + 1))
+        {
+            if (Depth(line) > 0)
+            {
+                throw new ToolException($"Linjen »{Shorten(line.Trim())}« er ikke færdig: en [, ( eller {{ er ikke lukket. Skriv hele diagrammet igen med hver node og pil færdig på sin " +
+                                        "linje, fx A[\"Modtag\"] --> B[\"Godkend\"].");
+            }
+        }
+    }
+
+    // Et flowdiagram, et tilstandsdiagram og et sekvensdiagram med flere linjer og ingen pile er ikke en proces.
+    private static void RequireConnections(string kind, List<string> lines, int typeIndex)
+    {
+        var body = lines.Skip(typeIndex + 1).Select(x => x.Trim()).Where(x => x.Length > 0 && !x.StartsWith("%%", StringComparison.Ordinal)).ToList();
+        switch (kind)
+        {
+            case "flowchart" when body.Count(x => !FlowStructure.IsMatch(x)) >= 2 && !body.Any(FlowArrow.IsMatch):
+                throw new ToolException("Der er ingen pile mellem noderne. Skriv en pil mellem trinene, fx A[\"Modtag\"] --> B[\"Godkend\"] --> C[\"Bogfør\"], og en forgrening " +
+                                        "som B -- Ja --> C og B -- Nej --> D.");
+            case "state" when body.Count >= 2 && !body.Any(x => x.Contains("-->", StringComparison.Ordinal)):
+                throw new ToolException("Der er ingen overgange mellem tilstandene. Skriv dem som Ny --> Betalt, og start med [*] --> Ny.");
+            case "sequence" when body.Count >= 2 && !body.Any(SequenceArrow.IsMatch):
+                throw new ToolException("Der er ingen beskeder mellem deltagerne. Skriv dem som Bruger->>Web: Sender login og Web-->>Bruger: Svar.");
+        }
     }
 
     /// <summary>Om linjen begynder med en slags diagram, Mermaid kender og procesdiagrammet kan vise (flowchart, sequenceDiagram …).</summary>

@@ -95,4 +95,120 @@ public static class DiagramRequest
 
         return Direct.IsMatch(text);
     }
+
+    /// <summary>Så lang kan en opfølgning være (»Ret det, så der også er et trin …«, »Tegn det som et diagram.«).</summary>
+    public const int MaxFollowUpChars = 300;
+
+    // Step 100: en rettelse af det diagram, assistenten lige har vist (»Ret det, så der også er et trin, hvor kunden får en mail«, »Tilføj et trin«,
+    // »Fjern boksen«, »Lav det om«). Rettelsen skal nævne en del af diagrammet (diagram, flow, proces, trin, boks, node, pil, forgrening), ellers kan »Tilføj det
+    // til kalenderen« lige efter et diagram blive en bøn om et nyt.
+    private const string ChangeVerb =
+        @"(?:ret|rette|ændr|ændre|tilføj|tilføje|fjern|fjerne|udvid|udvide|opdatér|opdater|opdatere|rediger|redigere|flyt|flytte|indsæt|indsætte|skift|skifte|" +
+        @"erstat|erstatte|justér|juster|udbyg|forkort|forenkl|forenkle|make|change|add|remove|update|edit|fix)";
+
+    private const string DiagramPart =
+        @"(?:diagram\w*|flow\w*|proces\w*|tegning\w*|skitse\w*|trin\w*|boks\w*|node\w*|pil\w*|forgrening\w*|gren|sporet|step|steps)";
+
+    private static readonly Regex Change = new(
+        $@"\b{ChangeVerb}\b[^.!?\n]{{0,100}}\b{DiagramPart}\b|\b(?:lav|tegn|vis|make|draw)\s+(?:det|den|diagrammet|flowet|processen)\s+(?:om|igen|på\s+ny|again)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Formen alene (»tegn det som et diagram«, »vis det som en skitse«), uden et ord for processen. Kun efter en forklaring af en proces (LooksLikeProcess).
+    private static readonly Regex BareShape = new($@"\b{Verbs}\b[^.!?\n]{{0,40}}\b{ShapeWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Ord og linjer, en forklaring af en proces har: rækkefølgen (først, derefter, til sidst), grenene (hvis, ellers, enten) og punkter i en liste.
+    private static readonly Regex ProcessMarker = new(
+        @"\b(?:først|derefter|dernæst|bagefter|herefter|efterfølgende|til\s+sidst|trin|fase|så\s+enten|enten|ellers|hvis|proces\w*|arbejdsgang\w*|flow\w*|forløb\w*|" +
+        @"first|then|next|finally|otherwise)\b|^\s*(?:\d+[.)]|[-*•])\s",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+    private static readonly Regex Numbers = new(@"\d+[.,]?\d*", RegexOptions.Compiled);
+
+    /// <summary>Så mange tal kan en forklaring have og stadig være en proces og ikke tal, der skal vises som et diagram over tal (<see cref="ChartRequest"/>).</summary>
+    public const int MaxNumbersInProcess = 4;
+
+    /// <summary>
+    /// Om en tekst forklarer en proces (step 100): mindst to ord eller punkter, der hører til en rækkefølge eller en forgrening, og ikke mange tal. Efter sådan
+    /// et svar er »tegn det som et diagram« et procesdiagram og ikke et diagram over tal. Ren hjælper.
+    /// </summary>
+    public static bool LooksLikeProcess(string? text) => LooksLikeProcess(text, null);
+
+    /// <summary>
+    /// Som <see cref="LooksLikeProcess(string?)"/> for to tekster sammen: assistentens forrige svar og brugerens forrige besked. Brugeren forklarer ofte selv
+    /// processen (»Når en kunde bestiller, tjekker vi lageret. Hvis varen er på lager …«), og assistenten svarer kort (»Det lyder fornuftigt.«), så markørerne
+    /// står i den ene eller den anden, og tallene tælles for dem begge.
+    /// </summary>
+    public static bool LooksLikeProcess(string? first, string? second)
+    {
+        var length = (first?.Length ?? 0) + (second?.Length ?? 0);
+        if (length < 80)
+        {
+            return false;
+        }
+
+        var markers = (string.IsNullOrWhiteSpace(first) ? 0 : ProcessMarker.Matches(first).Count) +
+                      (string.IsNullOrWhiteSpace(second) ? 0 : ProcessMarker.Matches(second).Count);
+        var numbers = (string.IsNullOrWhiteSpace(first) ? 0 : Numbers.Matches(first).Count) +
+                      (string.IsNullOrWhiteSpace(second) ? 0 : Numbers.Matches(second).Count);
+        return markers >= 2 && numbers < MaxNumbersInProcess;
+    }
+
+    /// <summary>
+    /// Om beskeden beder om et procesdiagram i samtalens sammenhæng (step 100), også uden et ord for processen: en rettelse af det diagram, det forrige
+    /// svar viste (<paramref name="previousAnswerShowedDiagram"/>), eller »tegn det som et diagram« lige efter en forklaring af en proces (assistentens forrige
+    /// svar og brugerens forrige besked, <paramref name="previousUserText"/>), hvor det forrige svar ikke brugte funktioner (<paramref name="previousAnswerUsedTools"/>), så det ikke var tal. Ellers som <see cref="Asks"/>.
+    /// </summary>
+    public static bool AsksInConversation(string? text, string? previousAssistantText, string? previousUserText, bool previousAnswerUsedTools,
+        bool previousAnswerShowedDiagram)
+    {
+        if (Asks(text))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxFollowUpChars || Negated.IsMatch(text) || Knowledge.IsMatch(text))
+        {
+            return false;
+        }
+
+        if (previousAnswerShowedDiagram && Change.IsMatch(text))
+        {
+            return true;
+        }
+
+        return !previousAnswerUsedTools && BareShape.IsMatch(text) && LooksLikeProcess(previousAssistantText, previousUserText);
+    }
+
+    // Ord, der ikke er et emne: bydemåderne, formen, processen og de små ord. Det, der er tilbage, er det, der skal tegnes.
+    private static readonly Regex Word = new(@"\p{L}[\p{L}\p{N}'-]*", RegexOptions.Compiled);
+
+    private static readonly HashSet<string> SmallWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "et", "en", "ét", "det", "den", "dette", "denne", "de", "som", "i", "af", "over", "for", "at", "til", "mig", "os", "lige", "jeg", "vil", "gerne", "kan",
+        "du", "ikke", "med", "og", "så", "har", "være", "skal", "her", "på", "om", "ud", "fra", "nu", "bare", "venligst", "tak", "hele", "selve", "mine", "min",
+        "vores", "dit", "din", "the", "a", "an", "of", "to", "for", "me", "please", "as", "it", "this", "that"
+    };
+
+    /// <summary>
+    /// Om beskeden og samtalen har noget at tegne (step 100): beskeden har mindst ét ord ud over bydemåden, formen og ordet for processen (»tegn processen for at
+    /// oprette en påmindelse som et flowdiagram«), eller det forrige svar er en længere tekst (mindst 150 tegn), eller brugerens forrige besked er (mindst 60 tegn).
+    /// Så er et spørgsmål fra modellen (»Hvad skal diagrammet hedde?«) ikke på sin plads, og den skal tegne. Uden noget at tegne (»Tegn processen som et
+    /// flowdiagram«) får spørgsmålet lov at stå. Ren hjælper.
+    /// </summary>
+    public static bool HasMaterial(string? text, string? previousAssistantText, string? previousUserText)
+    {
+        if (previousAssistantText is { Length: >= 150 } || previousUserText is { Length: >= 60 })
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        // Selve ordene for slagsen og processen fjernes først, så »flow-diagram« og »procesdiagram« ikke tæller som emner.
+        var rest = Kind.Replace(text, " ");
+        return Word.Matches(rest).Select(x => x.Value).Any(x => x.Length > 1 && !SmallWords.Contains(x) && !Verb.IsMatch(x) && !Process.IsMatch(x) && !Shape.IsMatch(x));
+    }
 }

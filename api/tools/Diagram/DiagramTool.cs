@@ -56,7 +56,7 @@ public class DiagramTool : ITool
     private ShownDiagramDto ShowDiagram(
         AIFunctionArguments arguments,
         [Description("The Mermaid code, e.g. flowchart TD\\n  A[\"Start\"] --> B[\"End\"]. No markdown fence and no other text.")] string code,
-        [Description("A short title, e.g. \"How a reminder is created\".")] string? title = null)
+        [Description("A short title you make up from what the diagram shows, e.g. \"How a reminder is created\". Never ask the user for it.")] string? title = null)
     {
         var context = ToolContext.From(arguments);
         var built = DiagramBuilder.Build(title, code);
@@ -67,8 +67,11 @@ public class DiagramTool : ITool
             Title = built.Diagram.Title,
             Kind = built.Diagram.KindLabel,
             Lines = built.Lines,
-            Message = $"Procesdiagrammet »{built.Diagram.Title}« er vist for brugeren i chatten. Sig kun kort, at der er et diagram, og læs ikke koden eller trinene op. " +
-                      "Fortsæt med resten af opgaven. Skal der vises flere diagrammer, så kald show_diagram igen til hvert."
+            // Step 100: målingen viste et svar uden ordet diagram (»Er der noget andet, jeg kan hjælpe med?«), når beskeden kun sagde »sig kort, at der er et
+            // diagram«. Svaret er derfor sagt i en sætning, modellen kan skrive af.
+            Message = $"Procesdiagrammet »{built.Diagram.Title}« er vist for brugeren i chatten. Skal der vises flere diagrammer, så kald show_diagram igen til hvert, " +
+                      $"før du svarer. Ellers er dit svar nu én kort sætning, der siger, at der er et diagram, fx »Der er et diagram: {built.Diagram.Title}.«. " +
+                      "Læs hverken koden eller trinene op."
         };
     }
 }

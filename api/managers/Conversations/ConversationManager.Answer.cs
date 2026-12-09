@@ -146,6 +146,13 @@ public partial class ConversationManager
         /// <summary>Om brugeren har bedt om et procesdiagram (DiagramRequest, step 98): så skubbes svaret, hvis det ikke har kaldt show_diagram, og koden i teksten bliver et kald.</summary>
         public bool DiagramRequested { get; set; }
 
+        /// <summary>
+        /// Om beskeden og samtalen har noget at tegne (DiagramRequest.HasMaterial, step 100). Så er et spørgsmål fra modellen (»Hvad skal diagrammet hedde?«) ikke på
+        /// sin plads: målingen viste, at den lille model spurgte om titlen og om data i stedet for at tegne det, brugeren havde skrevet. Uden noget at tegne
+        /// (»Tegn processen som et flowdiagram«) får spørgsmålet lov at stå.
+        /// </summary>
+        public bool DiagramHasMaterial { get; set; }
+
         /// <summary>Om svaret har vist et procesdiagram. Et kald, der fejlede (koden kunne ikke bruges), tæller ikke med, så modellen får skubbet og udvejen.</summary>
         public bool HasDiagram => Records.Any(x => x.Name == DiagramTool.FunctionName && x.Ok);
 
@@ -418,8 +425,11 @@ public partial class ConversationManager
             //
             // Step 98: det samme i en opgave om et procesdiagram, men uden at der skal være hentet noget først, for processen kan stå i samtalen. Skal
             // modellen først læse et dokument, og har den ikke gjort det, går opslagets udvej først.
+            //
+            // Step 100: et spørgsmål fra modellen stopper den ikke, når der er noget at tegne (»Hvad skal diagrammet hedde?«, »Kan du bekræfte …?«).
             var diagramDraftDue = run.DiagramRequested && !run.HasDiagram && nudges >= 1 && offered.Any(x => x.Function == DiagramTool.FunctionName) &&
-                                  !(run.ReadsDocument && run.Records.Count == 0) && !ToolRoundGuard.IsQuestionToUser(roundText.ToString());
+                                  !(run.ReadsDocument && run.Records.Count == 0) &&
+                                  (run.DiagramHasMaterial || !ToolRoundGuard.IsQuestionToUser(roundText.ToString()));
             if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0 && !run.DraftRequested &&
                 (nudges >= settings.MaxNudgesPerAnswer || chartDraftDue || diagramDraftDue))
             {
@@ -539,10 +549,11 @@ public partial class ConversationManager
                         reason = ToolRoundGuard.Reason.ClaimsDone;
                         nudge = run.ExpectedCallNudge;
                     }
-                    else if (reason is null && run.DiagramRequested && !run.HasDiagram && !string.IsNullOrWhiteSpace(text) && !ToolRoundGuard.IsQuestionToUser(text))
+                    else if (reason is null && run.DiagramRequested && !run.HasDiagram && !string.IsNullOrWhiteSpace(text) &&
+                             (run.DiagramHasMaterial || !ToolRoundGuard.IsQuestionToUser(text)))
                     {
                         // Step 98: brugeren bad om et procesdiagram, og modellen svarer med tekst uden at vise det (en forklaring af trinene). Et spørgsmål til
-                        // brugeren (fx hvilken proces der menes) får lov at stå.
+                        // brugeren (fx hvilken proces der menes) får lov at stå, når beskeden ikke har noget at tegne (step 100).
                         reason = ToolRoundGuard.Reason.ExpectedCall;
                         nudge = ToolRoundGuard.DiagramTaskMessage;
                     }

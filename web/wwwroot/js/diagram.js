@@ -346,15 +346,18 @@ export function renderDiagram(spec, options = {}) {
   card.dataset.diagram = model.kind || 'diagram';
   card.dataset.state = 'loading';
 
+  // Step 100: giver modellen ingen titel, er titlen slagsen (»Flowdiagram«), og så står den kun én gang.
+  const sameName = model.title.toLowerCase() === model.kindLabel.toLowerCase();
   const head = element('figcaption', 'diagram-head');
-  head.append(element('span', 'diagram-title', model.title), element('span', 'diagram-kind', model.kindLabel));
+  head.append(element('span', 'diagram-title', model.title));
+  if (!sameName) head.append(element('span', 'diagram-kind', model.kindLabel));
 
   const stage = element('div', 'diagram-stage');
   const status = element('p', 'diagram-status', 'Tegner diagrammet …');
   status.setAttribute('role', 'status');
   const image = element('img', 'diagram-image');
   image.hidden = true;
-  image.alt = `${model.title}. ${model.kindLabel}. Koden står under Vis koden.`;
+  image.alt = `${sameName ? model.title : `${model.title}. ${model.kindLabel}`}. Koden står under Vis koden.`;
   image.decoding = 'async';
   stage.append(status, image);
 
@@ -511,7 +514,7 @@ function openLarge(model, url, opener) {
   scroll.setAttribute('role', 'group');
   scroll.setAttribute('aria-label', `${model.title}. Brug piletasterne til at rulle.`);
   const image = element('img', 'diagram-zoom-image');
-  image.alt = `${model.title}. ${model.kindLabel}.`;
+  image.alt = `${model.title.toLowerCase() === model.kindLabel.toLowerCase() ? model.title : `${model.title}. ${model.kindLabel}`}.`;
   scroll.append(image);
   dialog.append(bar, scroll);
   document.body.append(dialog);

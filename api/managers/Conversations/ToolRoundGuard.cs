@@ -200,8 +200,9 @@ public static class ToolRoundGuard
     /// </summary>
     public const string DiagramTaskMessage =
         "Fortsæt: brugeren har bedt om et procesdiagram, og det vises kun, når du kalder show_diagram. Kald show_diagram nu med et rigtigt kald og ikke som " +
-        "tekst: skriv Mermaid-koden i code (første linje er slagsen, fx flowchart TD, så én node eller pil på hver linje og alle tekster i dobbelte " +
-        "anførselstegn) og en kort title. Skriv aldrig koden som tekst i svaret. Mangler du det, diagrammet skal vise (fx trinene i et dokument), så hent det " +
+        "tekst: skriv Mermaid-koden i code (første linje er slagsen, fx flowchart TD, så én node eller pil på hver linje, pile mellem alle trin og alle " +
+        "tekster i dobbelte anførselstegn) og en kort title. Spørg ikke om titlen, data eller andet: tegn det, brugeren har skrevet eller forklaret, og find " +
+        "selv på en kort titel. Skriv aldrig koden som tekst i svaret. Mangler du det, diagrammet skal vise (fx trinene i et dokument), så hent det " +
         "med funktionerne først. Skal der vises flere processer, så kald show_diagram én gang til hver. Sig først, at der er et diagram, når funktionen har " +
         "svaret, og læs hverken koden eller trinene op.";
 

@@ -6,6 +6,7 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
+using api.Tools.Diagram;
 
 namespace api.Managers.Conversations;
 
@@ -86,6 +87,36 @@ public partial class ConversationManager
             {
                 return (JsonSerializer.Deserialize<List<ToolCallRecordDto>>(history[i].ToolCallsJson!, ToolJson) ?? [])
                     .Any(x => x.Ok && x.Name != ToolSelection.FindFunctionsName);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Om assistentens svar lige før brugerens nyeste besked viste et procesdiagram (show_diagram, der lykkedes), step 100: så kan »Ret det …« være en rettelse.</summary>
+    private static bool PreviousAnswerShowedDiagram(IReadOnlyList<ConversationMessageDto> history, Guid userMessageId)
+    {
+        var index = history.ToList().FindIndex(x => x.Id == userMessageId);
+        for (var i = (index < 0 ? history.Count : index) - 1; i >= 0; i--)
+        {
+            if (history[i].Role != ConversationRoles.Assistant || history[i].Status == ConversationMessageStatus.Streaming)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(history[i].ToolCallsJson))
+            {
+                return false;
+            }
+
+            try
+            {
+                return (JsonSerializer.Deserialize<List<ToolCallRecordDto>>(history[i].ToolCallsJson!, ToolJson) ?? [])
+                    .Any(x => x.Ok && x.Name == DiagramTool.FunctionName);
             }
             catch (JsonException)
             {
