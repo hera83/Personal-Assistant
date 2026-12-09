@@ -50,7 +50,7 @@ public partial class ConversationManager
         // Det samme gælder en opgave om at skrive i projektbeskrivelsen eller tilføje en note i projektet (step 71) og om at gemme på en person (step 79).
         if (isTask)
         {
-            logger.LogInformation("Skipped the assessment: the message is a document task or asks to write in the project or on a person, so the model works");
+            logger.LogInformation("Skipped the assessment: the message is a document task or asks to write in the project, on a person or a reminder, so the model works");
             return new AgentPlan(AgentRoute.Work, string.Empty, ExpectsCall: true);
         }
 

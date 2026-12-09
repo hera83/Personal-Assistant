@@ -19,7 +19,8 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
     public const string Title = "Opret påmindelse";
     public const string ToolName = "reminders_create";
 
-
+    /// <summary>Funktionen til modellen. Samtalen kalder den også, når en påmindelse er en skriveopgave (step 93).</summary>
+    public const string FunctionName = "create_reminder";
     /// <summary>Den længste tid frem, en påmindelse kan oprettes med inMinutes (et år).</summary>
     public const int MaxMinutes = 366 * 24 * 60;
 
@@ -34,10 +35,12 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
 
     public IReadOnlyList<AIFunction> Functions => _functions ??=
     [
-        AIFunctionFactory.Create(CreateReminderAsync, "create_reminder",
-            "Creates a reminder for the user. It arrives as a notification at the time. Give either inMinutes (for example 2 for \"in 2 minutes\" " +
-            "or 60 for \"in an hour\") or dueAt as Danish local time YYYY-MM-DDTHH:mm (use the date tool for times like \"tomorrow at 9\"). " +
-            "recurrence is none, daily, weekly or monthly.")
+        AIFunctionFactory.Create(CreateReminderAsync, FunctionName,
+            "Creates a real reminder for the user: it arrives as a notification and a push at the time. Use it whenever the user says \"husk mig på\", " +
+            "\"mind mig om\", \"påmind mig\" or asks to be told something at a time or after a while, and never use remember for that. " +
+            "Give either inMinutes (for example 2 for \"in 2 minutes\" or 60 for \"in an hour\") or dueAt: just the clock time like 15:00 (the next time " +
+            "the clock shows it), Danish local time YYYY-MM-DDTHH:mm for another day (use the date tool for times like \"tomorrow at 9\"), or UTC with Z " +
+            "like 2026-12-10T08:00Z. recurrence is none, daily, weekly or monthly.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments)
@@ -48,8 +51,10 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
             ? number
             : (int?)null;
         var dueAt = String(arguments, "dueAt");
+        var zone = time.LocalTimeZone;
         var when = minutes is { } n ? (n == 1 ? "om 1 minut" : $"om {n} minutter")
-            : ReminderToolTexts.TryParseLocal(dueAt, out var local) ? ReminderToolTexts.DanishText(local)
+            : ReminderToolTexts.TryResolveDue(dueAt, time.GetUtcNow().UtcDateTime, zone, out var dueUtc, out _)
+                ? ReminderToolTexts.DanishText(ReminderSchedule.ToLocal(dueUtc, zone))
             : dueAt ?? string.Empty;
         return $"Opret påmindelsen »{text}« {when}{ReminderToolTexts.RecurrenceText(String(arguments, "recurrence"))}".TrimEnd();
     }
@@ -58,7 +63,7 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
         AIFunctionArguments arguments,
         [Description("What to remind the user about, in the user's words, e.g. \"tjekke backup\".")] string text,
         [Description("Minutes from now, e.g. 2. Use this or dueAt.")] int? inMinutes = null,
-        [Description("Danish local time as YYYY-MM-DDTHH:mm. Use this or inMinutes.")] string? dueAt = null,
+        [Description("A clock time like 15:00 (the next time the clock shows it), Danish local time YYYY-MM-DDTHH:mm, or UTC with Z like 2026-12-10T08:00Z. Use this or inMinutes.")] string? dueAt = null,
         [Description("none, daily, weekly or monthly. Default none.")] string? recurrence = null,
         CancellationToken cancellationToken = default)
     {
@@ -90,13 +95,13 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
         }
         else if (!string.IsNullOrWhiteSpace(dueAt))
         {
-            due = ReminderToolTexts.TryParseLocal(dueAt, out var local)
-                ? ReminderSchedule.ToUtc(local, zone)
-                : throw new ToolException("dueAt skal være dansk tid som YYYY-MM-DDTHH:mm, fx 2026-12-04T09:00.");
+            due = ReminderToolTexts.TryResolveDue(dueAt, now, zone, out var resolved, out var error)
+                ? resolved
+                : throw new ToolException(error ?? "dueAt kan ikke læses.");
         }
         else
         {
-            throw new ToolException("Giv tidspunktet som inMinutes eller dueAt (dansk tid som YYYY-MM-DDTHH:mm).");
+            throw new ToolException("Giv tidspunktet som inMinutes eller dueAt (et klokkeslæt som 15:00 eller dansk tid som YYYY-MM-DDTHH:mm).");
         }
 
         if (due <= now)
@@ -118,7 +123,8 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
             Text = reminder.Text,
             DueAt = ReminderToolTexts.Local(reminder.DueAt, zone),
             Weekday = ReminderToolTexts.Weekday(reminder.DueAt, zone),
-            Recurrence = ReminderToolTexts.Name(reminder.Recurrence)
+            Recurrence = ReminderToolTexts.Name(reminder.Recurrence),
+            Message = ReminderToolTexts.CreatedMessage(reminder.Text, ReminderSchedule.ToLocal(reminder.DueAt, zone), parsedRecurrence)
         };
     }
 

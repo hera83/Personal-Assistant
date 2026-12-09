@@ -29,7 +29,7 @@ public static partial class ToolSelection
     public static readonly IReadOnlyList<string> CoreFunctions =
     [
         "get_current_date_time", "get_date_info", "time_to_utc", "time_from_utc", "calculate", "find_people", "get_person", "add_person_fact", "save_technical_note",
-        "remember", "search_memory", "find_document", "read_file"
+        "remember", "create_reminder", "search_memory", "find_document", "read_file"
     ];
 
     /// <summary>En funktion, der kan vælges: navnet, beskrivelsen, MCP-serveren (null for de indbyggede), værktøjets navn og den skønnede størrelse.</summary>

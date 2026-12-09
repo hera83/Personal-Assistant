@@ -8,6 +8,7 @@ using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
 using api.Tools.PeopleReading;
+using api.Tools.Remembering;
 using api.Tools;
 
 namespace api.Managers.Conversations;
@@ -138,6 +139,19 @@ public partial class ConversationManager
             ? WriteTask.For(taskText, available.Select(x => x.Function.Name).ToList())
             : null;
 
+        // Step 93: »husk mig på …«, »mind mig om …« og »påmind mig …« er en rigtig påmindelse (create_reminder) med notifikation og push, aldrig hukommelsen.
+        // remember er ikke med i det svar, så den lille model ikke kan vælge den: den var med i kernen af funktionerne og passede på ordet »husk«.
+        // Før personregistret, så »husk mig på at ringe til Sofie kl. 15« er en påmindelse og ikke en oplysning om Sofie.
+        var reminderTask = writeTask is null && !projectRequest.IsRequest
+            ? ReminderTask.For(taskText, available.Select(x => x.Function.Name).ToList())
+            : null;
+        if (reminderTask is not null)
+        {
+            writeTask = reminderTask;
+            available = available.Where(x => x.Tool.Name != RememberTool.ToolName).ToList();
+            logger.LogInformation("The message asks for a reminder, so the model gets the nudge for {Function} and not the memory function", reminderTask.Function);
+        }
+
         // Step 79: beder beskeden om at gemme noget på en person (»gem at min datter går til håndbold«, »gem hendes id«), er det en skriveopgave og
         // aldrig en dokumentopgave, også når den nævner et dokument (»du skal ikke oprette et dokument, du skal gemme id'et på hendes
         // personregistrering«). Loggen 2026-12-08: »gem« sendte modellen til create_file.
@@ -148,7 +162,7 @@ public partial class ConversationManager
 
         // Dokumentopgaver (step 64): læs op, gem, eller en besked, der henviser til dokumenter eller nævner et ved navn. De går direkte til arbejde,
         // og titeltræet og de dokumenter, beskeden nævner, står i konteksten. Kun med dokumentværktøjerne.
-        var documentTask = personRequest.IsRequest
+        var documentTask = personRequest.IsRequest || reminderTask is not null
             ? DocumentTaskContext.None
             : await DocumentTaskContextAsync(userId, taskText, ReadAloudAnswerTo(history, taskMessageId, taskText), available,
                 selection.ContextLength, project.Id is not null, cancellationToken);

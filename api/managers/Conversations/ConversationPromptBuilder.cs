@@ -129,7 +129,10 @@ public static class ConversationPromptBuilder
         // i 14 af 16 forsøg i livetesten (med og uden reglen), og gemma4:12b-it-qat kaldte funktionen hver gang.
         if (tools.Contains(ReminderCreatingTool.Title))
         {
-            rules.Add($"Beder brugeren dig minde om noget på et tidspunkt eller om et stykke tid, så opret påmindelsen med {ReminderCreatingTool.Title}. " +
+            // Step 93: brugeren oplevede, at »husk mig på …« blev gemt i hukommelsen og ikke blev en påmindelse.
+            rules.Add($"Siger brugeren »husk mig på …«, »mind mig om …« eller »påmind mig …«, eller beder brugeren dig give besked på et tidspunkt eller om et " +
+                $"stykke tid, så opret en rigtig påmindelse med {ReminderCreatingTool.Title}, der kommer som notifikation og push" +
+                (tools.Contains(RememberTool.Title) ? $", og gem den aldrig med {RememberTool.Title}. " : ". ") +
                 $"Du kan kun oprette en påmindelse ved at kalde {ReminderCreatingTool.Title}, så sig først, at den er oprettet, når den har svaret.");
         }
 

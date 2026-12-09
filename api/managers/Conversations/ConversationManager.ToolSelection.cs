@@ -77,6 +77,7 @@ public partial class ConversationManager
         {
             names.Add(writeTask.Function);
             names.AddRange(writeTask.AlsoDone);
+            names.AddRange(writeTask.Helpers);
         }
 
         if (documentTask)

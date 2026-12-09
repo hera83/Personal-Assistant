@@ -4,6 +4,7 @@ using api.Tools.PersonCreating;
 using api.Tools.PersonFactAdding;
 using api.Tools.ProjectBriefUpdating;
 using api.Tools.ProjectNoteAdding;
+using api.Tools.ReminderCreating;
 using api.Tools.TechnicalNotes;
 
 namespace api.Managers.Conversations;
@@ -24,6 +25,9 @@ public sealed record WriteTask(
 {
     /// <summary>Andre funktioner, der også gør opgaven færdig (fx create_person, når personen ikke findes endnu). Function er altid med.</summary>
     public IReadOnlyList<string> AlsoDone { get; init; } = [];
+
+    /// <summary>Funktioner, der hjælper med opgaven uden at gøre den færdig (fx tid og dato til en påmindelse). De vælges sammen med Function (step 93).</summary>
+    public IReadOnlyList<string> Helpers { get; init; } = [];
 
     public static readonly WriteTask Brief = new(
         ProjectBriefUpdatingTool.FunctionName,
@@ -68,6 +72,21 @@ public sealed record WriteTask(
         AlsoDone = [PersonFactAddingTool.FunctionName, PersonCreatingTool.FunctionName]
     };
 
+    /// <summary>
+    /// At oprette en rigtig påmindelse (step 93): »husk mig på«, »mind mig om«, »påmind mig«. Modellen får ikke remember i det svar, og tid og dato hjælper
+    /// den med »i morgen kl. 9«.
+    /// </summary>
+    public static readonly WriteTask Reminder = new(
+        ReminderCreatingTool.FunctionName,
+        ToolRoundGuard.ReminderTaskMessage,
+        ReminderTask.Instruction,
+        ReminderTask.Schema,
+        ReminderTask.MaxTokens,
+        x => ReminderTask.TryParse(x, ReminderCreatingTool.FunctionName))
+    {
+        Helpers = ["get_current_date_time", "get_date_info", "add_to_date"]
+    };
+
     /// <summary>Om en funktion gør opgaven færdig: Function eller en af AlsoDone.</summary>
     public bool IsDoneBy(string function) => function == Function || AlsoDone.Contains(function);
 
@@ -94,8 +113,9 @@ public sealed record WriteTask(
     }
 
     /// <summary>
-    /// Om teksten siger, at det er skrevet, tilføjet eller gemt (ProjectBriefTask.ClaimsWritten og ToolRoundGuard.ClaimsSaved), så en påstand uden
-    /// kaldet får skubbet.
+    /// Om teksten siger, at det er skrevet, tilføjet eller gemt (ProjectBriefTask.ClaimsWritten og ToolRoundGuard.ClaimsSaved) eller, at en påmindelse
+    /// er sat eller huskes (ToolRoundGuard.ClaimsReminder, step 93), så en påstand uden kaldet får skubbet.
     /// </summary>
-    public static bool ClaimsDone(string text) => ProjectBriefTask.ClaimsWritten(text) || ToolRoundGuard.ClaimsSaved(text);
+    public static bool ClaimsDone(string text) =>
+        ProjectBriefTask.ClaimsWritten(text) || ToolRoundGuard.ClaimsSaved(text) || ToolRoundGuard.ClaimsReminder(text);
 }

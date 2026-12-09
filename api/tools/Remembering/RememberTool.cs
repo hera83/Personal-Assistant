@@ -22,6 +22,9 @@ public class RememberTool(IMemoryManager memory) : ITool
 
     public const string ToolName = "memory_remember";
 
+    /// <summary>Funktionen til modellen.</summary>
+    public const string FunctionName = "remember";
+
     public string Name => ToolName;
     public string DisplayName => Title;
     public string Description => "Gemmer det, du beder assistenten huske, i din hukommelse, så det bruges i senere samtaler. Har samtalen fået indhold " +
@@ -31,10 +34,12 @@ public class RememberTool(IMemoryManager memory) : ITool
 
     public IReadOnlyList<AIFunction> Functions => _functions ??=
     [
-        AIFunctionFactory.Create(RememberAsync, "remember",
+        AIFunctionFactory.Create(RememberAsync, FunctionName,
             "Saves something the user explicitly asks you to remember, so you know it in later conversations. Only use it when the user asks you to " +
             "remember something. Write the memory as one short Danish sentence addressed to the user, e.g. 'Du foretrækker korte svar.' or " +
-            "'Du drikker kaffe uden mælk.' Facts about a specific person belong in the person register (add_person_fact), not here.")
+            "'Du drikker kaffe uden mælk.' Facts about a specific person belong in the person register (add_person_fact), not here. " +
+            "NEVER use it for a reminder (\"husk mig på\", \"mind mig om\", \"påmind mig\", or anything the user wants to be told at a time): " +
+            "that is create_reminder, which sends a notification and a push at the time.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) =>

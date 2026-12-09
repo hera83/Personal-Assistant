@@ -137,6 +137,35 @@ public static class ToolRoundGuard
         "konkret sætning med id'er og funktionsnavne, som de står i samtalen. Mangler du id'et, så find det først med funktionerne. Er det en " +
         "almindelig oplysning om personen, så brug add_person_fact. Gem det ikke som et dokument, og sig først, at det er gemt, når funktionen har svaret.";
 
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om en påmindelse, og svaret ikke har kaldt create_reminder (step 93). Brugeren oplevede, at »husk mig på …« blev
+    /// gemt i hukommelsen i stedet for at blive en påmindelse med notifikation og push.
+    /// </summary>
+    public const string ReminderTaskMessage =
+        "Fortsæt: brugeren har bedt dig om en rigtig påmindelse, der kommer som notifikation og push. Kald create_reminder nu med et rigtigt kald og " +
+        "ikke som tekst, med text (hvad brugeren skal mindes om, kort og i brugerens ord) og tidspunktet som enten inMinutes (»om 10 minutter« er " +
+        "10) eller dueAt (kun klokkeslættet som 15:00, når brugeren siger et klokkeslæt, ellers dansk tid som YYYY-MM-DDTHH:mm ud fra datoen " +
+        "før brugerens besked). Gem det ikke i hukommelsen. Mangler beskeden et tidspunkt, så spørg kun om det. Sig først, at påmindelsen er " +
+        "oprettet, når funktionen har svaret.";
+
+    // Step 93: en påmindelse »er sat«, »oprettes«, »jeg minder dig om det«, »du får besked« eller »jeg husker det« uden et kald af create_reminder.
+    private static readonly Regex ReminderClaim = new(
+        @"\bpåmindelse\w*\s+(?:er|bliver|blev)\s+(?:nu\s+)?(?:sat|oprettet|lagt|registreret|indstillet|tilføjet|gemt)\b" +
+        @"|\b(?:jeg\s+(?:har|har\s+nu|har\s+lige)|har\s+jeg)\s+(?:nu\s+|lige\s+)?(?:sat|oprettet|lavet|tilføjet|noteret|husket)\b" +
+        @"|\bjeg\s+(?:minder|vil\s+minde|skal\s+minde|husker|noterer)\s+(?:dig|det)\b|\bdu\s+(?:bliver|vil\s+blive)\s+mindet\b" +
+        @"|\bdu\s+får\s+(?:en\s+)?(?:påmindelse|besked|notifikation|push)\b|\b(?:jeg\s+giver\s+dig|du\s+får)\s+besked\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex SentenceSplit = new(@"[^.!?\n]+[.!?]*", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Om teksten siger, at en påmindelse er oprettet eller sat, eller at assistenten minder om det eller husker det (step 93), sætning for sætning og
+    /// ikke i et spørgsmål (»Hvornår skal jeg minde dig om det?«). Samtalen bruger det kun i en påmindelsesopgave uden et kald af create_reminder,
+    /// så det er en påstand, der ikke passer.
+    /// </summary>
+    public static bool ClaimsReminder(string roundText) =>
+        SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && ReminderClaim.IsMatch(x));
+
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
         "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";
