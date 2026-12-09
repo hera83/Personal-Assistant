@@ -38,9 +38,9 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
         AIFunctionFactory.Create(CreateReminderAsync, FunctionName,
             "Creates a real reminder for the user: it arrives as a notification and a push at the time. Use it whenever the user says \"husk mig på\", " +
             "\"mind mig om\", \"påmind mig\" or asks to be told something at a time or after a while, and never use remember for that. " +
-            "Give either inMinutes (for example 2 for \"in 2 minutes\" or 60 for \"in an hour\") or dueAt: just the clock time like 15:00 (the next time " +
-            "the clock shows it), Danish local time YYYY-MM-DDTHH:mm for another day (use the date tool for times like \"tomorrow at 9\"), or UTC with Z " +
-            "like 2026-12-10T08:00Z. recurrence is none, daily, weekly or monthly.")
+            "Give either inMinutes (for example 2 for \"in 2 minutes\" or 60 for \"in an hour\") or dueAt: a clock time like 15:00, a weekday and " +
+            "clock like \"mandag 08:00\", Danish local time or UTC with Z (use the date tool for a day like \"tomorrow at 9\"). " +
+            "recurrence is none, daily, weekly or monthly.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments)
@@ -63,7 +63,7 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
         AIFunctionArguments arguments,
         [Description("What to remind the user about, in the user's words, e.g. \"tjekke backup\".")] string text,
         [Description("Minutes from now, e.g. 2. Use this or dueAt.")] int? inMinutes = null,
-        [Description("A clock time like 15:00 (the next time the clock shows it), Danish local time YYYY-MM-DDTHH:mm, or UTC with Z like 2026-12-10T08:00Z. Use this or inMinutes.")] string? dueAt = null,
+        [Description("A clock time like 15:00 (the next time the clock shows it), a weekday and clock like \"mandag 08:00\" (the next Monday at 8), Danish local time YYYY-MM-DDTHH:mm, or UTC with Z like 2026-12-10T08:00Z. Use this or inMinutes.")] string? dueAt = null,
         [Description("none, daily, weekly or monthly. Default none.")] string? recurrence = null,
         CancellationToken cancellationToken = default)
     {
@@ -101,7 +101,10 @@ public class ReminderCreatingTool(IReminderRepository reminders, TimeProvider ti
         }
         else
         {
-            throw new ToolException("Giv tidspunktet som inMinutes eller dueAt (et klokkeslæt som 15:00 eller dansk tid som YYYY-MM-DDTHH:mm).");
+            throw new ToolException(
+                "Giv tidspunktet som inMinutes eller dueAt (et klokkeslæt som 15:00, en ugedag og et klokkeslæt som mandag 08:00 eller dansk tid som " +
+                "YYYY-MM-DDTHH:mm). En gentagen påmindelse skal også have det første tidspunkt: »hver mandag kl. 8« er dueAt »mandag 08:00« og recurrence weekly, " +
+                "og »hver dag kl. 7« er dueAt »07:00« og recurrence daily.");
         }
 
         if (due <= now)

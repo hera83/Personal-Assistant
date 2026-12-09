@@ -19,6 +19,24 @@ public static class ReminderToolTexts
     private static readonly Regex ClockOnly = new(@"^(?:(?:kl\.?|klokken)\s*)?(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // »mandag 08:00«, »mandag kl. 8« og »monday 8.30«: en ugedag og klokkeslættet, næste gang det er det (step 94). Det er »hver mandag kl. 8« med
+    // recurrence weekly: den lille model skrev kun recurrence og ingen dato, fordi den ikke selv regnede første mandag ud.
+    private static readonly Regex WeekdayClock = new(
+        @"^(?<d>mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(?:(?:kl\.?|klokken|at)\s*)?(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static DayOfWeek? WeekdayFrom(string name) => name.ToLowerInvariant() switch
+    {
+        "mandag" or "monday" => DayOfWeek.Monday,
+        "tirsdag" or "tuesday" => DayOfWeek.Tuesday,
+        "onsdag" or "wednesday" => DayOfWeek.Wednesday,
+        "torsdag" or "thursday" => DayOfWeek.Thursday,
+        "fredag" or "friday" => DayOfWeek.Friday,
+        "lørdag" or "saturday" => DayOfWeek.Saturday,
+        "søndag" or "sunday" => DayOfWeek.Sunday,
+        _ => null
+    };
+
     public static bool TryParseLocal(string? value, out DateTime local) =>
         DateTime.TryParseExact(value?.Trim(), AcceptedFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out local);
 
@@ -54,6 +72,22 @@ public static class ReminderToolTexts
             return true;
         }
 
+        if (WeekdayClock.Match(text) is { Success: true } weekdayClock && WeekdayFrom(weekdayClock.Groups["d"].Value) is { } weekday)
+        {
+            var hour = int.Parse(weekdayClock.Groups["h"].Value, CultureInfo.InvariantCulture);
+            var minute = weekdayClock.Groups["m"].Success ? int.Parse(weekdayClock.Groups["m"].Value, CultureInfo.InvariantCulture) : 0;
+            if (hour > 23 || minute > 59)
+            {
+                error = $"Klokkeslættet »{text}« findes ikke. {DueFormats}";
+                return false;
+            }
+
+            var localNow = ReminderSchedule.ToLocal(nowUtc, zone);
+            var next = localNow.Date.AddDays(((int)weekday - (int)localNow.DayOfWeek + 7) % 7).AddHours(hour).AddMinutes(minute);
+            dueUtc = ReminderSchedule.ToUtc(next <= localNow ? next.AddDays(7) : next, zone);
+            return true;
+        }
+
         if (TryParseLocal(text, out var local))
         {
             dueUtc = ReminderSchedule.ToUtc(local, zone);
@@ -78,7 +112,8 @@ public static class ReminderToolTexts
     }
 
     private const string DueFormats =
-        "dueAt skal være et klokkeslæt som 15:00 (næste gang uret viser det), dansk tid som YYYY-MM-DDTHH:mm, fx 2026-12-04T09:00, eller UTC med Z, fx 2026-12-04T08:00Z.";
+        "dueAt skal være et klokkeslæt som 15:00 (næste gang uret viser det), en ugedag og et klokkeslæt som mandag 08:00 (næste gang), dansk tid som " +
+        "YYYY-MM-DDTHH:mm, fx 2026-12-04T09:00, eller UTC med Z, fx 2026-12-04T08:00Z.";
 
     /// <summary>Til modellen: "2026-11-27T14:30" i dansk tid.</summary>
     public static string Local(DateTime utc, TimeZoneInfo zone) =>

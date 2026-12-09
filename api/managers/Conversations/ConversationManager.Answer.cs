@@ -11,6 +11,7 @@ using api.Tools;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
+using api.Tools.ReminderCreating;
 
 namespace api.Managers.Conversations;
 
@@ -118,6 +119,9 @@ public partial class ConversationManager
         /// oplysning eller en teknisk note på en person (step 79, PersonWriteTask).
         /// </summary>
         public WriteTask? WriteTask { get; set; }
+
+        /// <summary>Beskeden i en opgave om en påmindelse (step 94): kald af create_reminder får tiden rettet efter den (ReminderTask.CorrectArguments).</summary>
+        public string? ReminderRequest { get; set; }
 
         /// <summary>
         /// Om svaret har en skriveopgave og endnu ikke har kaldt dens funktion eller en af dem, der også gør den (WriteTask.AlsoDone). Også et kald, der
@@ -395,7 +399,7 @@ public partial class ConversationManager
                     }
                 }
                 else if (run is { WriteTaskPending: true, WriteTask: { } writeTask } && offered.Any(x => x.Function == writeTask.Function) &&
-                         !roundText.ToString().TrimEnd().EndsWith('?'))
+                         (!writeTask.AllowsQuestion || !roundText.ToString().TrimEnd().EndsWith('?')))
                 {
                     // Step 71 og 79: modellen har ikke skrevet i projektbeskrivelsen, tilføjet noten eller gemt på personen efter skubbene. Den skriver
                     // argumenterne som JSON, og funktionen kaldes med dem. Et spørgsmål til brugeren (fx hvad der skal skrives) rører det ikke.
@@ -476,7 +480,8 @@ public partial class ConversationManager
                         reason = ToolRoundGuard.Reason.ExpectedCall;
                         nudge = run.ExpectedCallNudge;
                     }
-                    else if (reason is null && run.WriteTaskPending && ToolRoundGuard.NeedsCall(text) && !text.TrimEnd().EndsWith('?'))
+                    else if (reason is null && run.WriteTaskPending && ToolRoundGuard.NeedsCall(text) &&
+                             (run.WriteTask?.AllowsQuestion == false || !text.TrimEnd().EndsWith('?')))
                     {
                         // Step 71 og 79: et svar på en skriveopgave, der ikke har skrevet noget, også efter et kald af read_file eller get_person. Et
                         // spørgsmål til brugeren får lov at stå.
@@ -649,6 +654,12 @@ public partial class ConversationManager
         {
             // Et MCP-værktøj kaldt uden serverens præfiks får sit rigtige navn, også i historikken (ToolCallName).
             toolCall.Name = ToolCallName.Resolve(offered, toolCall.Name);
+            if (run.ReminderRequest is not null && toolCall.Name == ReminderCreatingTool.FunctionName)
+            {
+                // Step 94: »om en time« er minutter, og klokkeslættet er det, brugeren sagde. Den lille model regnede dem forkert ud.
+                toolCall.Arguments = ReminderTask.CorrectArguments(toolCall.Arguments, run.ReminderRequest);
+            }
+
             if (run.ToolsSelected && toolCall.Name == ToolSelection.FindFunctionsName)
             {
                 // find_functions (step 84) køres af samtalen selv: den finder funktioner og sender dem med fra næste runde.

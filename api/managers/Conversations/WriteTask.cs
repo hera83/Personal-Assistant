@@ -29,6 +29,12 @@ public sealed record WriteTask(
     /// <summary>Funktioner, der hjælper med opgaven uden at gøre den færdig (fx tid og dato til en påmindelse). De vælges sammen med Function (step 93).</summary>
     public IReadOnlyList<string> Helpers { get; init; } = [];
 
+    /// <summary>
+    /// Om et spørgsmål fra modellen får lov at stå uden et kald. Ikke i en påmindelse (step 94): har beskeden et tidspunkt, er der intet at spørge om, og
+    /// målingen viste »Skal den løbende påmindelse være til dig (Peter Hansen)?« i stedet for et kald. Uden tidspunkt er svaret det faste spørgsmål.
+    /// </summary>
+    public bool AllowsQuestion { get; init; } = true;
+
     public static readonly WriteTask Brief = new(
         ProjectBriefUpdatingTool.FunctionName,
         ToolRoundGuard.BriefTaskMessage,
@@ -84,7 +90,8 @@ public sealed record WriteTask(
         ReminderTask.MaxTokens,
         x => ReminderTask.TryParse(x, ReminderCreatingTool.FunctionName))
     {
-        Helpers = ["get_current_date_time", "get_date_info", "add_to_date"]
+        Helpers = ["get_current_date_time", "get_date_info", "add_to_date"],
+        AllowsQuestion = false
     };
 
     /// <summary>Om en funktion gør opgaven færdig: Function eller en af AlsoDone.</summary>

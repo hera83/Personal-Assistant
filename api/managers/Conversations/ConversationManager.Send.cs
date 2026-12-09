@@ -9,6 +9,7 @@ using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
 using api.Tools.PeopleReading;
 using api.Tools.Remembering;
+using api.Tools.ReminderCreating;
 using api.Tools;
 
 namespace api.Managers.Conversations;
@@ -142,8 +143,16 @@ public partial class ConversationManager
         // Step 93: »husk mig på …«, »mind mig om …« og »påmind mig …« er en rigtig påmindelse (create_reminder) med notifikation og push, aldrig hukommelsen.
         // remember er ikke med i det svar, så den lille model ikke kan vælge den: den var med i kernen af funktionerne og passede på ordet »husk«.
         // Før personregistret, så »husk mig på at ringe til Sofie kl. 15« er en påmindelse og ikke en oplysning om Sofie.
-        var reminderTask = writeTask is null && !projectRequest.IsRequest
-            ? ReminderTask.For(taskText, available.Select(x => x.Function.Name).ToList())
+        // Step 94: har beskeden og samtalen ikke et tidspunkt, er svaret det faste spørgsmål ReminderTask.TimeQuestion uden et kald til modellen, og
+        // svaret på det (»i morgen kl. 17«) bliver sammen med den oprindelige besked opgaven (målingen: modellen skrev »oprettet« uden et kald).
+        var availableNames = available.Select(x => x.Function.Name).ToList();
+        var reminderTimeQuestion = writeTask is null && !projectRequest.IsRequest && availableNames.Contains(ReminderCreatingTool.FunctionName) &&
+                                   ReminderTask.NeedsTime(taskText, [..PreviousUserTexts(history, taskMessageId, 2), PreviousAssistantText(history, taskMessageId)])
+            ? ReminderTask.TimeQuestion
+            : null;
+        var reminderText = ReminderTask.AnswerTo(PreviousAssistantText(history, taskMessageId), PreviousUserText(history, taskMessageId), taskText) ?? taskText;
+        var reminderTask = writeTask is null && !projectRequest.IsRequest && reminderTimeQuestion is null
+            ? ReminderTask.For(reminderText, availableNames)
             : null;
         if (reminderTask is not null)
         {
@@ -253,7 +262,8 @@ public partial class ConversationManager
         var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id)
         {
             ProjectId = project.Id,
-            SelectedDefinitions = tools.Selected ? tools.Definitions : null
+            SelectedDefinitions = tools.Selected ? tools.Definitions : null,
+            ReminderRequest = reminderTask is not null ? reminderText : null
         };
         try
         {
@@ -261,7 +271,9 @@ public partial class ConversationManager
             // En besked om et projekt springer vurderingen over (step 68): koden ved allerede, hvad der skal ske.
             var plan = projectRequest.IsRequest
                 ? new AgentPlan(projectRequest.Reply is null ? AgentRoute.Work : AgentRoute.Ask, projectRequest.Reply ?? string.Empty, ExpectsCall: false)
-                : await PlanAsync(run, taskText, history, taskMessageId, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
+                : reminderTimeQuestion is not null
+                    ? new AgentPlan(AgentRoute.Ask, reminderTimeQuestion, ExpectsCall: false)
+                    : await PlanAsync(run, taskText, history, taskMessageId, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
