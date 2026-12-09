@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 
 namespace api.Tools;
@@ -9,6 +10,18 @@ namespace api.Tools;
 /// </summary>
 public sealed record ToolContext(Guid UserId, Guid ConversationId, bool HasExternalContent, Guid? MeetingId = null)
 {
+    /// <summary>
+    /// Det, værktøjet vil have vist i chatten ud over svaret til modellen (step 95: et diagram, JSON med en <c>type</c>). Værktøjet sætter det, og
+    /// samtalen gemmer det på kaldet og sender det med resultatet, så brugeren ser det. Modellen får det aldrig at se, så det fylder intet i prompten.
+    /// </summary>
+    public JsonElement? Display { get; set; }
+
+    /// <summary>
+    /// Giver hele resultatet af det seneste kald af en funktion i det samme svar, eller null, når den ikke er kaldt, eller kaldet fejlede (step 95).
+    /// Så et værktøj kan bruge tallene fra et andet kald uden, at modellen skriver dem af: modellen ser kun et afkortet resultat (step 83).
+    /// </summary>
+    public Func<string, string?>? EarlierResult { get; init; }
+
     public static ToolContext From(AIFunctionArguments arguments) =>
         arguments.Context is not null && arguments.Context.TryGetValue(typeof(ToolContext), out var value) && value is ToolContext context
             ? context

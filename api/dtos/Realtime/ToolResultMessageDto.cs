@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace api.Dtos.Realtime;
 
 /// <summary>Kaldet er færdigt, afvist eller fejlet.</summary>
@@ -18,4 +21,11 @@ public class ToolResultMessageDto
     public bool? Approved { get; set; }
 
     public int DurationMs { get; set; }
+
+    /// <summary>
+    /// Det, brugeren skal se i chatten ud over kaldet, fx et diagram (step 95): JSON med en <c>type</c> (<c>chart</c>). Kun med, når værktøjet har noget at
+    /// vise. Protokollen er den samme (version 10): klienter, der ikke kender feltet, ser bare et vellykket kald.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Display { get; set; }
 }

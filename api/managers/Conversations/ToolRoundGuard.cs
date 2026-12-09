@@ -166,6 +166,34 @@ public static class ToolRoundGuard
     public static bool ClaimsReminder(string roundText) =>
         SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && ReminderClaim.IsMatch(x));
 
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om et diagram, og svaret ikke har kaldt show_chart (step 95). Tallene tages fra det forrige svar med from, x og y,
+    /// fordi modellen kun ser en afkortet liste (step 83) og ikke kan skrive hundredvis af tal af.
+    /// </summary>
+    public const string ChartTaskMessage =
+        "Fortsæt: brugeren har bedt om et diagram. Har du ikke tallene endnu, så hent dem med funktionerne først. Kald så show_chart nu med et rigtigt " +
+        "kald og ikke som tekst: tag tallene fra det forrige svar med from (funktionens navn), x (feltet med tiden) og y (feltet med værdien) i stedet " +
+        "for at skrive dem af. Sig først, at der er et diagram, når funktionen har svaret, og læs ikke tallene op.";
+
+    // Step 95: »Her er diagrammet«, »diagrammet vises nu«, »jeg har lavet et diagram«, »jeg viser et søjlediagram« uden et kald af show_chart.
+    // Selve ordet, også i sammensætninger som »søjlediagram« og »linjediagrammet« (»graf« alene, så »fotograf« ikke rammes).
+    private const string ChartNoun = @"(?:(?:søjle|punkt|linje|linie|cirkel|stolpe|areal|spredning)s?)?(?:diagram|graf|kurve|plot|chart)\w*";
+
+    private static readonly Regex ChartClaim = new(
+        @"\b(?:her\s+er|nedenfor\s+er|ovenfor\s+er)\s+(?:et\s+|en\s+|dit\s+|din\s+|det\s+|den\s+)?(?:[\p{L}-]+\s+)?" + ChartNoun +
+        @"|\b" + ChartNoun + @"\s+(?:er|bliver|blev)\s+(?:nu\s+)?(?:vist|lavet|oprettet|tegnet|klar)\b" +
+        @"|\b" + ChartNoun + @"\s+vises\b" +
+        @"|\bjeg\s+(?:har\s+(?:nu\s+|lige\s+)?(?:lavet|tegnet|vist|oprettet)|viser|laver|tegner)\s+(?:dig\s+)?(?:et\s+|en\s+|dit\s+|din\s+|det\s+|den\s+)?(?:[\p{L}-]+\s+)?" + ChartNoun,
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Om teksten siger, at et diagram er vist eller vises nu (»her er diagrammet«, »jeg har lavet et diagram«), sætning for sætning og ikke i et
+    /// spørgsmål (»Skal jeg lave et diagram?«). Samtalen bruger det kun, når brugeren har bedt om et diagram, og show_chart ikke er kaldt i svaret, så
+    /// det er en påstand, der ikke passer (step 95).
+    /// </summary>
+    public static bool ClaimsChart(string roundText) =>
+        SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && ChartClaim.IsMatch(x));
+
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
         "Skriv nu det endelige svar til brugeren kort ud fra resultaterne ovenfor. Kald ingen funktioner.";

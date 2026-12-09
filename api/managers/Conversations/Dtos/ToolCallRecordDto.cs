@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using api.Tools;
 
 namespace api.Managers.Conversations.Dtos;
@@ -36,4 +37,11 @@ public class ToolCallRecordDto
     public string? Error { get; set; }
 
     public int DurationMs { get; set; }
+
+    /// <summary>
+    /// Det, værktøjet vil have vist i chatten, fx et diagram (step 95: JSON med en <c>type</c>). Modellen ser det ikke, og det gemmes på svaret, så
+    /// historikken viser det igen.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Display { get; set; }
 }

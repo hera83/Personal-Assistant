@@ -37,6 +37,25 @@ public partial class ConversationManager
         public List<AvailableTool> Tools { get; } = tools;
         public Func<ToolConfirmationDto, CancellationToken, Task<bool>>? ConfirmAsync { get; } = confirmAsync;
         public ToolSettings Settings { get; } = settings;
+
+        /// <summary>Så mange fulde resultater svaret husker (step 95). De ældste glemmes først.</summary>
+        private const int MaxRememberedResults = 8;
+
+        private readonly List<(string Function, string Result)> _results = [];
+
+        /// <summary>Husker hele resultatet af et kald, der lykkedes, så et værktøj kan bruge det (ToolContext.EarlierResult).</summary>
+        public void Remember(string function, string result)
+        {
+            _results.Add((function, result));
+            if (_results.Count > MaxRememberedResults)
+            {
+                _results.RemoveAt(0);
+            }
+        }
+
+        /// <summary>Det seneste hele resultat af funktionen i dette svar, eller null.</summary>
+        public string? LastResult(string function) =>
+            _results.LastOrDefault(x => string.Equals(x.Function, function, StringComparison.OrdinalIgnoreCase)).Result;
     }
 
     /// <summary>
@@ -130,15 +149,20 @@ public partial class ConversationManager
         try
         {
             var arguments = ToArguments(toolCall.Arguments);
-            arguments.Context = new Dictionary<object, object?>
+            var context = new ToolContext(state.UserId, state.ConversationId, state.HasExternalContent, state.MeetingId)
             {
-                [typeof(ToolContext)] = new ToolContext(state.UserId, state.ConversationId, state.HasExternalContent, state.MeetingId)
+                EarlierResult = state.LastResult
             };
+            arguments.Context = new Dictionary<object, object?> { [typeof(ToolContext)] = context };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(state.Settings.Timeout);
             var result = ToJson(await available.Function.InvokeAsync(arguments, timeout.Token));
             record.Ok = true;
             record.Result = Truncate(result, DisplayResultChars);
+
+            // Step 95: det, værktøjet vil have vist i chatten (et diagram), gemmes på kaldet og følger med resultatet. Modellen ser kun resultatet.
+            record.Display = context.Display;
+            state.Remember(record.Name, result);
             if (tool.ReturnsExternalContent && !state.HasExternalContent)
             {
                 state.HasExternalContent = true;

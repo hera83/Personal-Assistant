@@ -8,6 +8,7 @@ using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.ModelRoles.Dtos;
 using api.Tools;
+using api.Tools.Chart;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
@@ -134,6 +135,12 @@ public partial class ConversationManager
         /// (WriteTask.ForClaim, step 71). Kun i en samtale i et projekt, når beskeden ikke allerede er en opgave, et spørgsmål eller en oplæsning.
         /// </summary>
         public bool WritesClaims { get; set; }
+
+        /// <summary>Om brugeren har bedt om et diagram (ChartRequest, step 95): så skubbes svaret, hvis tallene er hentet, og diagrammet ikke er vist.</summary>
+        public bool ChartRequested { get; set; }
+
+        /// <summary>Om svaret har kaldt show_chart (også et kald, der fejlede, så modellen selv retter det).</summary>
+        public bool HasChart => Records.Any(x => x.Name == ChartTool.FunctionName);
 
         /// <summary>Om svaret har kaldt read_document_aloud (også et kald, der fejlede, eller som spurgte brugeren).</summary>
         public bool HasReadAloud => Records.Any(x => x.Name == DocumentReadingAloudTool.FunctionName);
@@ -468,12 +475,21 @@ public partial class ConversationManager
 
                     if (run.SavesDocument && !run.HasSaved && ToolRoundGuard.ClaimsSaved(text) ||
                         run.ReadsAloud && !run.HasReadAloud && ToolRoundGuard.ClaimsReadingAloud(text) ||
-                        run.WriteTaskPending && WriteTask.ClaimsDone(text))
+                        run.WriteTaskPending && WriteTask.ClaimsDone(text) ||
+                        run.ChartRequested && !run.HasChart && ToolRoundGuard.ClaimsChart(text))
                     {
                         // I en opgave om at gemme er »… er gemt« uden et kald af create_file eller edit_file en påstand, der ikke passer, og i en
-                        // oplæsningsopgave »oplæsningen er startet« uden et kald af read_document_aloud (step 65).
+                        // oplæsningsopgave »oplæsningen er startet« uden et kald af read_document_aloud (step 65). Det samme er »her er diagrammet« uden et
+                        // kald af show_chart, når brugeren har bedt om et diagram (step 95).
                         reason = ToolRoundGuard.Reason.ClaimsDone;
                         nudge = run.ExpectedCallNudge;
+                    }
+                    else if (reason is null && run.ChartRequested && !run.HasChart && run.Records.Any(x => x.Ok) && !text.TrimEnd().EndsWith('?'))
+                    {
+                        // Step 95: brugeren bad om et diagram, tallene er hentet, men modellen svarer uden at vise det (fx med tallene som tekst). Et
+                        // spørgsmål til brugeren (fx om formen) får lov at stå.
+                        reason = ToolRoundGuard.Reason.ExpectedCall;
+                        nudge = ToolRoundGuard.ChartTaskMessage;
                     }
                     else if (reason is null && run.ExpectsCall && run.Records.Count == 0 && ToolRoundGuard.NeedsCall(text))
                     {

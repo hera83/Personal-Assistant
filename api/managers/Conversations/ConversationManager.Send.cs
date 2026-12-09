@@ -7,6 +7,7 @@ using api.Infrastructure.AiAdapters;
 using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
+using api.Tools.Chart;
 using api.Tools.PeopleReading;
 using api.Tools.Remembering;
 using api.Tools.ReminderCreating;
@@ -176,6 +177,15 @@ public partial class ConversationManager
             : await DocumentTaskContextAsync(userId, taskText, ReadAloudAnswerTo(history, taskMessageId, taskText), available,
                 selection.ContextLength, project.Id is not null, cancellationToken);
 
+        // Step 95: »vis det som et diagram« og »lav en graf over …«. Vis diagram kommer med blandt funktionerne, også med et lille kontekstvindue, og
+        // skubbet siger, at tallene skal hentes og vises (ikke skrives i teksten). Vurderingen beholdes, så et manglende tidsrum stadig giver et spørgsmål.
+        var chartRequest = writeTask is null && !projectRequest.IsRequest && !personRequest.IsRequest && reminderTask is null && !documentTask.IsTask &&
+                           availableNames.Contains(ChartTool.FunctionName) && ChartRequest.Asks(taskText);
+        if (chartRequest)
+        {
+            logger.LogInformation("The message asks for a chart, so the model gets {Function} and the nudge for it", ChartTool.FunctionName);
+        }
+
         // Afsnit fra dokumenterne hentes kun, når brugeren henviser til dokumenter eller filer i beskeden (step 43) eller nævner et dokument ved navn
         // (step 64), så assistenten ikke blander dem ind i svar, der ikke handler om dem. Ikke ved en oplæsning: afsnittene hjælper ikke med at starte
         // den, og små modeller læste udsnittet i svaret i stedet. Vedhæftede filer er altid med.
@@ -210,7 +220,7 @@ public partial class ConversationManager
                 conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
                 spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory, findFunctions: find),
             ConversationPromptBuilder.WithContext(context, taskText),
-            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null), CalledFunctions(history), taskText,
+            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null, chartRequest), CalledFunctions(history), taskText,
                 string.Join("\n", taskText, peopleContext, project.Text, memory)));
         var systemPrompt = tools.SystemPrompt;
 
@@ -301,7 +311,8 @@ public partial class ConversationManager
                 }
                 else
                 {
-                    run.ExpectedCallNudge = documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
+                    run.ExpectedCallNudge = chartRequest ? ToolRoundGuard.ChartTaskMessage : documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
+                    run.ChartRequested = chartRequest;
                     run.ReadsAloud = documentTask.ReadAloud;
                     run.ReadAloudPath = documentTask.ReadAloudPath;
                     run.NamesDocument = documentTask.MentionsDocuments;

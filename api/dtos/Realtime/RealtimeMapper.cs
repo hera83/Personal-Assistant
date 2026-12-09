@@ -89,7 +89,8 @@ public static class RealtimeMapper
             Result = conversationEvent.ToolCall.Result,
             Error = conversationEvent.ToolCall.Error,
             Approved = conversationEvent.ToolCall.Approved,
-            DurationMs = conversationEvent.ToolCall.DurationMs
+            DurationMs = conversationEvent.ToolCall.DurationMs,
+            Display = conversationEvent.ToolCall.Display
         },
         ConversationEventKind.Done => ToAssistantDoneMessageDto(conversationEvent.AssistantMessageId, conversationEvent.Status ?? ConversationMessageStatus.Complete,
             conversationEvent.PromptTokens, conversationEvent.CompletionTokens, conversationEvent.DurationMs),

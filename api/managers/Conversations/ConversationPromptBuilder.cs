@@ -56,7 +56,9 @@ public static class ConversationPromptBuilder
     /// </summary>
     public const string SpokenInstructions =
         "Brugeren taler med dig, og dit svar bliver læst op. Begynd med en kort sætning på højst ti ord, der svarer direkte. " +
-        "Svar kort og i hele sætninger, som i en samtale. Brug ikke tabeller, kode, overskrifter, lange lister eller links.";
+        "Svar kort og i hele sætninger, som i en samtale. Brug ikke tabeller, kode, overskrifter, lange lister eller links. " +
+        // Step 95: et diagram står på skærmen og læses ikke op.
+        "Har du vist et diagram, så sig kun, at der er et diagram, og læs ikke tallene op.";
 
     /// <summary>
     /// Systembeskeden: navnet, Soul, værktøjerne (deres navne, som brugeren ser dem), det, assistenten endnu ikke kan, og med spoken
@@ -135,6 +137,10 @@ public static class ConversationPromptBuilder
                 (tools.Contains(RememberTool.Title) ? $", og gem den aldrig med {RememberTool.Title}. " : ". ") +
                 $"Du kan kun oprette en påmindelse ved at kalde {ReminderCreatingTool.Title}, så sig først, at den er oprettet, når den har svaret.");
         }
+
+        // Step 95: ingen regel om diagrammer her. Systembeskeden tager plads fra funktionerne ved et lille kontekstvindue (ToolLoopTests ved 8192),
+        // så skubbet (ToolRoundGuard.ChartTaskMessage), funktionens beskrivelse og dens svar (ShownChartDto.Message) siger, at modellen kun
+        // skal sige, at der er et diagram, og ikke læse tallene op.
 
         // Step 43: dokumenterne bruges kun, når brugeren henviser til dem. Ellers blander en lille model dem ind i svar, der ikke handler om dem.
         if (tools.Contains(DocumentReadingTool.Title))

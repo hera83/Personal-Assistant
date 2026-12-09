@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace api.Dtos.Conversations;
 
@@ -22,4 +23,8 @@ public class ConversationToolCallItemDto
     public string? Error { get; set; }
     public bool? Approved { get; set; }
     public int DurationMs { get; set; }
+
+    /// <summary>Det, kaldet viste i chatten ud over resultatet, fx et diagram (step 95: JSON med en <c>type</c>), eller null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Display { get; set; }
 }
