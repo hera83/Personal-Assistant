@@ -57,8 +57,8 @@ public static class ConversationPromptBuilder
     public const string SpokenInstructions =
         "Brugeren taler med dig, og dit svar bliver læst op. Begynd med en kort sætning på højst ti ord, der svarer direkte. " +
         "Svar kort og i hele sætninger, som i en samtale. Brug ikke tabeller, kode, overskrifter, lange lister eller links. " +
-        // Step 95: et diagram står på skærmen og læses ikke op.
-        "Har du vist et diagram, så sig kun, at der er et diagram, og læs ikke tallene op.";
+        // Step 95 og 98: et diagram (tal eller en proces) står på skærmen og læses ikke op.
+        "Har du vist et diagram, så sig kun, at der er et diagram, og læs ikke tallene op og ikke trinene i en proces.";
 
     /// <summary>
     /// Systembeskeden: navnet, Soul, værktøjerne (deres navne, som brugeren ser dem), det, assistenten endnu ikke kan, og med spoken

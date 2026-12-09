@@ -8,6 +8,7 @@ using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Repositories.Conversations.Dtos;
 using api.Tools.Chart;
+using api.Tools.Diagram;
 using api.Tools.PeopleReading;
 using api.Tools.Remembering;
 using api.Tools.ReminderCreating;
@@ -147,12 +148,16 @@ public partial class ConversationManager
         // Step 94: har beskeden og samtalen ikke et tidspunkt, er svaret det faste spørgsmål ReminderTask.TimeQuestion uden et kald til modellen, og
         // svaret på det (»i morgen kl. 17«) bliver sammen med den oprindelige besked opgaven (målingen: modellen skrev »oprettet« uden et kald).
         var availableNames = available.Select(x => x.Function.Name).ToList();
-        var reminderTimeQuestion = writeTask is null && !projectRequest.IsRequest && availableNames.Contains(ReminderCreatingTool.FunctionName) &&
+
+        // Step 98: »tegn processen for at oprette en påmindelse som et flowdiagram« er en bøn om et procesdiagram og ikke om en påmindelse, så den går før
+        // påmindelserne og personregistret (som ellers sagde »Hvornår skal jeg minde dig om det?«).
+        var diagramAsked = writeTask is null && !projectRequest.IsRequest && availableNames.Contains(DiagramTool.FunctionName) && DiagramRequest.Asks(taskText);
+        var reminderTimeQuestion = writeTask is null && !projectRequest.IsRequest && !diagramAsked && availableNames.Contains(ReminderCreatingTool.FunctionName) &&
                                    ReminderTask.NeedsTime(taskText, [..PreviousUserTexts(history, taskMessageId, 2), PreviousAssistantText(history, taskMessageId)])
             ? ReminderTask.TimeQuestion
             : null;
         var reminderText = ReminderTask.AnswerTo(PreviousAssistantText(history, taskMessageId), PreviousUserText(history, taskMessageId), taskText) ?? taskText;
-        var reminderTask = writeTask is null && !projectRequest.IsRequest && reminderTimeQuestion is null
+        var reminderTask = writeTask is null && !projectRequest.IsRequest && !diagramAsked && reminderTimeQuestion is null
             ? ReminderTask.For(reminderText, availableNames)
             : null;
         if (reminderTask is not null)
@@ -165,7 +170,7 @@ public partial class ConversationManager
         // Step 79: beder beskeden om at gemme noget på en person (»gem at min datter går til håndbold«, »gem hendes id«), er det en skriveopgave og
         // aldrig en dokumentopgave, også når den nævner et dokument (»du skal ikke oprette et dokument, du skal gemme id'et på hendes
         // personregistrering«). Loggen 2026-12-08: »gem« sendte modellen til create_file.
-        var personRequest = writeTask is null && !projectRequest.IsRequest
+        var personRequest = writeTask is null && !projectRequest.IsRequest && !diagramAsked
             ? await PersonWriteTaskAsync(userId, taskText, PreviousUserText(history, taskMessageId), assistantSettings, available, cancellationToken)
             : (Task: null, IsRequest: false);
         writeTask ??= personRequest.Task;
@@ -179,7 +184,16 @@ public partial class ConversationManager
 
         // Step 95: »vis det som et diagram« og »lav en graf over …«. Vis diagram kommer med blandt funktionerne, også med et lille kontekstvindue, og
         // skubbet siger, at tallene skal hentes og vises (ikke skrives i teksten). Vurderingen beholdes, så et manglende tidsrum stadig giver et spørgsmål.
-        var chartRequest = writeTask is null && !projectRequest.IsRequest && !personRequest.IsRequest && reminderTask is null && !documentTask.IsTask &&
+        // Step 98: »tegn processen som et flowdiagram« er et procesdiagram og ikke tal. Det går før diagrammet over tal, og en bøn om begge dele (som næsten
+        // aldrig sker) får procesdiagrammet. En dokumentopgave (»tegn processen i projektbeskrivelsen som et flow«) er også en bøn om et diagram: modellen skal
+        // først læse dokumentet, og skubbet siger det.
+        var diagramRequest = diagramAsked && writeTask is null && !personRequest.IsRequest && reminderTask is null;
+        if (diagramRequest)
+        {
+            logger.LogInformation("The message asks for a process diagram, so the model gets {Function} and the nudge for it", DiagramTool.FunctionName);
+        }
+
+        var chartRequest = !diagramRequest && writeTask is null && !projectRequest.IsRequest && !personRequest.IsRequest && reminderTask is null && !documentTask.IsTask &&
                            availableNames.Contains(ChartTool.FunctionName) && ChartRequest.Asks(taskText);
         if (chartRequest)
         {
@@ -220,7 +234,7 @@ public partial class ConversationManager
                 conversation.Soul ?? assistantSettings.Soul, DateTimeOffset.Now, available.Select(x => x.Tool.DisplayName).Distinct().ToList(),
                 spoken: voice?.Speak == true, memory: assistantSettings.LearningAndMemory, findFunctions: find),
             ConversationPromptBuilder.WithContext(context, taskText),
-            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null, chartRequest), CalledFunctions(history), taskText,
+            new ToolSelection.Hints(TaskFunctions(writeTask, documentTask.IsTask, projectRequest.Call, project.Id is not null, chartRequest, diagramRequest), CalledFunctions(history), taskText,
                 string.Join("\n", taskText, peopleContext, project.Text, memory)));
         var systemPrompt = tools.SystemPrompt;
 
@@ -286,7 +300,7 @@ public partial class ConversationManager
                 ? new AgentPlan(projectRequest.Reply is null ? AgentRoute.Work : AgentRoute.Ask, projectRequest.Reply ?? string.Empty, ExpectsCall: false)
                 : reminderTimeQuestion is not null
                     ? new AgentPlan(AgentRoute.Ask, reminderTimeQuestion, ExpectsCall: false)
-                    : await PlanAsync(run, taskText, history, taskMessageId, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null, cancellationToken);
+                    : await PlanAsync(run, taskText, history, taskMessageId, AgentSettings.From(configuration), documentTask.IsTask || writeTask is not null || diagramRequest, cancellationToken);
             if (plan.Route == AgentRoute.Ask)
             {
                 // Et opklarende spørgsmål (eller et fast svar på en afslutning) er hele svaret: intet modelkald og ingen værktøjer, og næste besked fra
@@ -314,8 +328,11 @@ public partial class ConversationManager
                 }
                 else
                 {
-                    run.ExpectedCallNudge = chartRequest ? ToolRoundGuard.ChartTaskMessage : documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
+                    run.ExpectedCallNudge = diagramRequest ? ToolRoundGuard.DiagramTaskMessage
+                        : chartRequest ? ToolRoundGuard.ChartTaskMessage
+                        : documentTask.Nudge ?? ToolRoundGuard.ExpectedCallMessage;
                     run.ChartRequested = chartRequest;
+                    run.DiagramRequested = diagramRequest;
                     run.ReadsAloud = documentTask.ReadAloud;
                     run.ReadAloudPath = documentTask.ReadAloudPath;
                     run.NamesDocument = documentTask.MentionsDocuments;

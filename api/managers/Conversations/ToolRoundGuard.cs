@@ -194,6 +194,35 @@ public static class ToolRoundGuard
     public static bool ClaimsChart(string roundText) =>
         SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && ChartClaim.IsMatch(x));
 
+    /// <summary>
+    /// Skubbet, når brugeren har bedt om et procesdiagram, og svaret ikke har kaldt show_diagram (step 98). Koden skrives i kaldet og ikke som tekst i svaret,
+    /// og flere diagrammer er flere kald.
+    /// </summary>
+    public const string DiagramTaskMessage =
+        "Fortsæt: brugeren har bedt om et procesdiagram, og det vises kun, når du kalder show_diagram. Kald show_diagram nu med et rigtigt kald og ikke som " +
+        "tekst: skriv Mermaid-koden i code (første linje er slagsen, fx flowchart TD, så én node eller pil på hver linje og alle tekster i dobbelte " +
+        "anførselstegn) og en kort title. Skriv aldrig koden som tekst i svaret. Mangler du det, diagrammet skal vise (fx trinene i et dokument), så hent det " +
+        "med funktionerne først. Skal der vises flere processer, så kald show_diagram én gang til hver. Sig først, at der er et diagram, når funktionen har " +
+        "svaret, og læs hverken koden eller trinene op.";
+
+    // Step 98: »Her er flowdiagrammet«, »diagrammet vises nu«, »jeg har tegnet processen som et diagram« uden et kald af show_diagram.
+    private const string DiagramNoun = @"\p{L}*(?:diagram|flowchart|flow|mermaid)\w*";
+
+    private static readonly Regex DiagramClaim = new(
+        @"\b(?:her\s+er|nedenfor\s+er|ovenfor\s+er)\s+(?:et\s+|en\s+|dit\s+|din\s+|det\s+|den\s+)?(?:[\p{L}-]+\s+)?" + DiagramNoun +
+        @"|\b" + DiagramNoun + @"\s+(?:er|bliver|blev)\s+(?:nu\s+)?(?:vist|lavet|oprettet|tegnet|klar)\b" +
+        @"|\b" + DiagramNoun + @"\s+vises\b" +
+        @"|\bjeg\s+(?:har\s+(?:nu\s+|lige\s+)?(?:lavet|tegnet|vist|oprettet|skitseret)|viser|laver|tegner)\s+(?:dig\s+)?(?:[\p{L}-]+\s+){0,4}" + DiagramNoun,
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Om teksten siger, at et procesdiagram er vist eller vises nu (»her er flowdiagrammet«, »jeg har tegnet processen som et diagram«), sætning for
+    /// sætning og ikke i et spørgsmål (»Skal jeg lave et diagram?«). Samtalen bruger det kun, når brugeren har bedt om et procesdiagram, og show_diagram
+    /// ikke er kaldt i svaret, så det er en påstand, der ikke passer (step 98).
+    /// </summary>
+    public static bool ClaimsDiagram(string roundText) =>
+        SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && DiagramClaim.IsMatch(x));
+
     private static readonly Regex DecimalNumber = new(@"\d+[.,]\d+", RegexOptions.Compiled);
 
     /// <summary>Så mange decimaltal kan en tekst have, og stadig være et spørgsmål til brugeren og ikke tallene som tekst.</summary>

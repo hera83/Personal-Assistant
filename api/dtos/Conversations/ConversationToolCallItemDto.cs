@@ -24,7 +24,7 @@ public class ConversationToolCallItemDto
     public bool? Approved { get; set; }
     public int DurationMs { get; set; }
 
-    /// <summary>Det, kaldet viste i chatten ud over resultatet, fx et diagram (step 95: JSON med en <c>type</c>), eller null.</summary>
+    /// <summary>Det, kaldet viste i chatten ud over resultatet, fx et diagram (step 95 og 98: JSON med en <c>type</c>, <c>chart</c> eller <c>diagram</c>), eller null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? Display { get; set; }
 }

@@ -9,6 +9,7 @@ using api.Managers.Conversations.Dtos;
 using api.Repositories.ModelRoles.Dtos;
 using api.Tools;
 using api.Tools.Chart;
+using api.Tools.Diagram;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
@@ -141,6 +142,12 @@ public partial class ConversationManager
 
         /// <summary>Om svaret har vist et diagram. Et kald, der fejlede (fx fordi modellen kaldte show_chart i samme runde som funktionen, der skulle give tallene), tæller ikke med: målingen i step 97 viste, at modellen så påstod, at diagrammet var vist.</summary>
         public bool HasChart => Records.Any(x => x.Name == ChartTool.FunctionName && x.Ok);
+
+        /// <summary>Om brugeren har bedt om et procesdiagram (DiagramRequest, step 98): så skubbes svaret, hvis det ikke har kaldt show_diagram, og koden i teksten bliver et kald.</summary>
+        public bool DiagramRequested { get; set; }
+
+        /// <summary>Om svaret har vist et procesdiagram. Et kald, der fejlede (koden kunne ikke bruges), tæller ikke med, så modellen får skubbet og udvejen.</summary>
+        public bool HasDiagram => Records.Any(x => x.Name == DiagramTool.FunctionName && x.Ok);
 
         /// <summary>Om svaret har kaldt read_document_aloud (også et kald, der fejlede, eller som spurgte brugeren).</summary>
         public bool HasReadAloud => Records.Any(x => x.Name == DocumentReadingAloudTool.FunctionName);
@@ -386,6 +393,18 @@ public partial class ConversationManager
                     requested.Add(textCall);
                     roundText.Clear();
                 }
+                else if (run.DiagramRequested && !run.HasDiagram && offered.Any(x => x.Function == DiagramTool.FunctionName))
+                {
+                    // Step 98: modellen skrev Mermaid-koden som tekst (en kodeblok) i stedet for at kalde show_diagram. Koden bliver kaldet, så diagrammet
+                    // vises, og teksten rundt om vises ikke. Højst DiagramDraft.MaxFromText kodeblokke, og værktøjet tjekker koden.
+                    var codeCalls = DiagramDraft.FromText(roundContent, DiagramTool.FunctionName);
+                    if (codeCalls.Count > 0)
+                    {
+                        logger.LogInformation("The model wrote {Count} diagram(s) as text, so they are shown with {Function}", codeCalls.Count, DiagramTool.FunctionName);
+                        requested.AddRange(codeCalls);
+                        roundText.Clear();
+                    }
+                }
             }
 
             // Den sidste udvej i en opgave om at gemme eller læse op (step 65, DocumentDraft og ReadAloudDraft): skubbene er brugt, og funktionen er ikke
@@ -396,10 +415,27 @@ public partial class ConversationManager
             // var et diagram, gjorde det igen efter det andet skub også, så det andet kald er spildt.
             var chartDraftDue = run.ChartRequested && !run.HasChart && nudges >= 1 && offered.Any(x => x.Function == ChartTool.FunctionName) &&
                                 run.Records.Any(x => x.Ok && x.Name != ChartTool.FunctionName) && !ToolRoundGuard.IsQuestionToUser(roundText.ToString());
+            //
+            // Step 98: det samme i en opgave om et procesdiagram, men uden at der skal være hentet noget først, for processen kan stå i samtalen. Skal
+            // modellen først læse et dokument, og har den ikke gjort det, går opslagets udvej først.
+            var diagramDraftDue = run.DiagramRequested && !run.HasDiagram && nudges >= 1 && offered.Any(x => x.Function == DiagramTool.FunctionName) &&
+                                  !(run.ReadsDocument && run.Records.Count == 0) && !ToolRoundGuard.IsQuestionToUser(roundText.ToString());
             if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0 && !run.DraftRequested &&
-                (nudges >= settings.MaxNudgesPerAnswer || chartDraftDue))
+                (nudges >= settings.MaxNudgesPerAnswer || chartDraftDue || diagramDraftDue))
             {
-                if (chartDraftDue)
+                if (diagramDraftDue)
+                {
+                    run.DraftRequested = true;
+                    var diagram = await WriteDiagramCallAsync(run, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not show the process diagram after the nudge, so it wrote the code as JSON: {Outcome}",
+                        diagram is null ? "nothing readable, so no diagram is shown" : "show_diagram is called");
+                    if (diagram is not null)
+                    {
+                        requested.Add(diagram);
+                        roundText.Clear();
+                    }
+                }
+                else if (chartDraftDue)
                 {
                     run.DraftRequested = true;
                     var chart = await WriteChartCallAsync(run, roundText.ToString(), definitions, cancellationToken);
@@ -494,13 +530,25 @@ public partial class ConversationManager
                     if (run.SavesDocument && !run.HasSaved && ToolRoundGuard.ClaimsSaved(text) ||
                         run.ReadsAloud && !run.HasReadAloud && ToolRoundGuard.ClaimsReadingAloud(text) ||
                         run.WriteTaskPending && WriteTask.ClaimsDone(text) ||
-                        run.ChartRequested && !run.HasChart && ToolRoundGuard.ClaimsChart(text))
+                        run.ChartRequested && !run.HasChart && ToolRoundGuard.ClaimsChart(text) ||
+                        run.DiagramRequested && !run.HasDiagram && ToolRoundGuard.ClaimsDiagram(text))
                     {
                         // I en opgave om at gemme er »… er gemt« uden et kald af create_file eller edit_file en påstand, der ikke passer, og i en
                         // oplæsningsopgave »oplæsningen er startet« uden et kald af read_document_aloud (step 65). Det samme er »her er diagrammet« uden et
                         // kald af show_chart, når brugeren har bedt om et diagram (step 95).
                         reason = ToolRoundGuard.Reason.ClaimsDone;
                         nudge = run.ExpectedCallNudge;
+                    }
+                    else if (reason is null && run.DiagramRequested && !run.HasDiagram && !string.IsNullOrWhiteSpace(text) && !ToolRoundGuard.IsQuestionToUser(text))
+                    {
+                        // Step 98: brugeren bad om et procesdiagram, og modellen svarer med tekst uden at vise det (en forklaring af trinene). Et spørgsmål til
+                        // brugeren (fx hvilken proces der menes) får lov at stå.
+                        reason = ToolRoundGuard.Reason.ExpectedCall;
+                        nudge = ToolRoundGuard.DiagramTaskMessage;
+                    }
+                    else if (reason is null && run.DiagramRequested && !run.HasDiagram && ToolRoundGuard.IsQuestionToUser(text))
+                    {
+                        // Step 98: et spørgsmål til brugeren (fx hvilken proces der menes) får lov at stå, også selv om vurderingen er sprunget over.
                     }
                     else if (reason is null && run.ChartRequested && !run.HasChart && run.Records.Any(x => x.Ok) && !ToolRoundGuard.IsQuestionToUser(text))
                     {

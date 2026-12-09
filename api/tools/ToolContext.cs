@@ -11,7 +11,7 @@ namespace api.Tools;
 public sealed record ToolContext(Guid UserId, Guid ConversationId, bool HasExternalContent, Guid? MeetingId = null)
 {
     /// <summary>
-    /// Det, værktøjet vil have vist i chatten ud over svaret til modellen (step 95: et diagram, JSON med en <c>type</c>). Værktøjet sætter det, og
+    /// Det, værktøjet vil have vist i chatten ud over svaret til modellen (step 95 og 98: et diagram, JSON med en <c>type</c>). Værktøjet sætter det, og
     /// samtalen gemmer det på kaldet og sender det med resultatet, så brugeren ser det. Modellen får det aldrig at se, så det fylder intet i prompten.
     /// </summary>
     public JsonElement? Display { get; set; }

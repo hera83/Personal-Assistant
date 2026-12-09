@@ -7,6 +7,7 @@ using api.Repositories.Conversations.Dtos;
 using api.Repositories.ModelRoles.Dtos;
 using api.Tools;
 using api.Tools.Chart;
+using api.Tools.Diagram;
 
 namespace api.Managers.Conversations;
 
@@ -71,7 +72,7 @@ public partial class ConversationManager
     /// Opgavens funktioner: skriveopgavens (step 71 og 79), dokumentopgavernes (step 64), projektets i en samtale i et projekt og det kald, samtalen
     /// selv laver, når brugeren beder om et projekt (step 68).
     /// </summary>
-    private static List<string> TaskFunctions(WriteTask? writeTask, bool documentTask, AiToolCallDto? projectCall, bool inProject, bool chart = false)
+    private static List<string> TaskFunctions(WriteTask? writeTask, bool documentTask, AiToolCallDto? projectCall, bool inProject, bool chart = false, bool diagram = false)
     {
         List<string> names = [];
         if (writeTask is not null)
@@ -100,6 +101,12 @@ public partial class ConversationManager
         if (chart)
         {
             names.Add(ChartTool.FunctionName);
+        }
+
+        // Step 98: en bøn om et procesdiagram. Indholdet kommer fra samtalen, et dokument eller en funktion, som de andre funktioner finder.
+        if (diagram)
+        {
+            names.Add(DiagramTool.FunctionName);
         }
 
         return names;

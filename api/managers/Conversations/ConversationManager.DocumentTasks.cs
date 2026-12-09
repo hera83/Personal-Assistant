@@ -9,6 +9,7 @@ using api.Managers.Conversations.Dtos;
 using api.Managers.Documents;
 using api.Repositories.Conversations.Dtos;
 using api.Tools.Chart;
+using api.Tools.Diagram;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
@@ -204,6 +205,14 @@ public partial class ConversationManager
             : DraftCallAsync(run, roundText, definitions, ChartDraft.PointsInstruction, ChartDraft.PointsSchema, ChartDraft.MaxTokens,
                 ChartTool.FunctionName, x => ChartDraft.TryParsePoints(x, ChartTool.FunctionName), cancellationToken);
     }
+
+    /// <summary>
+    /// Den sidste udvej i en opgave om et procesdiagram (step 98, DiagramDraft): modellen skriver titlen og Mermaid-koden i et skjult kald med et
+    /// JSON-skema, og samtalen kalder show_diagram med dem.
+    /// </summary>
+    private Task<AiToolCallDto?> WriteDiagramCallAsync(AnswerRun run, string roundText, List<AiToolDefinitionDto> definitions, CancellationToken cancellationToken) =>
+        DraftCallAsync(run, roundText, definitions, DiagramDraft.Instruction, DiagramDraft.Schema, DiagramDraft.MaxTokens,
+            DiagramTool.FunctionName, x => DiagramDraft.TryParse(x, DiagramTool.FunctionName), cancellationToken);
 
     private Task<AiToolCallDto?> WriteReadCallAsync(AnswerRun run, string roundText, List<AiToolDefinitionDto> definitions, CancellationToken cancellationToken) =>
         DraftCallAsync(run, roundText, definitions, DocumentDraft.ReadInstruction, DocumentDraft.PathSchema, ReadAloudDraft.MaxTokens,

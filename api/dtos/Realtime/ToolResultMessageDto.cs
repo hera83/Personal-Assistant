@@ -23,7 +23,7 @@ public class ToolResultMessageDto
     public int DurationMs { get; set; }
 
     /// <summary>
-    /// Det, brugeren skal se i chatten ud over kaldet, fx et diagram (step 95): JSON med en <c>type</c> (<c>chart</c>). Kun med, når værktøjet har noget at
+    /// Det, brugeren skal se i chatten ud over kaldet, fx et diagram (step 95): JSON med en <c>type</c> (<c>chart</c> for tal, <c>diagram</c> for et procesdiagram i Mermaid, step 98). Kun med, når værktøjet har noget at
     /// vise. Protokollen er den samme (version 10): klienter, der ikke kender feltet, ser bare et vellykket kald.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

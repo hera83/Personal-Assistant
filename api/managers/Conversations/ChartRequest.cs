@@ -17,10 +17,15 @@ public static class ChartRequest
         @"(?:(?:søjle|punkt|linje|linie|cirkel|kurve|stolpe|areal|spredning)s?diagram\w*|diagram(?:met|mer|merne)?|graf(?:en|er|erne)?|kurve(?:n|r|rne)?|" +
         @"plot(?:te|tet|ter)?|scatter\s?plot|(?:line|bar|dot|pie|scatter)\s+chart|chart(?:s|et)?)";
 
-    // Diagrammer, funktionen ikke kan tegne (rutediagrammer, UML, Mermaid): det er en tekst eller en tegning, ikke et diagram over tal.
+    // Diagrammer, funktionen ikke kan tegne (rutediagrammer, UML): det er en tekst eller en tegning, ikke et diagram over tal. Procesdiagrammer og Mermaid
+    // er funktionen Vis procesdiagram (DiagramRequest, step 98).
     private static readonly Regex OtherDiagrams = new(
-        @"\b(?:flow\s?|sekvens|klasse|arkitektur|netværks|rute|organisations|gantt|tidslinje|stamtræs?|ER-?)\s?-?diagram\w*|\bmermaid\b|\bplantuml\b|\buml\b|\bgenogram\w*",
+        @"\b(?:flow\s?|proces\s?|sekvens|sequence\s?|tilstands|state\s?|entitets|klasse|class\s?|arkitektur|netværks|rute|organisations|gantt|tidslinje|stamtræs?|ER-?)\s?-?diagram\w*|\bmermaid\b|\bplantuml\b|\buml\b|\bgenogram\w*|\bflow\s?chart\w*",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Mermaid er altid et procesdiagram og aldrig tal. Knappen Ret diagrammet i chatten (step 99) sender en besked med Mermaids fejltekst, som kan have ordet
+    // »diagrammet« i sig, og den må ikke også blive en bøn om et diagram over tal.
+    private static readonly Regex MermaidWord = new(@"\bmermaid\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex Chart = new($@"\b{ChartWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -78,6 +83,11 @@ public static class ChartRequest
     public static bool Asks(string? text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > MaxChars)
+        {
+            return false;
+        }
+
+        if (MermaidWord.IsMatch(text))
         {
             return false;
         }

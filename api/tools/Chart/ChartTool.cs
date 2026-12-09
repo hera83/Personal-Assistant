@@ -37,7 +37,8 @@ public class ChartTool(TimeProvider time) : ITool
     public IReadOnlyList<AIFunction> Functions => _functions ??=
     [
         AIFunctionFactory.Create(ShowChart, FunctionName,
-            "Shows a chart in the chat: line, scatter (points) or bar. Use it when the user asks for a diagram, graph, curve or chart. " +
+            "Shows a chart over numbers in the chat: line, scatter (points) or bar. Use it when the user asks for a diagram, graph, curve or chart of numbers. " +
+            "A flow, a process or another diagram that is not numbers is show_diagram. " +
             "This call is the only way to show a chart: a text that says there is a diagram shows nothing, so say that there is a diagram only after " +
             "this function has answered. It is only shown, never read aloud: then say that there is a diagram, and go on. " +
             "series is a list of {name, points: [[x, y], ...]}. x is a time like 2026-12-09T08:00 (Z or an offset is converted to Danish time), " +

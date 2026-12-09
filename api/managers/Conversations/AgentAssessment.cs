@@ -42,7 +42,7 @@ public static class AgentAssessment
         "- work: du skal bruge funktioner for at svare eller for at gøre det, brugeren beder om: dato, ugedag og dage til noget, regning og procenter, " +
         "kalender og aftaler, påmindelser (også »opret en påmindelse«), mails, dokumenter og mapper (også at finde et dokument ud fra navnet, at læse det " +
         "op og at gemme noget, du selv skriver), hukommelse og tidligere samtaler, personregistret (også at gemme, rette eller slå noget op om en " +
-        "person, fx »gem at min datter går til håndbold« og »gem hendes id«), diagrammer og grafer over tal (»vis det som et diagram«), nettet og links og " +
+        "person, fx »gem at min datter går til håndbold« og »gem hendes id«), diagrammer og grafer over tal (»vis det som et diagram«), procesdiagrammer (»tegn processen som et flow«), nettet og links og " +
         "alt fra de eksterne funktioner (fx smart home, sundhedsdata og regnskab). Du har ikke set kalenderen, mailen eller dataene, så du må aldrig gætte " +
         "dem og aldrig skrive, at noget er gjort. Fx »Hvad er klokken?«, »Opret en påmindelse i morgen kl. 9«, »Hvad talte vi om sidst?«, " +
         "»Hvad er 17 % af 2340?«. Svarer brugeren på dit eget spørgsmål, så fortsætter du opgaven: work. Beder brugeren om de samme data for en " +
