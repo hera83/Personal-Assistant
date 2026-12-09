@@ -408,12 +408,45 @@ public static class ChartBuilder
             throw new ToolException($"Resultatet af {function} har ingen liste med rækker. Skriv punkterne selv i points.");
         }
 
+        // Step 97: skrev modellen ikke x og y (en lille model glemmer dem), så er tiden feltet med et tidspunkt, og værdien det tal, der hedder noget
+        // som value. Kan felterne ikke findes, siger fejlen, hvad der står i rækkerne.
+        var guess = GuessFields(rows);
+        var guessed = string.IsNullOrWhiteSpace(xField) || string.IsNullOrWhiteSpace(yField);
+        xField = string.IsNullOrWhiteSpace(xField) ? guess.X : xField;
+        yField = string.IsNullOrWhiteSpace(yField) ? guess.Y : yField;
         if (string.IsNullOrWhiteSpace(xField) || string.IsNullOrWhiteSpace(yField))
         {
             throw new ToolException($"Skriv x og y: navnet på feltet med x-værdien og feltet med y-værdien i resultatet af {function}. " +
                                     $"Felterne er: {string.Join(", ", ChartRows.FieldNames(rows))}.");
         }
 
+        var points = RowPoints(function, rows, xField, yField, ref skipped);
+        if (points.Count == 0 && !guessed && guess.X is not null && guess.Y is not null &&
+            (!string.Equals(guess.X, xField, StringComparison.OrdinalIgnoreCase) || !string.Equals(guess.Y, yField, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Felterne, modellen skrev, findes ikke i rækkerne: de, der passer, bruges i stedet.
+            skipped = 0;
+            xField = guess.X;
+            yField = guess.Y;
+            points = RowPoints(function, rows, xField, yField, ref skipped);
+        }
+
+        if (points.Count == 0)
+        {
+            var fieldNames = string.Join(", ", ChartRows.FieldNames(rows));
+            throw new ToolException($"Ingen række i resultatet af {function} har både »{xField}« og »{yField}« som tal. Felterne er: {fieldNames}.");
+        }
+
+        if (points.Count > MaxInputPoints)
+        {
+            throw new ToolException($"Resultatet af {function} har {points.Count} rækker, og højst {MaxInputPoints} kan bruges. Hent en kortere periode.");
+        }
+
+        return new RawSeries(name, points);
+    }
+
+    private static List<RawPoint> RowPoints(string function, List<JsonElement> rows, string xField, string yField, ref int skipped)
+    {
         var points = new List<RawPoint>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
@@ -429,18 +462,41 @@ public static class ChartBuilder
             points.Add(new RawPoint(x.Value, y.Value, $"Række {i + 1} i {function}"));
         }
 
-        if (points.Count == 0)
+        return points;
+    }
+
+    // Navne på felter med tiden og med værdien, i den rækkefølge de foretrækkes (sidste del af stien, uden forskel på store og små bogstaver).
+    private static readonly string[] TimeFieldNames =
+        ["readingtime", "time", "timestamp", "datetime", "date", "dato", "tid", "at", "systemtime", "displaytime", "createdat", "t"];
+
+    private static readonly string[] ValueFieldNames =
+        ["value", "mmol", "mmoll", "glucose", "mgdl", "reading", "amount", "total", "average", "avg", "mean", "count", "y", "v"];
+
+    /// <summary>
+    /// Feltet med tiden og feltet med værdien i rækkerne (step 97), eller null, hvor de ikke kan findes entydigt. Tiden er et felt med tekst, der er et
+    /// tidspunkt. Værdien er det tal, der hedder noget som value, eller det eneste tal, der er (ud over tiden).
+    /// </summary>
+    private static (string? X, string? Y) GuessFields(IReadOnlyList<JsonElement> rows)
+    {
+        if (rows.Count == 0)
         {
-            var fieldNames = string.Join(", ", ChartRows.FieldNames(rows));
-            throw new ToolException($"Ingen række i resultatet af {function} har både »{xField}« og »{yField}« som tal. Felterne er: {fieldNames}.");
+            return (null, null);
         }
 
-        if (points.Count > MaxInputPoints)
-        {
-            throw new ToolException($"Resultatet af {function} har {points.Count} rækker, og højst {MaxInputPoints} kan bruges. Hent en kortere periode.");
-        }
+        var names = ChartRows.FieldNames(rows);
+        var sample = rows.Take(5).ToList();
+        string Last(string name) => name[(name.LastIndexOf('.') + 1)..].ToLowerInvariant();
 
-        return new RawSeries(name, points);
+        var times = names.Where(name => sample.Any(row => ChartRows.Field(row, name) is { ValueKind: JsonValueKind.String } v &&
+                                                           !string.IsNullOrWhiteSpace(v.GetString()) && !v.GetString()!.All(char.IsAsciiDigit) &&
+                                                           TimeInput.TryParse(v.GetString(), out _))).ToList();
+        var x = times.OrderBy(name => TimeFieldNames.ToList().IndexOf(Last(name)) is var index and >= 0 ? index : int.MaxValue).FirstOrDefault();
+
+        var numbers = names.Where(name => name != x && sample.Any(row => ChartRows.Field(row, name) is { ValueKind: JsonValueKind.Number })).ToList();
+        var y = numbers.Select(name => (Name: name, Rank: ValueFieldNames.ToList().IndexOf(Last(name)))).Where(item => item.Rank >= 0)
+                    .OrderBy(item => item.Rank).Select(item => item.Name).FirstOrDefault() ??
+                (numbers.Count == 1 ? numbers[0] : null);
+        return (x, y);
     }
 
     private static Px ParseX(JsonElement x, TimeZoneInfo zone, string where)

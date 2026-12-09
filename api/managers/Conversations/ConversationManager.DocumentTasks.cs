@@ -8,6 +8,7 @@ using api.Infrastructure.AiAdapters.Dtos;
 using api.Managers.Conversations.Dtos;
 using api.Managers.Documents;
 using api.Repositories.Conversations.Dtos;
+using api.Tools.Chart;
 using api.Tools.DocumentReading;
 using api.Tools.DocumentReadingAloud;
 using api.Tools.DocumentWriting;
@@ -189,6 +190,20 @@ public partial class ConversationManager
             : DraftCallAsync(run, roundText, definitions, run.ProjectId is null ? ReadAloudDraft.Instruction : ReadAloudDraft.ProjectInstruction,
                 ReadAloudDraft.Schema, ReadAloudDraft.MaxTokens,
                 DocumentReadingAloudTool.FunctionName, x => ReadAloudDraft.TryParse(x, DocumentReadingAloudTool.FunctionName), cancellationToken);
+
+    /// <summary>
+    /// Den sidste udvej i en opgave om et diagram (step 97, ChartDraft): tallene tages fra den funktion, der gav en måleserie, og modellen skriver kun
+    /// titlen og akserne. Er der ingen måleserie (fx en statistik med få tal), skriver modellen punkterne selv.
+    /// </summary>
+    private Task<AiToolCallDto?> WriteChartCallAsync(AnswerRun run, string roundText, List<AiToolDefinitionDto> definitions, CancellationToken cancellationToken)
+    {
+        var dataFunction = ChartDraft.DataFunction(run.Records.Where(x => x.Ok).Select(x => x.Name), run.Call.LastResult, ChartTool.FunctionName, run.Call.ChartKind);
+        return dataFunction is not null
+            ? DraftCallAsync(run, roundText, definitions, ChartDraft.FromInstruction(dataFunction), ChartDraft.FromSchema, ChartDraft.MaxTokens,
+                ChartTool.FunctionName, x => ChartDraft.TryParseFrom(x, ChartTool.FunctionName, dataFunction), cancellationToken)
+            : DraftCallAsync(run, roundText, definitions, ChartDraft.PointsInstruction, ChartDraft.PointsSchema, ChartDraft.MaxTokens,
+                ChartTool.FunctionName, x => ChartDraft.TryParsePoints(x, ChartTool.FunctionName), cancellationToken);
+    }
 
     private Task<AiToolCallDto?> WriteReadCallAsync(AnswerRun run, string roundText, List<AiToolDefinitionDto> definitions, CancellationToken cancellationToken) =>
         DraftCallAsync(run, roundText, definitions, DocumentDraft.ReadInstruction, DocumentDraft.PathSchema, ReadAloudDraft.MaxTokens,

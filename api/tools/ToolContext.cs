@@ -22,6 +22,12 @@ public sealed record ToolContext(Guid UserId, Guid ConversationId, bool HasExter
     /// </summary>
     public Func<string, string?>? EarlierResult { get; init; }
 
+    /// <summary>
+    /// Den slags diagram, brugeren bad om med sine egne ord (»punktdiagram«, »søjlediagram«, »linjediagram«), eller null (step 97). Den lille model
+    /// glemmer ofte at skrive type, og så er det brugerens ord, der gælder, og ikke linjen, som er standard.
+    /// </summary>
+    public string? ChartKind { get; init; }
+
     public static ToolContext From(AIFunctionArguments arguments) =>
         arguments.Context is not null && arguments.Context.TryGetValue(typeof(ToolContext), out var value) && value is ToolContext context
             ? context

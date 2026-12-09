@@ -38,10 +38,11 @@ public class ChartTool(TimeProvider time) : ITool
     [
         AIFunctionFactory.Create(ShowChart, FunctionName,
             "Shows a chart in the chat: line, scatter (points) or bar. Use it when the user asks for a diagram, graph, curve or chart. " +
-            "It is only shown, never read aloud: say that there is a diagram, then go on. " +
+            "This call is the only way to show a chart: a text that says there is a diagram shows nothing, so say that there is a diagram only after " +
+            "this function has answered. It is only shown, never read aloud: then say that there is a diagram, and go on. " +
             "series is a list of {name, points: [[x, y], ...]}. x is a time like 2026-12-09T08:00 (Z or an offset is converted to Danish time), " +
-            "a number or a text, and y is a number. For many points do not write them: use {name, from: the function you called earlier, " +
-            "x: its time field, y: its value field} to take them from that function's last result.")
+            "a number or a text, and y is a number. For many points do not write them: use {name, from: the function you called earlier} to take " +
+            "them from that function's last result (x and y are the time field and the value field, found automatically when you leave them out).")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments)
@@ -62,7 +63,8 @@ public class ChartTool(TimeProvider time) : ITool
         [Description("The unit of y, e.g. \"mmol/L\".")] string? unit = null)
     {
         var context = ToolContext.From(arguments);
-        var built = ChartBuilder.Build(title, type, series, xLabel, yLabel, unit, time.LocalTimeZone, context.EarlierResult);
+        // Step 97: sagde brugeren selv, hvilken slags diagram det skal være (»punktdiagram«), er det den, ikke modellens valg eller standarden.
+        var built = ChartBuilder.Build(title, context.ChartKind ?? type, series, xLabel, yLabel, unit, time.LocalTimeZone, context.EarlierResult);
         context.Display = JsonSerializer.SerializeToElement(built.Chart, DisplayJson);
 
         var message = $"Diagrammet »{built.Chart.Title}« er vist for brugeren i chatten. Sig kun kort, at der er et diagram, og læs ikke tallene op. " +

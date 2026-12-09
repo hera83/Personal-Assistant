@@ -38,6 +38,9 @@ public partial class ConversationManager
         public Func<ToolConfirmationDto, CancellationToken, Task<bool>>? ConfirmAsync { get; } = confirmAsync;
         public ToolSettings Settings { get; } = settings;
 
+        /// <summary>Den slags diagram, brugeren selv bad om (ChartRequest.RequestedKind, step 97), eller null.</summary>
+        public string? ChartKind { get; set; }
+
         /// <summary>Så mange fulde resultater svaret husker (step 95). De ældste glemmes først.</summary>
         private const int MaxRememberedResults = 8;
 
@@ -151,7 +154,8 @@ public partial class ConversationManager
             var arguments = ToArguments(toolCall.Arguments);
             var context = new ToolContext(state.UserId, state.ConversationId, state.HasExternalContent, state.MeetingId)
             {
-                EarlierResult = state.LastResult
+                EarlierResult = state.LastResult,
+                ChartKind = state.ChartKind
             };
             arguments.Context = new Dictionary<object, object?> { [typeof(ToolContext)] = context };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

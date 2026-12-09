@@ -139,8 +139,8 @@ public partial class ConversationManager
         /// <summary>Om brugeren har bedt om et diagram (ChartRequest, step 95): så skubbes svaret, hvis tallene er hentet, og diagrammet ikke er vist.</summary>
         public bool ChartRequested { get; set; }
 
-        /// <summary>Om svaret har kaldt show_chart (også et kald, der fejlede, så modellen selv retter det).</summary>
-        public bool HasChart => Records.Any(x => x.Name == ChartTool.FunctionName);
+        /// <summary>Om svaret har vist et diagram. Et kald, der fejlede (fx fordi modellen kaldte show_chart i samme runde som funktionen, der skulle give tallene), tæller ikke med: målingen i step 97 viste, at modellen så påstod, at diagrammet var vist.</summary>
+        public bool HasChart => Records.Any(x => x.Name == ChartTool.FunctionName && x.Ok);
 
         /// <summary>Om svaret har kaldt read_document_aloud (også et kald, der fejlede, eller som spurgte brugeren).</summary>
         public bool HasReadAloud => Records.Any(x => x.Name == DocumentReadingAloudTool.FunctionName);
@@ -391,9 +391,27 @@ public partial class ConversationManager
             // Den sidste udvej i en opgave om at gemme eller læse op (step 65, DocumentDraft og ReadAloudDraft): skubbene er brugt, og funktionen er ikke
             // kaldt. Modellen skriver dokumentet og stien (eller stien til oplæsningen) i et skjult kald med et JSON-skema, og det køres som et kald med
             // de samme tilladelser og den samme bekræftelse. Højst én gang pr. svar.
-            if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0 && nudges >= settings.MaxNudgesPerAnswer && !run.DraftRequested)
+            //
+            // Step 97: i en opgave om et diagram kommer den allerede efter ét skub. Målingen viste, at modellen, der havde hentet tallene og påstod, at der
+            // var et diagram, gjorde det igen efter det andet skub også, så det andet kald er spildt.
+            var chartDraftDue = run.ChartRequested && !run.HasChart && nudges >= 1 && offered.Any(x => x.Function == ChartTool.FunctionName) &&
+                                run.Records.Any(x => x.Ok && x.Name != ChartTool.FunctionName) && !ToolRoundGuard.IsQuestionToUser(roundText.ToString());
+            if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0 && !run.DraftRequested &&
+                (nudges >= settings.MaxNudgesPerAnswer || chartDraftDue))
             {
-                if (run.SavesDocument && !run.HasSaved && offered.Any(x => x.Function == DocumentWritingTool.CreateFileFunction))
+                if (chartDraftDue)
+                {
+                    run.DraftRequested = true;
+                    var chart = await WriteChartCallAsync(run, roundText.ToString(), definitions, cancellationToken);
+                    logger.LogInformation("The model did not show the chart after the nudge, so it wrote the title as JSON: {Outcome}",
+                        chart is null ? "nothing readable, so no chart is shown" : "show_chart is called");
+                    if (chart is not null)
+                    {
+                        requested.Add(chart);
+                        roundText.Clear();
+                    }
+                }
+                else if (run.SavesDocument && !run.HasSaved && offered.Any(x => x.Function == DocumentWritingTool.CreateFileFunction))
                 {
                     run.DraftRequested = true;
                     var draft = await WriteDraftAsync(run, roundText.ToString(), definitions, cancellationToken);
@@ -484,7 +502,7 @@ public partial class ConversationManager
                         reason = ToolRoundGuard.Reason.ClaimsDone;
                         nudge = run.ExpectedCallNudge;
                     }
-                    else if (reason is null && run.ChartRequested && !run.HasChart && run.Records.Any(x => x.Ok) && !text.TrimEnd().EndsWith('?'))
+                    else if (reason is null && run.ChartRequested && !run.HasChart && run.Records.Any(x => x.Ok) && !ToolRoundGuard.IsQuestionToUser(text))
                     {
                         // Step 95: brugeren bad om et diagram, tallene er hentet, men modellen svarer uden at vise det (fx med tallene som tekst). Et
                         // spørgsmål til brugeren (fx om formen) får lov at stå.

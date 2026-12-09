@@ -268,7 +268,10 @@ public partial class ConversationManager
             yield return new ConversationEventDto { Kind = ConversationEventKind.Sources, AssistantMessageId = answer.Id, Sources = documents.Sources };
         }
 
-        var call = new ToolCallState(userId, conversation.Id, answer.Id, hasExternalContent, available, confirmAsync, ToolSettings.From(configuration));
+        var call = new ToolCallState(userId, conversation.Id, answer.Id, hasExternalContent, available, confirmAsync, ToolSettings.From(configuration))
+        {
+            ChartKind = chartRequest ? ChartRequest.RequestedKind(taskText) : null
+        };
         var run = new AnswerRun(selection, adapter, thinking, available, call, prompt.Messages, answer.Id)
         {
             ProjectId = project.Id,

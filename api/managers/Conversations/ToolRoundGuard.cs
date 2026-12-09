@@ -171,9 +171,9 @@ public static class ToolRoundGuard
     /// fordi modellen kun ser en afkortet liste (step 83) og ikke kan skrive hundredvis af tal af.
     /// </summary>
     public const string ChartTaskMessage =
-        "Fortsæt: brugeren har bedt om et diagram. Har du ikke tallene endnu, så hent dem med funktionerne først. Kald så show_chart nu med et rigtigt " +
-        "kald og ikke som tekst: tag tallene fra det forrige svar med from (funktionens navn), x (feltet med tiden) og y (feltet med værdien) i stedet " +
-        "for at skrive dem af. Sig først, at der er et diagram, når funktionen har svaret, og læs ikke tallene op.";
+        "Fortsæt: brugeren har bedt om et diagram, og det vises kun, når du kalder show_chart. Har du ikke tallene endnu, så hent dem med funktionerne " +
+        "først. Kald så show_chart nu med et rigtigt kald og ikke som tekst: tag tallene fra det forrige svar med from (funktionens navn) i stedet for " +
+        "at skrive dem af. Sig først, at der er et diagram, når funktionen har svaret, og læs ikke tallene op.";
 
     // Step 95: »Her er diagrammet«, »diagrammet vises nu«, »jeg har lavet et diagram«, »jeg viser et søjlediagram« uden et kald af show_chart.
     // Selve ordet, også i sammensætninger som »søjlediagram« og »linjediagrammet« (»graf« alene, så »fotograf« ikke rammes).
@@ -193,6 +193,19 @@ public static class ToolRoundGuard
     /// </summary>
     public static bool ClaimsChart(string roundText) =>
         SentenceSplit.Matches(roundText).Select(x => x.Value.Trim()).Any(x => x.Length > 0 && !x.EndsWith('?') && ChartClaim.IsMatch(x));
+
+    private static readonly Regex DecimalNumber = new(@"\d+[.,]\d+", RegexOptions.Compiled);
+
+    /// <summary>Så mange decimaltal kan en tekst have, og stadig være et spørgsmål til brugeren og ikke tallene som tekst.</summary>
+    public const int MaxNumbersInQuestion = 8;
+
+    /// <summary>
+    /// Om teksten er et spørgsmål til brugeren, som får lov at stå (fx »Vil du have søjler eller en linje?« efter, at tallene er hentet, step 95): den ender med
+    /// et spørgsmålstegn og har ikke selv tallene som tekst. Målingen i step 97 viste, at modellen kan skrive hele tabellen og slutte med et uvedkommende
+    /// spørgsmål (»Skal jeg opsummere dataene på en anden måde?«), og så er det tallene som tekst og ikke et spørgsmål om formen.
+    /// </summary>
+    public static bool IsQuestionToUser(string text) =>
+        text.TrimEnd().EndsWith('?') && DecimalNumber.Matches(text).Count < MaxNumbersInQuestion;
 
     /// <summary>Hvad modellen får at vide i et sidste kald uden funktioner, når den ikke selv gav et svar efter skubbene.</summary>
     public const string FinalAnswerMessage =
