@@ -15,6 +15,7 @@
 import { connectRealtime } from './realtime.js';
 import { createReadAloud } from './read-aloud.js';
 import { renderMarkdown } from './markdown.js';
+import { hydrateCharts, renderChart } from './chart.js';
 import { currentAvatarUrl, setAvatar } from './appearance.js';
 import { postJson, requestToken } from './api.js';
 import { createVoice, microphoneError, readSetting, voiceSupported, VOICE_KEYS, writeSetting } from './voice.js';
@@ -99,6 +100,9 @@ function start(root) {
   for (const element of root.querySelectorAll('[data-markdown]')) {
     element.innerHTML = renderMarkdown(element.textContent);
   }
+
+  // Diagrammer fra værktøjet Vis diagram, der står på siden som JSON (en genåbnet samtale), tegnes (step 96).
+  hydrateCharts(root);
 
   if (!form) return; // Ingen sprogmodel: siden viser kun den tomme tilstand.
 
@@ -431,7 +435,10 @@ function start(root) {
         if (answer && message.messageId === answer.id) askConfirmation(answer, message);
         break;
       case 'tool_result':
-        if (answer && message.messageId === answer.id) finishToolCall(answer, message);
+        if (answer && message.messageId === answer.id) {
+          finishToolCall(answer, message);
+          showChart(answer, message);
+        }
         break;
       case 'assistant_done':
         waitForReadTurn(message.messageId);
@@ -688,6 +695,17 @@ function start(root) {
     }
 
     closeConfirmation(current, message.callId, message.approved === false ? 'Afvist' : 'Godkendt');
+  }
+
+  // Et diagram (step 96): værktøjet Vis diagram sender det, brugeren skal se, i display ved siden af resultatet, som sprogmodellen får. Kortet står
+  // over teksten, så snart kaldet er færdigt, og bliver stående. Er tallene ikke til at tegne, kommer der intet, og værktøjskortet viser resultatet.
+  function showChart(current, message) {
+    if (!message.ok || !message.display || message.display.type !== 'chart') return;
+    const card = renderChart(message.display);
+    if (!card) return;
+    current.charts.append(card);
+    current.charts.hidden = false;
+    scrollToEnd(false);
   }
 
   // Bekræftelseskortet: hvad værktøjet vil gøre, detaljerne og Godkend og Afvis (tools.md regel 10).
@@ -1236,6 +1254,7 @@ function start(root) {
     bubble.innerHTML =
       `<details class="tool-group" open hidden><summary><svg class="icon icon-s" aria-hidden="true"><use href="${ICONS}#wrench"></use></svg>` +
       '<span class="tool-group-text"></span></summary><div class="tool-activity"></div></details>' +
+      '<div class="msg-charts" hidden></div>' +
       '<div class="markdown"><div class="thinking" role="status"><span class="typing" role="img" aria-label="Assistenten tænker"><span></span><span></span><span></span></span>' +
       '<span class="thinking-text"></span></div></div>' +
       '<details class="msg-sources" hidden></details>';
@@ -1246,6 +1265,7 @@ function start(root) {
       element,
       group: bubble.querySelector('.tool-group'),
       activity: bubble.querySelector('.tool-activity'),
+      charts: bubble.querySelector('.msg-charts'),
       content: bubble.querySelector('.markdown'),
       sources: bubble.querySelector('.msg-sources'),
       meta,

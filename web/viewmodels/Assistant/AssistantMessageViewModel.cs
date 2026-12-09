@@ -28,6 +28,9 @@ public class AssistantMessageViewModel
     /// <summary>Linjen over de sammenfoldede værktøjskald, fx "Brugte Dexcom MCP, Lommeregner" (step 41). Tom uden kald.</summary>
     public string ToolSummary { get; set; } = string.Empty;
 
+    /// <summary>Diagrammerne, svarets værktøjskald viste (step 96): hvert som JSON til js/chart.js, i den rækkefølge kaldene blev lavet.</summary>
+    public List<string> Charts { get; set; } = [];
+
     /// <summary>Afsnittene fra dokumenterne, svaret fik med (kun assistentens beskeder).</summary>
     public List<MessageSourceViewModel> Sources { get; set; } = [];
 

@@ -43,6 +43,16 @@
                         </div>
                     </details>
                 }
+                @if (Model.Charts.Count > 0)
+                {
+                    @* Diagrammerne (step 96) står som JSON i en <template>, som js/chart.js bygger til tegningen. Uden JavaScript er der intet at se, og svaret siger, at der er et diagram. js/assistant.js bygger samme opbygning for nye svar. *@
+                    <div class="msg-charts" data-msg-charts>
+                        @foreach (var chart in Model.Charts)
+                        {
+                            <template data-chart-json>@chart</template>
+                        }
+                    </div>
+                }
                 @if (string.IsNullOrEmpty(Model.Content))
                 {
                     <div class="msg-note">Intet svar.</div>

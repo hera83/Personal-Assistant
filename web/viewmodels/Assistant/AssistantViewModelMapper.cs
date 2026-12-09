@@ -84,6 +84,7 @@ public static class AssistantViewModelMapper
             ResultText = x.Result is null ? null : PrettyText(x.Result),
             Error = x.Error
         }).ToList(),
+        Charts = message.ToolCalls.Select(ChartJson).OfType<string>().ToList(),
         ToolSummary = ToolSummary(message.ToolCalls),
         Sources = message.Sources.Select(x => new MessageSourceViewModel
         {
@@ -115,6 +116,13 @@ public static class AssistantViewModelMapper
         var shown = string.Join(", ", names.Take(SummaryMax));
         return names.Count > SummaryMax ? $"Brugte {shown} og {names.Count - SummaryMax} til" : $"Brugte {shown}";
     }
+
+    /// <summary>Diagrammet, et kald viste (step 95 og 96): kun et kald, der lykkedes, og kun et objekt med <c>type</c> = <c>chart</c>. Alt andet er ingen diagram. Teksten er api's JSON, uændret, så js/chart.js selv tjekker den.</summary>
+    public static string? ChartJson(ConversationToolCallDto call) =>
+        call.Ok && call.Display.ValueKind == JsonValueKind.Object &&
+        call.Display.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "chart"
+            ? call.Display.GetRawText()
+            : null;
 
     private static string Pretty(JsonElement json) =>
         json.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "{}" : JsonSerializer.Serialize(json, Indented);

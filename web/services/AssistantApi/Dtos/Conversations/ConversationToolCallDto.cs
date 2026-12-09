@@ -12,6 +12,9 @@ public class ConversationToolCallDto
     /// <summary>Navnet på den eksterne MCP-server, værktøjet kommer fra (step 39), eller null for de indbyggede.</summary>
     public string? Source { get; set; }
     public JsonElement Arguments { get; set; }
+
+    /// <summary>Det, værktøjet viser brugeren uden at sprogmodellen læser det (step 95): fx et diagram (<c>type</c> = <c>chart</c>). Mangler, når værktøjet ikke viser noget.</summary>
+    public JsonElement Display { get; set; }
     public bool Ok { get; set; }
     public string? Result { get; set; }
     public string? Error { get; set; }
