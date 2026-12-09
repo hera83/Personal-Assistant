@@ -1,6 +1,6 @@
 # Tale-spike (step 02)
 
-En lille ASP.NET Core-app med controllers, der måler, hvordan Personlig assistent kan høre og tale dansk. Den ligger uden for `PersonalAssistant.slnx`, og `api` og `web` refererer aldrig til den. Rapporten med resultaterne står under **Udført** i `.project/steps/step-02-tale-spike.md`.
+En lille ASP.NET Core-app med controllers, der måler, hvordan Personlig assistent kan høre og tale dansk. Den ligger uden for `PersonalAssistant.slnx`, og `api` og `web` refererer aldrig til den. Rapporten med resultaterne står under **Udført** i `.project/steps/done/step-02-tale-spike.md`.
 
 ## Krav
 

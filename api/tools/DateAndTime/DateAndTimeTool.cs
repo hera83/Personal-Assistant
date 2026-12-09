@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using api.Extensions;
 using api.Tools.DateAndTime.Dtos;
 using Microsoft.Extensions.AI;
 
 namespace api.Tools.DateAndTime;
 
 /// <summary>
-/// Tid og dato: klokken nu i dansk tid, ugedage, ISO-ugenumre, datoregning, danske helligdage og omregning mellem tidszoner.
+/// Tid og dato: klokken nu i dansk tid, ugedage, ISO-ugenumre, datoregning, danske helligdage, omregning mellem tidszoner og til og fra UTC (step 92).
 /// Sprogmodeller kender ikke klokken og regner forkert med datoer. Dansk tid er serverens tidszone (TimeProvider.LocalTimeZone),
 /// som er Europe/Copenhagen i Docker (docker.md regel 11).
 /// </summary>
@@ -18,13 +19,12 @@ public class DateAndTimeTool(TimeProvider timeProvider) : ITool
 
     private const string DateFormat = "yyyy-MM-dd";
     private static readonly string[] AcceptedDateFormats = [DateFormat, "d-M-yyyy", "d.M.yyyy", "d/M/yyyy", "d. MMMM yyyy", "d. MMM yyyy"];
-    private static readonly string[] AcceptedDateTimeFormats = ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH.mm"];
     private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
     private IReadOnlyList<AIFunction>? _functions;
 
     public string Name => "date_time";
     public string DisplayName => Title;
-    public string Description => "Klokken nu i dansk tid, ugedage, ugenumre, regning med datoer, danske helligdage og omregning mellem tidszoner.";
+    public string Description => "Klokken nu i dansk tid, ugedage, ugenumre, regning med datoer, danske helligdage, omregning mellem tidszoner og omregning af tidspunkter til og fra UTC.";
     public ToolEffect Effect => ToolEffect.Read;
     public bool ReturnsExternalContent => false;
 
@@ -41,7 +41,14 @@ public class DateAndTimeTool(TimeProvider timeProvider) : ITool
         AIFunctionFactory.Create(ListDanishHolidays, "list_danish_holidays",
             "Lists the Danish public holidays and customary days off in a year with dates and weekdays."),
         AIFunctionFactory.Create(ConvertTimeZone, "convert_time_zone",
-            "Converts a date and time from one time zone to another. Use IANA time zone names such as Europe/Copenhagen, UTC or America/New_York.")
+            "Converts a date and time from one time zone to another. Use IANA time zone names such as Europe/Copenhagen, UTC or America/New_York. " +
+            "A time that ends with Z or an offset such as +01:00, or a Unix timestamp, keeps its own zone."),
+        AIFunctionFactory.Create(TimeToUtc, "time_to_utc",
+            "Converts a local time (Danish time, Europe/Copenhagen, unless another time zone is given) to UTC and returns it as ISO 8601 with Z and as a Unix timestamp. " +
+            "Always use it when a function needs a UTC time, instead of calculating the offset yourself. Summer time is handled."),
+        AIFunctionFactory.Create(TimeFromUtc, "time_from_utc",
+            "Converts a UTC time (ISO 8601 with Z, or a Unix timestamp in seconds or milliseconds) to local time (Danish time, Europe/Copenhagen, unless another time zone is given) with the weekday. " +
+            "Always use it to show the user a time that is given in UTC, instead of calculating the offset yourself.")
     ];
 
     public string? DescribeCall(string function, JsonElement arguments) => null;
@@ -151,33 +158,104 @@ public class DateAndTimeTool(TimeProvider timeProvider) : ITool
         new() { Year = year, Holidays = DanishHolidays.For(year) };
 
     private static ConvertedTimeDto ConvertTimeZone(
-        [Description("The date and time as YYYY-MM-DDTHH:mm.")] string dateTime,
+        [Description("The date and time as YYYY-MM-DDTHH:mm. It can end with Z or an offset such as +01:00, or be a Unix timestamp.")] string dateTime,
         [Description("The IANA time zone of the given time, e.g. Europe/Copenhagen.")] string fromTimeZone = "Europe/Copenhagen",
         [Description("The IANA time zone to convert to, e.g. UTC or America/New_York.")] string toTimeZone = "UTC")
     {
         var from = FindZone(fromTimeZone);
         var to = FindZone(toTimeZone);
-        if (!DateTime.TryParseExact(dateTime.Trim(), AcceptedDateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
-        {
-            throw new ToolException($"Ugyldigt tidspunkt '{dateTime}'. Brug formatet YYYY-MM-DDTHH:mm.");
-        }
-
-        if (from.IsInvalidTime(local))
-        {
-            throw new ToolException($"{local:yyyy-MM-dd HH:mm} findes ikke i {fromTimeZone}, fordi uret stilles frem til sommertid.");
-        }
-
-        var source = new DateTimeOffset(local, from.GetUtcOffset(local));
+        var input = ParseTime(dateTime);
+        var source = Resolve(input, from, fromTimeZone, out var ambiguous);
         var target = TimeZoneInfo.ConvertTime(source, to);
         return new ConvertedTimeDto
         {
             From = source.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture),
             To = target.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture),
-            FromTimeZone = IanaName(from),
+            FromTimeZone = SourceZoneName(input, source, from),
             ToTimeZone = IanaName(to),
-            Ambiguous = from.IsAmbiguousTime(local)
+            Ambiguous = ambiguous
         };
     }
+
+    private static UtcTimeDto TimeToUtc(
+        [Description("The local time as YYYY-MM-DDTHH:mm (seconds are allowed). A time that ends with Z or an offset such as +01:00 keeps its own zone.")] string dateTime,
+        [Description("The IANA time zone of the given time. Default Europe/Copenhagen (Danish time).")] string timeZone = "Europe/Copenhagen")
+    {
+        var zone = FindZone(timeZone);
+        var input = ParseTime(dateTime);
+        var instant = Resolve(input, zone, timeZone, out var ambiguous);
+        return Describe(instant, zone, ambiguous, input.HasFraction);
+    }
+
+    private static UtcTimeDto TimeFromUtc(
+        [Description("The UTC time as YYYY-MM-DDTHH:mm:ssZ, or a Unix timestamp in seconds (10 digits) or milliseconds (13 digits). Without Z the time is taken as UTC.")] string utcTime,
+        [Description("The IANA time zone to convert to. Default Europe/Copenhagen (Danish time).")] string timeZone = "Europe/Copenhagen")
+    {
+        var zone = FindZone(timeZone);
+        var input = ParseTime(utcTime);
+        var instant = input.NeedsZone ? new DateTimeOffset(input.Local, TimeSpan.Zero) : input.Instant;
+        return Describe(instant, zone, ambiguous: false, input.HasFraction);
+    }
+
+    private static UtcTimeDto Describe(DateTimeOffset instant, TimeZoneInfo zone, bool ambiguous, bool fraction)
+    {
+        var local = TimeZoneInfo.ConvertTime(instant, zone);
+        var seconds = fraction ? "ss.FFFFFFF" : "ss";
+        var zoneName = IanaName(zone);
+        var summary = $"{Readable(local)} i {zoneName} ({local:zzz}) er {Readable(instant.ToUniversalTime())} UTC.";
+        if (ambiguous)
+        {
+            summary += " Klokkeslættet findes to gange, fordi uret stilles tilbage. Normaltid er brugt.";
+        }
+
+        return new UtcTimeDto
+        {
+            Local = local.ToString($"yyyy-MM-ddTHH:mm:{seconds}zzz", CultureInfo.InvariantCulture),
+            Utc = instant.UtcDateTime.ToString($"yyyy-MM-ddTHH:mm:{seconds}'Z'", CultureInfo.InvariantCulture),
+            UnixSeconds = instant.ToUnixTimeSeconds(),
+            TimeZone = zoneName,
+            UtcOffset = local.ToString("zzz", CultureInfo.InvariantCulture),
+            IsDaylightSavingTime = zone.IsDaylightSavingTime(local),
+            Weekday = DanishHolidays.Weekday(DateOnly.FromDateTime(local.DateTime)),
+            Ambiguous = ambiguous,
+            Summary = summary
+        };
+    }
+
+    /// <summary>Klokkeslættet med sekunder, når der er nogen.</summary>
+    private static string Readable(DateTimeOffset value) =>
+        value.ToString(value.Second == 0 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static TimeInput ParseTime(string value)
+    {
+        if (TimeInput.TryParse(value, out var input))
+        {
+            return input;
+        }
+
+        throw new ToolException(
+            $"Ugyldigt tidspunkt '{value}'. Brug formatet YYYY-MM-DDTHH:mm, evt. med sekunder, Z eller en forskydning som +01:00, eller et Unix-tidsstempel i sekunder eller millisekunder.");
+    }
+
+    /// <summary>Øjeblikket for et tidspunkt. En tid uden zone hører til tidszonen, og en tid, der ikke findes, fordi uret stilles frem, afvises.</summary>
+    private static DateTimeOffset Resolve(TimeInput input, TimeZoneInfo zone, string zoneName, out bool ambiguous)
+    {
+        var instant = input.Resolve(zone, out var exists, out ambiguous);
+        if (!exists)
+        {
+            throw new ToolException($"{input.Local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} findes ikke i {zoneName}, fordi uret stilles frem til sommertid.");
+        }
+
+        return instant;
+    }
+
+    /// <summary>Tidszonen, et tidspunkt kom fra: den givne for en tid uden zone, UTC for Z og Unix-tidsstempler og ellers forskydningen.</summary>
+    private static string SourceZoneName(TimeInput input, DateTimeOffset source, TimeZoneInfo zone) => input.Kind switch
+    {
+        TimeInputKind.Local => IanaName(zone),
+        TimeInputKind.Utc or TimeInputKind.Unix => "UTC",
+        _ => zone.GetUtcOffset(source) == source.Offset ? IanaName(zone) : $"UTC{source.ToString("zzz", CultureInfo.InvariantCulture)}"
+    };
 
     private static DateOnly ParseDate(string value)
     {

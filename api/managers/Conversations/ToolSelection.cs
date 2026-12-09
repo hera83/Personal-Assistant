@@ -23,12 +23,12 @@ public static partial class ToolSelection
     public const int MaxFound = 6;
 
     /// <summary>
-    /// Den faste kerne: tid og dato, lommeregneren, personregistret, hukommelsen og at finde og læse et dokument. De kommer med før resten, fordi
+    /// Den faste kerne: tid og dato (også omregning til og fra UTC, step 92: ordet UTC er under fire bogstaver og giver aldrig et ordtræf), lommeregneren, personregistret, hukommelsen og at finde og læse et dokument. De kommer med før resten, fordi
     /// mange opgaver begynder med dem, og fordi beskeden sjældent siger det med ord, der står i funktionernes beskrivelser.
     /// </summary>
     public static readonly IReadOnlyList<string> CoreFunctions =
     [
-        "get_current_date_time", "get_date_info", "calculate", "find_people", "get_person", "add_person_fact", "save_technical_note",
+        "get_current_date_time", "get_date_info", "time_to_utc", "time_from_utc", "calculate", "find_people", "get_person", "add_person_fact", "save_technical_note",
         "remember", "search_memory", "find_document", "read_file"
     ];
 

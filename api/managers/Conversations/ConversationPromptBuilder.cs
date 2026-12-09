@@ -74,6 +74,8 @@ public static class ConversationPromptBuilder
         if (tools.Contains(DateAndTimeTool.Title))
         {
             rules.Add($"Ugedage, datoer, uger, helligdage og tidsrum finder du altid med {DateAndTimeTool.Title}, også når du tror, du kender svaret.");
+            // Step 92: en lokal tid til UTC og en UTC-tid til lokal tid regnes af funktionerne, ikke af modellen (sommertid).
+            rules.Add($"Skal et klokkeslæt omregnes til eller fra UTC, så brug {DateAndTimeTool.Title} og regn det aldrig selv.");
         }
 
         if (tools.Contains(CalculatorTool.Title))
