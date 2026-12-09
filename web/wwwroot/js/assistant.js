@@ -16,6 +16,7 @@ import { connectRealtime } from './realtime.js';
 import { createReadAloud } from './read-aloud.js';
 import { renderMarkdown } from './markdown.js';
 import { hydrateCharts, renderChart } from './chart.js';
+import { hydrateDiagrams, renderDiagram } from './diagram.js';
 import { currentAvatarUrl, setAvatar } from './appearance.js';
 import { postJson, requestToken } from './api.js';
 import { createVoice, microphoneError, readSetting, voiceSupported, VOICE_KEYS, writeSetting } from './voice.js';
@@ -103,6 +104,10 @@ function start(root) {
 
   // Diagrammer fra værktøjet Vis diagram, der står på siden som JSON (en genåbnet samtale), tegnes (step 96).
   hydrateCharts(root);
+
+  // Procesdiagrammer fra værktøjet Vis procesdiagram (step 99) tegnes af Mermaid i en skjult ramme. Kan et diagram ikke tegnes, har det knappen Ret diagrammet,
+  // som beder assistenten om at rette koden. Uden en sprogmodel (ingen formular) kan der intet sendes.
+  hydrateDiagrams(root, { onFix: (text) => (form ? sendMessage(text, []) : false), onChange: () => scrollToEnd(false) });
 
   if (!form) return; // Ingen sprogmodel: siden viser kun den tomme tilstand.
 
@@ -438,6 +443,7 @@ function start(root) {
         if (answer && message.messageId === answer.id) {
           finishToolCall(answer, message);
           showChart(answer, message);
+          showDiagram(answer, message);
         }
         break;
       case 'assistant_done':
@@ -702,6 +708,17 @@ function start(root) {
   function showChart(current, message) {
     if (!message.ok || !message.display || message.display.type !== 'chart') return;
     const card = renderChart(message.display);
+    if (!card) return;
+    current.charts.append(card);
+    current.charts.hidden = false;
+    scrollToEnd(false);
+  }
+
+  // Et procesdiagram (step 99): værktøjet Vis procesdiagram sender Mermaid-koden i display, og kortet står sammen med graferne over teksten. Mermaid
+  // tegner det i en skjult ramme, og kortet vokser, når billedet kommer, så siden ruller med, hvis brugeren står nederst. Diagrammet læses aldrig op.
+  function showDiagram(current, message) {
+    if (!message.ok || !message.display || message.display.type !== 'diagram') return;
+    const card = renderDiagram(message.display, { onFix: (text) => sendMessage(text, []), onChange: () => scrollToEnd(false) });
     if (!card) return;
     current.charts.append(card);
     current.charts.hidden = false;
@@ -1038,7 +1055,7 @@ function start(root) {
     chip.querySelector('[data-chat-state-text]').textContent = retrying ? answer.retry :
       preparing ? prepare || (voiceLoading ? VOICE_LOADING_TEXT : STATE_TEXT.loading) : STATE_TEXT[state] ?? STATE_TEXT.ready;
     // Prøv igen (step 90) virker kun med forbindelse og uden et svar, der kører.
-    for (const button of log.querySelectorAll('[data-retry]')) button.disabled = busy || !open || blocked || uploading > 0;
+    for (const button of log.querySelectorAll('[data-retry], [data-diagram-fix]')) button.disabled = busy || !open || blocked || uploading > 0;
     updateVoice(busy, blocked, open);
     input.disabled = !open || blocked;
     sendButton.hidden = busy;

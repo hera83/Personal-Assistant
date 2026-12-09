@@ -85,6 +85,7 @@ public static class AssistantViewModelMapper
             Error = x.Error
         }).ToList(),
         Charts = message.ToolCalls.Select(ChartJson).OfType<string>().ToList(),
+        Diagrams = message.ToolCalls.Select(DiagramJson).OfType<string>().ToList(),
         ToolSummary = ToolSummary(message.ToolCalls),
         Sources = message.Sources.Select(x => new MessageSourceViewModel
         {
@@ -118,9 +119,14 @@ public static class AssistantViewModelMapper
     }
 
     /// <summary>Diagrammet, et kald viste (step 95 og 96): kun et kald, der lykkedes, og kun et objekt med <c>type</c> = <c>chart</c>. Alt andet er ingen diagram. Teksten er api's JSON, uændret, så js/chart.js selv tjekker den.</summary>
-    public static string? ChartJson(ConversationToolCallDto call) =>
+    public static string? ChartJson(ConversationToolCallDto call) => DisplayJson(call, "chart");
+
+    /// <summary>Procesdiagrammet, et kald viste (step 98 og 99): kun et kald, der lykkedes, og kun et objekt med <c>type</c> = <c>diagram</c>. Teksten er api's JSON, uændret, så js/diagram.js selv tjekker den.</summary>
+    public static string? DiagramJson(ConversationToolCallDto call) => DisplayJson(call, "diagram");
+
+    private static string? DisplayJson(ConversationToolCallDto call, string displayType) =>
         call.Ok && call.Display.ValueKind == JsonValueKind.Object &&
-        call.Display.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "chart"
+        call.Display.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == displayType
             ? call.Display.GetRawText()
             : null;
 

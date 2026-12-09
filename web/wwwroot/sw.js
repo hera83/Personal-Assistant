@@ -6,10 +6,13 @@
 // - Kald med data (POST, JSON, WebSocket) går altid direkte til serveren.
 // - Push (step 19): beskeden er krypteret til denne browser og har kun titel, kort tekst, siden og et tag. Den vises med showNotification,
 //   og et klik åbner siden i appen. Åbne sider får besked, så klokken opdateres. Intet fra en push caches.
+// - Rammen til procesdiagrammer (step 99, /diagram-frame.html) er en navigation i en skjult <iframe>, men ingen side: den hentes fra netværket først
+//   som en fil og må aldrig erstattes af offline-siden, for så ville diagrammerne vente på en ramme, der aldrig bliver klar.
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = `static-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
+const DIAGRAM_FRAME_URL = '/diagram-frame.html';
 const PRECACHE = [
   OFFLINE_URL,
   '/css/site.css',
@@ -41,6 +44,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname === DIAGRAM_FRAME_URL) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));

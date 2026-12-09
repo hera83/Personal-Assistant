@@ -31,6 +31,9 @@ public class AssistantMessageViewModel
     /// <summary>Diagrammerne, svarets værktøjskald viste (step 96): hvert som JSON til js/chart.js, i den rækkefølge kaldene blev lavet.</summary>
     public List<string> Charts { get; set; } = [];
 
+    /// <summary>Procesdiagrammerne, svarets værktøjskald viste (step 99): hvert som JSON til js/diagram.js, i den rækkefølge kaldene blev lavet. De står efter graferne i samme område.</summary>
+    public List<string> Diagrams { get; set; } = [];
+
     /// <summary>Afsnittene fra dokumenterne, svaret fik med (kun assistentens beskeder).</summary>
     public List<MessageSourceViewModel> Sources { get; set; } = [];
 
