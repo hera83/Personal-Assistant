@@ -28,6 +28,14 @@ public static class DiagramRequest
 
     private const string ShapeWord = @"(?:diagram(?:met|mer|merne)?|skema(?:et|er)?|skitse(?:n|r)?|tegning(?:en|er)?|illustration(?:en|er)?|figur(?:en|er)?)";
 
+    // Hvordan noget gøres (step 101): »hvordan man måler blodsukker«, »hvordan jeg skifter en sensor«, »trinene i at …«, »fremgangsmåden for …«, »sådan bestiller man …«. Det er en
+    // proces, selv om ordet proces ikke står der, og et »diagram over hvordan man …« er derfor et procesdiagram og ikke et diagram over tal. »hvordan jeg har sovet« og
+    // »hvordan det er gået« er tal og regnes ikke med.
+    private const string HowToWord =
+        @"(?:hvordan\s+(?:man|jeg|vi|du|ens|folk)\s+(?!(?:har|havde|er|var)\b)\p{L}+|hvorledes\s+(?:man|jeg|vi|du)\s+(?!(?:har|havde|er|var)\b)\p{L}+|" +
+        @"trin(?:ene|nene)?|fremgangsmåde(?:n|r|rne)?|trin\s+for\s+trin|step[\s-]by[\s-]step|vejledning(?:en|er)?|instruktion(?:en|er)?|" +
+        @"sådan\s+(?:gør|laver|opretter|tager|måler|skifter|bestiller|sætter|kommer|får|bruger|installerer|bliver|booker|søger|ansøger))";
+
     private const string Verbs =
         @"(?:vis|vise|viser|lav|lave|laver|tegn|tegne|tegner|skitsér|skitser|visualisér|visualiser|illustrér|illustrer|giv|få|send|generer|generér|opret|byg|" +
         @"præsentér|præsenter|vil\s+have|ønsker|have|make|show|draw|create|sketch|visualize|illustrate|give)";
@@ -44,6 +52,18 @@ public static class DiagramRequest
 
     private static readonly Regex Shape = new($@"\b{ShapeWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex HowTo = new($@"\b{HowToWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Et tegneord og hvordan noget gøres uden et ord for formen: »visualisér hvordan man tager en blodprøve«, »tegn trinene i at skifte en sensor«.
+    private static readonly Regex DrawHowTo = new(
+        $@"\b(?:tegn|tegne|tegner|skitsér|skitser|visualisér|visualiser|illustrér|illustrer|draw|sketch|visualize|illustrate)\b[^.!?\n]{{0,60}}\b{HowToWord}\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // »lav et flow over hvordan man …«, »giv mig et flow for …«: flowet som det, brugeren vil have (ikke »lav et flow i Power Automate«), kun med over, for, af eller »der viser«.
+    private static readonly Regex MakeFlow = new(
+        @"\b(?:lav|lave|laver|giv|få|byg|opret|make|create|give)\s+(?:mig\s+|os\s+|lige\s+)*(?:et|det|ét)\s+(?:[\p{L}-]+\s+)?(?:work)?flow(?:et)?\s+(?:over|for|af|der\s+viser|som\s+viser|that\s+shows)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     // »tegn flowet«, »visualisér processen«, »skitsér arbejdsgangen« og »vis mig flowet« uden et ord for formen. »vis« kun med flow og proces, for »vis forløbet«
     // kan lige så godt være en oversigt i tekst.
     private static readonly Regex Direct = new(
@@ -51,9 +71,9 @@ public static class DiagramRequest
         @"|\b(?:vis|vise|show)\s+(?:mig\s+|os\s+|lige\s+)*(?:(?:det|den|hele|selve)\s+)?(?:flow(?:et)?|proces(?:sen)?|workflow(?:et)?)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    // »uden diagram«, »ikke et flowdiagram«, »lav ikke en tegning af processen«.
+    // »uden diagram«, »ikke et flowdiagram«, »lav ikke en tegning af processen«. Ikke »kan du ikke lave et diagram?« (step 101): det er en høflig bøn, ikke en afvisning.
     private static readonly Regex Negated = new(
-        $@"\b(?:uden|ingen|ikke|slet\s+ikke)\b[^.!?\n]{{0,25}}\b(?:{KindWord}|{ShapeWord}|{ProcessWord})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        $@"(?<!\b(?:kan|kunne|vil|ville|gider|må|skal|skulle)\s+(?:du|i|de|man)\s+)\b(?:uden|ingen|ikke|slet\s+ikke)\b[^.!?\n]{{0,25}}\b(?:{KindWord}|{ShapeWord}|{ProcessWord})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Et spørgsmål om, hvad et flowdiagram er, eller hvordan man laver et, er almen viden og ikke en bøn om at få et.
     private static readonly Regex Knowledge = new(
@@ -87,13 +107,14 @@ public static class DiagramRequest
             return true;
         }
 
-        // Processen og et ord for formen (diagram, skema, skitse …) sammen med en bydemåde.
-        if (Process.IsMatch(text) && Shape.IsMatch(text) && Verb.IsMatch(text))
+        // Processen og et ord for formen (diagram, skema, skitse …) sammen med en bydemåde. Step 101: også hvordan noget gøres (»et diagram over hvordan man måler
+        // blodsukker«), for brugeren siger sjældent ordet proces.
+        if ((Process.IsMatch(text) || HowTo.IsMatch(text)) && Shape.IsMatch(text) && Verb.IsMatch(text))
         {
             return true;
         }
 
-        return Direct.IsMatch(text);
+        return Direct.IsMatch(text) || MakeFlow.IsMatch(text) || DrawHowTo.IsMatch(text);
     }
 
     /// <summary>Så lang kan en opfølgning være (»Ret det, så der også er et trin …«, »Tegn det som et diagram.«).</summary>
@@ -124,6 +145,12 @@ public static class DiagramRequest
 
     private static readonly Regex Numbers = new(@"\d+[.,]?\d*", RegexOptions.Compiled);
 
+    // Nummeret foran et punkt i en nummereret liste (»1. «, »2) «) er ikke et tal i teksten. Ellers er en liste med fire trin ikke længere en proces.
+    private static readonly Regex ListNumber = new(@"^[ \t]*\d+[.)][ \t]", RegexOptions.Multiline | RegexOptions.Compiled);
+
+    private static int CountNumbers(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? 0 : Numbers.Matches(ListNumber.Replace(text, string.Empty)).Count;
+
     /// <summary>Så mange tal kan en forklaring have og stadig være en proces og ikke tal, der skal vises som et diagram over tal (<see cref="ChartRequest"/>).</summary>
     public const int MaxNumbersInProcess = 4;
 
@@ -148,9 +175,7 @@ public static class DiagramRequest
 
         var markers = (string.IsNullOrWhiteSpace(first) ? 0 : ProcessMarker.Matches(first).Count) +
                       (string.IsNullOrWhiteSpace(second) ? 0 : ProcessMarker.Matches(second).Count);
-        var numbers = (string.IsNullOrWhiteSpace(first) ? 0 : Numbers.Matches(first).Count) +
-                      (string.IsNullOrWhiteSpace(second) ? 0 : Numbers.Matches(second).Count);
-        return markers >= 2 && numbers < MaxNumbersInProcess;
+        return markers >= 2 && CountNumbers(first) + CountNumbers(second) < MaxNumbersInProcess;
     }
 
     /// <summary>

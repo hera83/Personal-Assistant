@@ -168,6 +168,19 @@ public partial class ConversationManager
         public Stopwatch Stopwatch { get; } = Stopwatch.StartNew();
     }
 
+    /// <summary>Så mange gange gøres kode i teksten til et kald af show_diagram, når kaldene fejler (koden kunne ikke tegnes). Så vises teksten, som den er.</summary>
+    private const int MaxFailedDiagramConversions = 2;
+
+    /// <summary>Det, der skal stå mellem teksten, der allerede er vist, og en ny runde: en tom linje, uden at lægge til, hvad der allerede er der.</summary>
+    private static string Separator(StringBuilder content) => content.Length switch
+    {
+        0 => string.Empty,
+        1 => content[0] == '\n' ? "\n" : "\n\n",
+        _ => content[^1] != '\n' ? "\n\n" : content[^2] == '\n' ? string.Empty : "\n"
+    };
+
+    private static int FailedDiagramCalls(AnswerRun run) => run.Records.Count(x => x.Name == DiagramTool.FunctionName && !x.Ok);
+
     /// <summary>Værktøjernes definitioner til modellen. PrimeAsync bruger de samme, så serveren kan genbruge begyndelsen af prompten.</summary>
     private static List<AiToolDefinitionDto> ToolDefinitions(List<AvailableTool> available) => available.Select(x => new AiToolDefinitionDto
     {
@@ -291,6 +304,16 @@ public partial class ConversationManager
             var requested = new List<AiToolCallDto>();
             var cancelled = false;
 
+            // Step 101: en runde uden værktøjer streames ord for ord, og det var her, brugerens procesdiagram stod som kode i chatten, fordi modellen skrev
+            // Mermaid-koden som tekst og ikke kunne kalde funktionen. Kan show_diagram bruges, holdes en kodeblok med et diagram tilbage (DiagramFence), til runden er
+            // slut. Så bliver koden et kald, og ellers vises teksten, som den er, bare senere. emitted er det, der er vist af roundText.
+            var holdDiagrams = streaming && !run.HasDiagram && FailedDiagramCalls(run) < MaxFailedDiagramConversions &&
+                               offered.Any(x => x.Function == DiagramTool.FunctionName);
+            var holding = false;
+            var emitted = 0;
+            var ownCalls = false;
+            var separatorDue = run.Content.Length > 0;
+
             // Fejler serveren, før noget af runden er vist for brugeren, sendes runden igen (step 87): en delt server stopper af og til modellen midt i et
             // svar ("model runner has unexpectedly stopped" eller "unexpected EOF"), og det går som regel over med det samme. Er en del af svaret vist,
             // eller er forsøgene brugt, går fejlen videre som før, så brugeren aldrig ser det samme svar to gange.
@@ -340,9 +363,32 @@ public partial class ConversationManager
                             roundText.Append(chunk.Content);
                             if (streaming)
                             {
-                                shown = true;
-                                run.Content.Append(chunk.Content);
-                                yield return DeltaEvent(run.AnswerId, chunk.Content);
+                                var upTo = roundText.Length;
+                                if (holdDiagrams && (holding || chunk.Content.Contains('`')))
+                                {
+                                    var hold = DiagramFence.HoldFrom(roundText.ToString());
+                                    holding = hold >= 0;
+                                    if (holding)
+                                    {
+                                        upTo = Math.Max(hold, emitted);
+                                    }
+                                }
+
+                                if (upTo > emitted)
+                                {
+                                    var visible = roundText.ToString(emitted, upTo - emitted);
+                                    emitted = upTo;
+                                    if (separatorDue)
+                                    {
+                                        // Tekst fra en tidligere runde står allerede i svaret (teksten før et diagram): en tom linje imellem.
+                                        visible = Separator(run.Content) + visible.TrimStart();
+                                        separatorDue = false;
+                                    }
+
+                                    shown = true;
+                                    run.Content.Append(visible);
+                                    yield return DeltaEvent(run.AnswerId, visible);
+                                }
                             }
                         }
                     }
@@ -356,6 +402,8 @@ public partial class ConversationManager
                 serverRetriesUsed++;
                 roundText.Clear();
                 requested.Clear();
+                emitted = 0;
+                holding = false;
                 logger.LogWarning("The AI server failed before any of the answer was shown ({StatusCode}: {Error}), so the round is sent again ({Attempt} of {MaxAttempts})",
                     (int)failure.StatusCode, failure.Message, serverRetriesUsed, serverRetries);
                 yield return new ConversationEventDto
@@ -383,6 +431,32 @@ public partial class ConversationManager
                 yield break;
             }
 
+            // Step 101: det, der blev holdt tilbage, er enten et diagram, modellen skrev som kode (så bliver det et kald af show_diagram, og koden vises aldrig),
+            // eller noget andet (så vises det nu). Indledningen foran koden er vist. Er brugeren ikke blevet bedt om et diagram, tæller kun et svar, der næsten kun er
+            // kode (DiagramDraft.IsMostlyCode): en forklaring med et kodeeksempel er ikke et diagram.
+            if (holdDiagrams && roundText.Length > emitted)
+            {
+                var held = roundText.ToString(emitted, roundText.Length - emitted);
+                var codeCalls = run.DiagramRequested || DiagramDraft.IsMostlyCode(roundText.ToString())
+                    ? DiagramDraft.FromText(held, DiagramTool.FunctionName)
+                    : [];
+                if (codeCalls.Count > 0)
+                {
+                    logger.LogInformation("The model wrote {Count} diagram(s) as text in an answer without functions, so they are shown with {Function}",
+                        codeCalls.Count, DiagramTool.FunctionName);
+                    requested.AddRange(codeCalls);
+                    ownCalls = true;
+                    roundText.Length = emitted;
+                }
+                else
+                {
+                    var visible = separatorDue ? Separator(run.Content) + held.TrimStart() : held;
+                    emitted = roundText.Length;
+                    run.Content.Append(visible);
+                    yield return DeltaEvent(run.AnswerId, visible);
+                }
+            }
+
             // Er hele teksten ét kald af en tilbudt funktion, skrevet som tekst, køres det som et kald (step 65, TextToolCall). I en opgave om at gemme
             // er en fil skrevet som tekst (stien på første linje og så indholdet) et kald af create_file. Det går gennem de samme tilladelser og den samme
             // bekræftelse som et rigtigt kald.
@@ -400,7 +474,8 @@ public partial class ConversationManager
                     requested.Add(textCall);
                     roundText.Clear();
                 }
-                else if (run.DiagramRequested && !run.HasDiagram && offered.Any(x => x.Function == DiagramTool.FunctionName))
+                else if ((run.DiagramRequested || DiagramDraft.IsMostlyCode(roundContent)) && !run.HasDiagram &&
+                         FailedDiagramCalls(run) < MaxFailedDiagramConversions && offered.Any(x => x.Function == DiagramTool.FunctionName))
                 {
                     // Step 98: modellen skrev Mermaid-koden som tekst (en kodeblok) i stedet for at kalde show_diagram. Koden bliver kaldet, så diagrammet
                     // vises, og teksten rundt om vises ikke. Højst DiagramDraft.MaxFromText kodeblokke, og værktøjet tjekker koden.
@@ -519,7 +594,7 @@ public partial class ConversationManager
 
             // Uden kald er runden svaret, med mindre modellen holdt op uden at have svaret (ToolRoundGuard). Kald, modellen finder på uden at have
             // fået værktøjer, ignoreres.
-            if (requested.Count == 0 || !offerTools)
+            if (requested.Count == 0 || !offerTools && !ownCalls)
             {
                 var text = roundText.ToString();
                 if (requested.Count == 0 && offerTools && settings.MaxNudgesPerAnswer > 0)

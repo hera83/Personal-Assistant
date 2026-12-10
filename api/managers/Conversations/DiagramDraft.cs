@@ -60,40 +60,60 @@ public static class DiagramDraft
     /// første linje, der er en slags diagram (højst <see cref="MaxFromText"/>), og ellers hele teksten, når den er kode og ikke andet. Tom liste, når der
     /// ikke er kode i teksten. Selve koden tjekkes af værktøjet, så en ugyldig kode giver modellen en fejl, den kan rette.
     /// </summary>
-    public static List<AiToolCallDto> FromText(string text, string function)
+    public static List<AiToolCallDto> FromText(string text, string function) =>
+        [.. Extract(text).Codes.Select(code => DocumentDraft.Call(function, new { code }))];
+
+    /// <summary>Så meget tekst ud over koden kan et svar have og stadig være »kode og lidt indledning« (step 101).</summary>
+    public const int MaxTextAroundCode = 300;
+
+    /// <summary>
+    /// Om et svar næsten kun er kode til et diagram (step 101): mindst én kodeblok (eller hele teksten) og højst <see cref="MaxTextAroundCode"/> tegn tekst rundt om. Så
+    /// er det et diagram, modellen skrev i stedet for at vise det, også når brugerens besked ikke blev genkendt som en bøn om et diagram. En forklaring med et kodeeksempel
+    /// midt i en lang tekst er det ikke.
+    /// </summary>
+    public static bool IsMostlyCode(string text)
     {
-        List<AiToolCallDto> calls = [];
+        var (codes, rest) = Extract(text);
+        return codes.Count > 0 && rest.Trim().Length <= MaxTextAroundCode;
+    }
+
+    /// <summary>Koden i teksten (kodeblokkene eller hele teksten) og det, der er tilbage, når kodeblokkene er taget væk.</summary>
+    private static (List<string> Codes, string Remainder) Extract(string text)
+    {
+        List<string> codes = [];
         if (string.IsNullOrWhiteSpace(text))
         {
-            return calls;
+            return (codes, string.Empty);
         }
 
+        var rest = new System.Text.StringBuilder();
+        var last = 0;
         foreach (Match fence in Fence.Matches(text))
         {
             var body = fence.Groups["body"].Value.Trim();
             var language = fence.Groups["lang"].Value;
-            if (body.Length == 0 || !(string.Equals(language, "mermaid", StringComparison.OrdinalIgnoreCase) || (language.Length == 0 && StartsDiagram(body))))
+            if (codes.Count == MaxFromText || body.Length == 0 ||
+                !(string.Equals(language, "mermaid", StringComparison.OrdinalIgnoreCase) || (language.Length == 0 && StartsDiagram(body))))
             {
                 continue;
             }
 
-            calls.Add(DocumentDraft.Call(function, new { code = body }));
-            if (calls.Count == MaxFromText)
-            {
-                break;
-            }
+            codes.Add(body);
+            rest.Append(text, last, fence.Index - last);
+            last = fence.Index + fence.Length;
         }
 
-        if (calls.Count == 0)
+        rest.Append(text, last, text.Length - last);
+        if (codes.Count == 0)
         {
             var whole = text.Trim();
             if (whole.Contains('\n') && StartsDiagram(whole) && whole.Length <= DiagramBuilder.MaxChars)
             {
-                calls.Add(DocumentDraft.Call(function, new { code = whole }));
+                return ([whole], string.Empty);
             }
         }
 
-        return calls;
+        return (codes, rest.ToString());
     }
 
     private static bool StartsDiagram(string code) =>

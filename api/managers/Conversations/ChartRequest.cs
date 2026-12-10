@@ -29,8 +29,9 @@ public static class ChartRequest
 
     private static readonly Regex Chart = new($@"\b{ChartWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    // »uden diagram«, »ingen graf«, »ikke et diagram«, »lav ikke en graf«.
-    private static readonly Regex Negated = new($@"\b(?:uden|ingen|ikke|slet\s+ikke)\b[^.!?\n]{{0,25}}\b{ChartWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // »uden diagram«, »ingen graf«, »ikke et diagram«, »lav ikke en graf«. Ikke »kan du ikke lave en graf?« (step 101): det er en høflig bøn, ikke en afvisning.
+    private static readonly Regex Negated = new(
+        $@"(?<!\b(?:kan|kunne|vil|ville|gider|må|skal|skulle)\s+(?:du|i|de|man)\s+)\b(?:uden|ingen|ikke|slet\s+ikke)\b[^.!?\n]{{0,25}}\b{ChartWord}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Et spørgsmål om, hvad et diagram er, er almen viden og ikke en bøn om at få et.
     // »Hvad er Mollys blodsukker som graf?« er derimod en bøn om et diagram.

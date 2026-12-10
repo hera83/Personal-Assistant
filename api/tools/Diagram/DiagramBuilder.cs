@@ -221,6 +221,9 @@ public static class DiagramBuilder
                 continue;
             }
 
+            line = FixStatementCommas(CloseBeforeSemicolon(line));
+            trimmed = line.Trim();
+
             if (lastIsContent && joinedCount < MaxJoinedLines && (Depth(joined[^1]) > 0 || StartsWithArrow.IsMatch(trimmed)))
             {
                 joined[^1] = joined[^1].TrimEnd() + " " + trimmed;
@@ -236,10 +239,119 @@ public static class DiagramBuilder
         TrimTrailingProse(joined, typeIndex);
         for (var i = typeIndex + 1; i < joined.Count; i++)
         {
-            joined[i] = QuoteLabels(joined[i]);
+            joined[i] = QuoteLabels(MergeQuotedItems(joined[i]));
         }
 
         return joined;
+    }
+
+    // Små modeller skriver et komma efter hver linje (A --> B[Tekst],) eller mellem to sætninger på samme linje (A[Start], B --> C). Mermaid vil have et
+    // semikolon eller et linjeskift. Et komma sidst på linjen fjernes, og et komma lige efter en lukket node, der efterfølges af en ny sætning, bliver til et semikolon.
+    // Kommaer i anførselstegn, i parenteser, i en tekst på en pil (|Ja, nej|) og i style-, classDef-, class- og linkStyle-linjer røres ikke.
+    private static string FixStatementCommas(string line)
+    {
+        var trimmed = line.Trim();
+        if (!trimmed.Contains(',') || FlowStructure.IsMatch(trimmed))
+        {
+            return line;
+        }
+
+        var builder = new StringBuilder(line.Length);
+        var quoted = false;
+        var pipe = false;
+        var depth = 0;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted)
+            {
+                if (c is '[' or '(' or '{')
+                {
+                    depth++;
+                }
+                else if (c is ']' or ')' or '}')
+                {
+                    depth = Math.Max(0, depth - 1);
+                }
+                else if (c == '|' && depth == 0)
+                {
+                    pipe = !pipe;
+                }
+                else if (c == ',' && depth == 0 && !pipe)
+                {
+                    var rest = line[(i + 1)..].TrimStart();
+                    var before = builder.ToString().TrimEnd();
+                    if (rest.Length == 0 || rest[0] == ';')
+                    {
+                        continue;
+                    }
+
+                    if (before.Length > 0 && before[^1] is ']' or ')' or '}' && char.IsLetterOrDigit(rest[0]))
+                    {
+                        builder.Append(';');
+                        continue;
+                    }
+                }
+            }
+
+            builder.Append(c);
+        }
+
+        return builder.ToString();
+    }
+
+    // En linje, der slutter med et semikolon, er færdig, også når modellen glemte at lukke noden (B["Tekst"; i stedet for B["Tekst"];). Parenteserne, der er åbne
+    // uden for anførselstegn, lukkes lige før semikolonet. En linje med et anførselstegn, der aldrig lukkes, røres ikke.
+    private static string CloseBeforeSemicolon(string line)
+    {
+        var trimmed = line.TrimEnd();
+        if (!trimmed.EndsWith(';') || Depth(trimmed) == 0)
+        {
+            return line;
+        }
+
+        var open = new Stack<char>();
+        var quoted = false;
+        foreach (var c in trimmed)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && c is '[' or '(' or '{')
+            {
+                open.Push(c);
+            }
+            else if (!quoted && c is ']' or ')' or '}' && open.Count > 0)
+            {
+                open.Pop();
+            }
+        }
+
+        if (quoted || open.Count == 0)
+        {
+            return line;
+        }
+
+        var closers = string.Concat(open.Select(x => x switch { '[' => ']', '(' => ')', _ => '}' }));
+        return trimmed[..^1] + closers + ";";
+    }
+
+    // Tekster, modellen har skrevet som en liste i stedet for én tekst (A["Første", "Anden"]), bliver til én tekst (A["Første, Anden"]).
+    private static readonly Regex QuotedItems = new("(?<open>\\w[\\[\\{]\"[^\"]*)\"\\s*,\\s*\"", RegexOptions.Compiled);
+
+    private static string MergeQuotedItems(string line)
+    {
+        for (var round = 0; round < 10 && QuotedItems.IsMatch(line); round++)
+        {
+            line = QuotedItems.Replace(line, "${open}, ");
+        }
+
+        return line;
     }
 
     // Hvor mange [, ( og { der er åbne i linjen, når teksten i anførselstegn ikke regnes med.
@@ -369,6 +481,26 @@ public static class DiagramBuilder
     {
         var word = FirstWord.Match(firstLine.Trim()).Value;
         return word.Length > 0 && Kinds.Any(x => string.Equals(x.Keyword, word, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Om en første linje, der ikke er skrevet færdig endnu (step 101), kan blive begyndelsen af et diagram: tomt, begyndelsen af et af nøgleordene (»flowc«) eller et
+    /// nøgleord (»flowchart TD«). Bruges, mens et svar streames, så kode til et diagram ikke vises, før vi ved, om den kan vises som et diagram.
+    /// </summary>
+    public static bool CouldStart(string partialFirstLine)
+    {
+        var line = partialFirstLine.TrimStart();
+        if (line.Length == 0)
+        {
+            return true;
+        }
+
+        if (line.Any(char.IsWhiteSpace))
+        {
+            return IsKnownStart(line);
+        }
+
+        return Kinds.Any(x => x.Keyword.StartsWith(line, StringComparison.OrdinalIgnoreCase));
     }
 
     private static KindInfo Recognize(string firstLine, out string canonicalFirst)
